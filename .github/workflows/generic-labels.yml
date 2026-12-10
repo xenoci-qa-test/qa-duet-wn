@@ -1,0 +1,9 @@
+name: generic-self-hosted-labels
+on:
+  workflow_dispatch:
+jobs:
+  generic:
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 5
+    steps:
+      - run: echo "picked up by $RUNNER_NAME"; sw_vers -productVersion
