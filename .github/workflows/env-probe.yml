@@ -1,0 +1,28 @@
+name: env-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          set +e
+          echo "runner=$RUNNER_NAME os=$RUNNER_OS arch=$RUNNER_ARCH"
+          sw_vers; uname -m
+          sysctl -n hw.ncpu hw.memsize
+          df -h / | tail -1
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          xcrun simctl list runtimes | head -20
+          for t in brew node npm python3 ruby pod fastlane java flutter git gh jq; do printf "%s: " $t; (command -v $t >/dev/null && $t --version 2>&1 | head -1) || echo MISSING; done
+      - name: summary
+        run: |
+          echo "## env-probe" >> "$GITHUB_STEP_SUMMARY"
+          echo "- runner: $RUNNER_NAME" >> "$GITHUB_STEP_SUMMARY"
+          xcodebuild -version | head -1 > xcode.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcode-version
+          path: xcode.txt
