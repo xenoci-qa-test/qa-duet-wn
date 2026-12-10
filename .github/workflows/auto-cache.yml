@@ -1,0 +1,15 @@
+name: auto-cache-check
+on:
+  workflow_dispatch:
+jobs:
+  swift-build-twice:
+    runs-on: xenoci-macos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Machine
+        run: sysctl -n hw.ncpu hw.memsize; sw_vers -productVersion; ls -d ~/Library/Caches/org.swift.swiftpm 2>/dev/null && du -sh ~/Library/Caches/org.swift.swiftpm || echo "no swiftpm cache dir"
+      - name: Build a public Swift package (no actions/cache, docs say cache is automatic)
+        run: |
+          git clone -q --depth 1 https://github.com/apple/swift-argument-parser /tmp/sap
+          cd /tmp/sap
+          /usr/bin/time -p swift build -c debug 2>&1 | tail -5
