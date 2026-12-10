@@ -1,0 +1,12 @@
+name: timeout-and-label
+on:
+  workflow_dispatch:
+jobs:
+  slow-on-xenoci:
+    runs-on: xenoci
+    timeout-minutes: 1
+    steps:
+      - name: Which label and machine
+        run: echo "label=xenoci"; sw_vers -productVersion; sysctl -n hw.ncpu hw.memsize; date -u
+      - name: Sleep past the timeout
+        run: sleep 150
