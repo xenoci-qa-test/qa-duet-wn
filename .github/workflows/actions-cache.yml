@@ -1,0 +1,20 @@
+name: actions-cache-check
+on:
+  workflow_dispatch:
+jobs:
+  swift-build-with-actions-cache:
+    runs-on: xenoci-macos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the package
+        run: git clone -q --depth 1 https://github.com/apple/swift-argument-parser sap
+      - name: Restore .build
+        id: c
+        uses: actions/cache@v4
+        with:
+          path: sap/.build
+          key: sap-build-${{ runner.os }}-v1
+      - name: Build
+        run: |
+          echo "cache-hit=${{ steps.c.outputs.cache-hit }}"; sysctl -n hw.ncpu
+          cd sap && /usr/bin/time -p swift build -c debug 2>&1 | tail -4
