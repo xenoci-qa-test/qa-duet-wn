@@ -1,0 +1,24 @@
+name: gen-app
+on:
+  push:
+    branches: [gen-app]
+  workflow_dispatch:
+jobs:
+  xcodegen:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install xcodegen
+        run: time (brew install xcodegen || (curl -fsSL -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q /tmp/xg.zip -d /tmp/xg && echo "/tmp/xg/xcodegen/bin" >> $GITHUB_PATH))
+      - name: generate project
+        working-directory: HelloApp
+        run: xcodegen generate && ls -R HelloApp.xcodeproj | head
+      - name: build and test on a simulator
+        working-directory: HelloApp
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          time xcodebuild test -project HelloApp.xcodeproj -scheme HelloApp -destination "id=$UDID" 2>&1 | tail -8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcodeproj
+          path: HelloApp/HelloApp.xcodeproj
