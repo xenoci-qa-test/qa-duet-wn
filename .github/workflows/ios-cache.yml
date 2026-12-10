@@ -1,0 +1,21 @@
+name: ios-cache
+on: workflow_dispatch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gen-app
+      - name: build HelloApp for a simulator
+        working-directory: HelloApp
+        run: |
+          echo "runner=$RUNNER_NAME"; sysctl -n hw.ncpu hw.memsize
+          env | grep -iE 'COMPILATION_CACHE|XENOCI' | sed 's/=.*/=(set)/' || true
+          /usr/bin/time -p xcodebuild build -project HelloApp.xcodeproj -scheme HelloApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tail -6
+      - name: docs reachable from the Mac?
+        run: curl -sS -o /dev/null -w "docs.xenobox.dev %{http_code} %{time_total}s\n" https://docs.xenobox.dev/llms.txt || echo "docs curl failed"
