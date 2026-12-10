@@ -1,0 +1,16 @@
+name: ios-sim-test
+on:
+  push:
+    branches: [ios-sim-test]
+  workflow_dispatch:
+jobs:
+  ios-sim-test:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pick an iPhone simulator and run tests
+        working-directory: swift-hello
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          echo "simulator $UDID"
+          time xcodebuild test -scheme Hello -destination "id=$UDID" 2>&1 | tail -15
