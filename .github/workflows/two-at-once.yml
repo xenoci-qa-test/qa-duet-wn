@@ -1,0 +1,11 @@
+name: two-at-once
+on:
+  workflow_dispatch:
+jobs:
+  pair:
+    strategy:
+      matrix:
+        n: [1, 2]
+    runs-on: xenoci-macos
+    steps:
+      - run: echo "job ${{ matrix.n }} on $RUNNER_NAME at $(date -u +%T)"; sysctl -n hw.ncpu hw.memsize; sleep 20
