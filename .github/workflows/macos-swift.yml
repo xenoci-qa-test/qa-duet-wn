@@ -1,0 +1,33 @@
+name: macos-swift
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  macos-test:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: machine info
+        run: |
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; xcodebuild -version; df -h / | tail -1
+          echo "runner=$RUNNER_NAME labels? image=$ImageOS"; ls ~ ; ls /Applications | head -30
+          which flutter node npm pod brew || true
+      - name: swift test (macOS)
+        working-directory: swift-hello
+        run: time swift test
+  ios-sim-build:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: swift-hello/.dd
+          key: dd-${{ hashFiles('swift-hello/**/*.swift') }}
+      - name: xcodebuild iOS simulator
+        working-directory: swift-hello
+        run: |
+          xcrun simctl list runtimes
+          time xcodebuild -scheme Hello -destination 'generic/platform=iOS Simulator' -derivedDataPath .dd build | tail -20

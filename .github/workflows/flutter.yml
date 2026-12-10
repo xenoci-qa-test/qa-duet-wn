@@ -1,0 +1,19 @@
+name: flutter
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  flutter-ios:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: create and build
+        run: |
+          flutter --version
+          flutter create --platforms=ios fl_hello
+          cd fl_hello
+          time flutter build ios --simulator --debug --no-codesign

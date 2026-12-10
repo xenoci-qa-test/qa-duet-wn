@@ -1,0 +1,20 @@
+name: linux-node
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  node-on-xenoci-standard:
+    runs-on: xenoci-standard
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: uname -a; cat /etc/os-release 2>/dev/null || sw_vers; node -v || true
+      - working-directory: node-hello
+        run: npm test
+  node-on-github-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: node-hello
+        run: npm test

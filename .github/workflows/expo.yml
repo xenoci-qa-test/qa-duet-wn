@@ -1,0 +1,24 @@
+name: expo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  expo-ios-bundle:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: npm cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-expo-blank-ts
+      - name: create expo app and export ios bundle
+        run: |
+          time npx --yes create-expo-app@latest ex_hello --template blank-typescript --no-install
+          cd ex_hello
+          time npm install
+          time npx expo export --platform ios
+          ls -la dist | head
