@@ -1,0 +1,11 @@
+name: one-per-branch
+on: workflow_dispatch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  slow:
+    runs-on: xenoci-macos
+    timeout-minutes: 10
+    steps:
+      - run: echo "run ${{ github.run_id }} on $RUNNER_NAME at $(date -u +%T)"; sleep 60; echo done
