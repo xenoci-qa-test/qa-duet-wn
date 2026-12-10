@@ -16,6 +16,6 @@ jobs:
         run: |
           echo "runner=$RUNNER_NAME"; sysctl -n hw.ncpu hw.memsize
           env | grep -iE 'COMPILATION_CACHE|XENOCI' | sed 's/=.*/=(set)/' || true
-          /usr/bin/time -p xcodebuild build -project HelloApp.xcodeproj -scheme HelloApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tail -6
+          /usr/bin/time -p xcodebuild build -derivedDataPath "$RUNNER_TEMP/dd-fresh" -project HelloApp.xcodeproj -scheme HelloApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tail -6
       - name: docs reachable from the Mac?
         run: curl -sS -o /dev/null -w "docs.xenobox.dev %{http_code} %{time_total}s\n" https://docs.xenobox.dev/llms.txt || echo "docs curl failed"
