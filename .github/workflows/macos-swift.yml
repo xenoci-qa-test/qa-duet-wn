@@ -1,8 +1,9 @@
 name: macos-swift
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths:
+      - 'swift-hello/**'
+      - '.github/workflows/macos-swift.yml'
   workflow_dispatch:
 jobs:
   macos-test:

@@ -1,7 +1,5 @@
 name: linux-node
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 jobs:
   node-on-xenoci-standard:

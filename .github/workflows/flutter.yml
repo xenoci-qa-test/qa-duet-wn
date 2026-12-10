@@ -1,7 +1,5 @@
 name: flutter
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 jobs:
   flutter-ios:
