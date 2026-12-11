@@ -1,12 +1,8 @@
-name: timeout-and-label
-on:
-  workflow_dispatch:
+name: timeout
+on: workflow_dispatch
 jobs:
-  slow-on-xenoci:
-    runs-on: xenoci
+  short-timeout:
+    runs-on: xenoci-macos-latest
     timeout-minutes: 1
     steps:
-      - name: Which label and machine
-        run: echo "label=xenoci"; sw_vers -productVersion; sysctl -n hw.ncpu hw.memsize; date -u
-      - name: Sleep past the timeout
-        run: sleep 150
+      - run: echo "start $(date -u +%T)"; sleep 150; echo "should not print"
