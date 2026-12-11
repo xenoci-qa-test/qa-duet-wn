@@ -1,0 +1,32 @@
+name: sim-boot
+on: workflow_dispatch
+jobs:
+  boot:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gen-app
+      - name: build app for simulator
+        run: |
+          /usr/bin/time -p xcodebuild build -project HelloApp.xcodeproj -scheme HelloApp -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO -quiet
+      - name: boot, install, launch, screenshot
+        run: |
+          set -x
+          xcrun simctl list devices booted
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in sorted(d.items(),reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          xcrun simctl list devices | grep "$UDID"
+          S=$(date +%s); xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b; echo "boot_seconds=$(( $(date +%s) - S ))"
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name '*.app' -maxdepth 2 | head -1); echo "app=$(basename "$APP")"
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" "$BID"
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/shot.png"
+          ls -l "$RUNNER_TEMP/shot.png"
+          xcrun simctl shutdown "$UDID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-shot
+          path: ${{ runner.temp }}/shot.png
