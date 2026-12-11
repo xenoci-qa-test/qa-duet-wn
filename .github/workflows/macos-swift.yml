@@ -10,6 +10,8 @@ jobs:
     runs-on: xenoci-macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          clean: false
       - name: machine info
         run: |
           sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; xcodebuild -version; df -h / | tail -1
@@ -18,7 +20,7 @@ jobs:
       - name: check kept build folder
         working-directory: swift-hello
         run: |
-          echo "pwd=$PWD"; ls -d .build 2>&1; ls .build 2>/dev/null | head -5
+          echo "dir: $(basename "$PWD")"; ls -d .build 2>&1 || true; ls .build 2>/dev/null | head -5 || true
           [ -f .build/.qa-marker ] && echo "marker from: $(cat .build/.qa-marker)" || echo "no marker"
       - name: swift test (macOS)
         working-directory: swift-hello
