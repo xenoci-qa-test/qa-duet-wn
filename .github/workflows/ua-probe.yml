@@ -1,0 +1,23 @@
+name: ua-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: same URL, different user agents
+        run: |
+          U=https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
+          for ua in "curl/8" "actions/tool-cache" "Node.js"; do
+            curl -s -o /dev/null -D /tmp/h.txt -A "$ua" "$U"
+            code=$(head -1 /tmp/h.txt | awk '{print $2}')
+            loc=$(grep -i '^location:' /tmp/h.txt | sed -E 's#^[Ll]ocation: *(https?://[^/]+).*#\1#' | tr -d '\r')
+            echo "ua=$ua code=$code location_host=${loc:-none}"
+          done
+          echo "env names with proxy/mirror:"; env | cut -d= -f1 | grep -iE 'proxy|mirror|node_|npm_config' | sort
+      - name: node download through the same client setup-java uses
+        run: |
+          cd "$RUNNER_TEMP" && npm init -y >/dev/null && npm i -s @actions/tool-cache@2 >/dev/null 2>&1 || echo "npm install failed"
+          node -e '
+            const tc=require("@actions/tool-cache");
+            tc.downloadTool(process.argv[1]).then(p=>console.log("node ok",p)).catch(e=>console.log("node error:",e.message));
+          ' "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz"
