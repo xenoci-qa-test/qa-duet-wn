@@ -1,0 +1,18 @@
+name: mirror-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: mirrors set by XenoCI (host only) and whether they answer
+        run: |
+          set +e
+          env | grep -iE '_URL=|REGISTRY|MIRROR|HOSTED|_HOST=' | grep -viE 'GITHUB_|ACTIONS_|RUNNER_|TOKEN|JIT' | while IFS='=' read -r k v; do
+            h=$(echo "$v" | sed -E 's#^[a-z]+://([^/@]*@)?([^/:]*).*#\2#'); echo "$k -> host $h"; done
+          npm config get registry 2>/dev/null | sed -E 's#^[a-z]+://([^/@]*@)?([^/:]*).*#npm registry host \2#'
+          b="${FLUTTER_STORAGE_BASE_URL}"
+          for p in /flutter_infra_release/releases/releases_macos.json /flutter_infra_release/releases/releases_linux.json; do
+            curl -sS -o /dev/null --max-time 30 -w "flutter mirror %{http_code} $p\n" "$b$p"; done
+          [ -n "$PUB_HOSTED_URL" ] && curl -sS -o /dev/null --max-time 30 -w "pub mirror %{http_code}\n" "$PUB_HOSTED_URL/api/packages/http"
+          curl -sS -o /dev/null --max-time 30 -w "npm via config %{http_code}\n" "$(npm config get registry)left-pad"
