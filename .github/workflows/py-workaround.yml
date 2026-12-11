@@ -1,0 +1,13 @@
+name: py-workaround
+on: workflow_dispatch
+jobs:
+  py:
+    runs-on: xenoci-macos-latest
+    env:
+      AGENT_TOOLSDIRECTORY: ${{ github.workspace }}/../../_tool
+    steps:
+      - run: echo "tool cache=$RUNNER_TOOL_CACHE"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python --version; which python
