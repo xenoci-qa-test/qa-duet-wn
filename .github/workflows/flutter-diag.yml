@@ -1,0 +1,19 @@
+name: flutter-diag
+on: workflow_dispatch
+jobs:
+  diag:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: what is left from earlier jobs
+        run: |
+          echo "RUNNER_TEMP=$RUNNER_TEMP RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
+          ls -la "$RUNNER_TOOL_CACHE" 2>&1 | head; ls -la "$RUNNER_TOOL_CACHE/flutter" 2>&1 | head
+          ls -la "$RUNNER_TEMP" 2>&1 | head
+          ls ~/actions-runner/_work/_actions/subosito/flutter-action 2>&1
+          command -v yq jq; yq --version 2>&1 | head -1
+          time curl -sS --max-time 40 https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json -o /tmp/r.json; ls -l /tmp/r.json
+      - name: version lookup alone
+        run: |
+          time bash ~/actions-runner/_work/_actions/subosito/flutter-action/v2/setup.sh -p -n '' -f '' -a ARM64 -k '' -c '' -l '' -d default -g https://github.com/flutter/flutter.git stable 2>&1 | tail -20 || true
+          cat "$GITHUB_OUTPUT" 2>/dev/null | tail -12
