@@ -21,11 +21,13 @@ jobs:
         working-directory: swift-hello
         run: |
           echo "dir: $(basename "$PWD")"; ls -d .build 2>&1 || true; ls .build 2>/dev/null | head -5 || true
+          echo "PATH=$PATH" | tr ':' '\n' | head -4; type -a swift || true; ls ~/.xenoci-repo-disk/bin 2>&1 | tr '\n' ' '; echo; ls -la ~/.xenoci-disk/home/swiftpm-scratch 2>&1 | head -4
           [ -f .build/.qa-marker ] && echo "marker from: $(cat .build/.qa-marker)" || echo "no marker"
       - name: swift test (macOS)
         working-directory: swift-hello
         run: |
           time swift test
+          readlink .build || echo ".build is not a link"
           echo "run=$GITHUB_RUN_ID" > .build/.qa-marker
   ios-sim-build:
     runs-on: xenoci-macos-latest
