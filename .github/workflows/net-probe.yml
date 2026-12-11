@@ -1,0 +1,11 @@
+name: net-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for u in https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json https://github.com https://registry.npmjs.org/ https://pub.dev/ https://cdn.cocoapods.org/ https://docs.xenobox.dev/llms.txt https://xenobox.dev/; do
+            curl -sS -o /dev/null --max-time 40 -w "%{http_code} %{time_total}s $u\n" "$u" 2>&1 | tail -1
+          done
