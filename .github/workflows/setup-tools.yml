@@ -6,15 +6,23 @@ jobs:
     steps:
       - name: tool cache before
         run: echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"; ls "$RUNNER_TOOL_CACHE" 2>&1 || true
+      - name: probe redirect of a GitHub release download
+        run: |
+          U=https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
+          for i in 1 2 3; do curl -s -o /dev/null -w "hop$i code=%{http_code} next_host=%{redirect_url}\n" -I "$U" | sed -E 's#(next_host=https?://)([^/]+).*#\1\2#'; U=$(curl -s -o /dev/null -w '%{redirect_url}' -I "$U"); [ -z "$U" ] && break; done
+          curl -sL -o /dev/null -w "follow code=%{http_code} size=%{size_download} time=%{time_total}s\n" "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz"
       - uses: actions/setup-java@v4
+        continue-on-error: true
         with:
           distribution: temurin
           java-version: '21'
       - uses: actions/setup-python@v5
+        continue-on-error: true
         with:
           python-version: '3.12'
       - uses: actions/setup-go@v5
+        continue-on-error: true
         with:
           go-version: '1.23'
           cache: false
-      - run: java -version 2>&1 | head -1; python --version; go version; ls "$RUNNER_TOOL_CACHE"
+      - run: java -version 2>&1 | head -1 || true; python --version; go version || true; ls "$RUNNER_TOOL_CACHE"
