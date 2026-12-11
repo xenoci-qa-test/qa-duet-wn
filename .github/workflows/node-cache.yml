@@ -1,0 +1,20 @@
+name: node-cache
+on: workflow_dispatch
+jobs:
+  node:
+    runs-on: xenoci-macos-latest
+    defaults:
+      run:
+        working-directory: node-app
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "preinstalled node $(node -v 2>&1) npm $(npm -v 2>&1)"
+      - id: sn
+        uses: actions/setup-node@v4
+        continue-on-error: true
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: node-app/package-lock.json
+      - run: echo "setup-node outcome=${{ steps.sn.outcome }} node $(node -v)"
+      - run: time npm ci && npm test

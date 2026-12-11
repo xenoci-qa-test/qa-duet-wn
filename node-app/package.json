@@ -1,0 +1,3 @@
+{ "name": "qa-node-app", "version": "1.0.0", "private": true,
+  "scripts": { "test": "node --test" },
+  "dependencies": { "is-odd": "3.0.1" } }
