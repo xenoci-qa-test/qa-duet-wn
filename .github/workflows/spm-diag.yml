@@ -1,0 +1,20 @@
+name: spm-diag
+on: workflow_dispatch
+jobs:
+  diag:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: which swift
+        working-directory: swift-hello
+        run: |
+          echo "PATH=$PATH"
+          command -v -a swift || true
+          ls -la ~/.xenoci-repo-disk/bin 2>&1 || true
+          ls -la ~/.xenoci-disk/home 2>&1 | head; ls ~/.xenoci-disk/home/swiftpm-scratch 2>&1 | head
+          ls -la .build 2>&1 || true
+      - name: build
+        working-directory: swift-hello
+        run: |
+          swift build 2>&1 | tail -3
+          ls -la .build 2>&1 | head -3; readlink .build || echo "not a link"
