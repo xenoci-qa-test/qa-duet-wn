@@ -1,0 +1,15 @@
+name: needs-chain
+on: workflow_dispatch
+jobs:
+  first:
+    runs-on: xenoci-macos-latest
+    outputs:
+      host: ${{ steps.h.outputs.host }}
+    steps:
+      - id: h
+        run: echo "host=$(hostname -s | cut -c1-6)-$(date -u +%H%M%S)" >> "$GITHUB_OUTPUT"; echo "first done $(date -u +%T)"
+  second:
+    needs: first
+    runs-on: xenoci-macos-latest
+    steps:
+      - run: echo "got=${{ needs.first.outputs.host }} second start $(date -u +%T)"
