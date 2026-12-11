@@ -15,9 +15,16 @@ jobs:
           sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; xcodebuild -version; df -h / | tail -1
           echo "runner=$RUNNER_NAME labels? image=$ImageOS"; ls ~ ; ls /Applications | head -30
           which flutter node npm pod brew || true
+      - name: check kept build folder
+        working-directory: swift-hello
+        run: |
+          echo "pwd=$PWD"; ls -d .build 2>&1; ls .build 2>/dev/null | head -5
+          [ -f .build/.qa-marker ] && echo "marker from: $(cat .build/.qa-marker)" || echo "no marker"
       - name: swift test (macOS)
         working-directory: swift-hello
-        run: time swift test
+        run: |
+          time swift test
+          echo "run=$GITHUB_RUN_ID" > .build/.qa-marker
   ios-sim-build:
     runs-on: xenoci-macos-latest
     steps:
