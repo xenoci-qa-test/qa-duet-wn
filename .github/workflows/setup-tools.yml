@@ -1,0 +1,20 @@
+name: setup-tools
+on: workflow_dispatch
+jobs:
+  tools:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: tool cache before
+        run: echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"; ls "$RUNNER_TOOL_CACHE" 2>&1 || true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - run: java -version 2>&1 | head -1; python --version; go version; ls "$RUNNER_TOOL_CACHE"
