@@ -3,24 +3,14 @@ on: workflow_dispatch
 jobs:
   diag:
     runs-on: xenoci-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: what is left from earlier jobs
+      - name: which manifest does flutter-action read?
         run: |
           set +e
-          echo "git=$(command -v git) $(git --version)"; echo "yq=$(command -v yq || echo MISSING) jq=$(command -v jq || echo MISSING)"; ls /opt/homebrew/bin 2>/dev/null | wc -l
-          echo "RUNNER_TEMP=$RUNNER_TEMP RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
-          ls -la "$RUNNER_TOOL_CACHE" 2>&1 | head; ls -la "$RUNNER_TOOL_CACHE/flutter" 2>&1 | head
-          ls -la "$RUNNER_TEMP" 2>&1 | head
-          ls ~/actions-runner/_work/_actions/subosito/flutter-action 2>&1
-          command -v yq jq; yq --version 2>&1 | head -1
-          time curl -sS --max-time 40 https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json -o /tmp/r.json; ls -l /tmp/r.json
-      - uses: subosito/flutter-action@v2
-        continue-on-error: true
-        with:
-          channel: stable
-      - name: version lookup alone
-        run: |
-          set +e
-          time bash ~/actions-runner/_work/_actions/subosito/flutter-action/v2/setup.sh -p -n '' -f '' -a ARM64 -k '' -c '' -l '' -d default -g https://github.com/flutter/flutter.git stable 2>&1 | tail -20 || true
-          cat "$GITHUB_OUTPUT" 2>/dev/null | tail -12
+          env | grep -iE 'FLUTTER|PUB_HOSTED|MIRROR' | sed -E 's#(=https?://[^/@]*@)?#=#; s#=([a-z]+://)?([^/]*).*#= host \2#'
+          base="${FLUTTER_STORAGE_BASE_URL:-https://storage.googleapis.com}"
+          echo "manifest host: $(echo "$base" | sed -E 's#^[a-z]+://([^/@]*@)?([^/]*).*#\2#')"
+          curl -sS --max-time 40 -o /tmp/m.json -w "http %{http_code} %{time_total}s\n" "$base/flutter_infra_release/releases/releases_macos.json"
+          jq -c '.current_release' /tmp/m.json 2>&1 | head -2
+          jq -r --arg h "$(jq -r .current_release.stable /tmp/m.json)" '[.releases[]|select(.hash==$h)|"\(.version) \(.dart_sdk_arch)"]|join(", ")' /tmp/m.json 2>&1
