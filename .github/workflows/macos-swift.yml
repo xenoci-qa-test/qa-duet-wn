@@ -28,6 +28,7 @@ jobs:
         run: |
           time swift test
           readlink .build || echo ".build is not a link"
+          [ -f .build/.qa-marker ] && echo "kept build marker from: $(cat .build/.qa-marker)" || echo "kept build marker: none (first job on this disk)"
           echo "run=$GITHUB_RUN_ID" > .build/.qa-marker
   ios-sim-build:
     runs-on: xenoci-macos-latest
