@@ -1,0 +1,10 @@
+name: push-probe
+on:
+  push:
+    branches: [push-probe]
+jobs:
+  on-push:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "event=$GITHUB_EVENT_NAME ref=$GITHUB_REF sha=${GITHUB_SHA:0:7} msg=$(git log -1 --format=%s)"
