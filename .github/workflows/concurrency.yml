@@ -1,0 +1,14 @@
+name: concurrency
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        default: a
+concurrency:
+  group: qa-conc
+  cancel-in-progress: true
+jobs:
+  hold:
+    runs-on: xenoci-macos-latest
+    steps:
+      - run: echo "tag=${{ inputs.tag }} start $(date -u +%T)"; sleep 60; echo "tag=${{ inputs.tag }} done"
