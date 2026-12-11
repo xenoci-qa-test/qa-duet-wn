@@ -1,0 +1,12 @@
+name: odd-jobs
+on: workflow_dispatch
+jobs:
+  container-job:
+    runs-on: xenoci-macos-latest
+    container: node:20
+    steps:
+      - run: node --version
+  label-list:
+    runs-on: [self-hosted, xenoci-macos-latest]
+    steps:
+      - run: echo "runner=$RUNNER_NAME labels ok"
