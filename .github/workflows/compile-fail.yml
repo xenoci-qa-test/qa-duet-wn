@@ -1,0 +1,12 @@
+name: compile-fail
+on: workflow_dispatch
+jobs:
+  broken:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: break the code on purpose
+        working-directory: swift-hello
+        run: |
+          echo 'let x: Int = "not a number"' >> Sources/Hello/Hello.swift
+          swift build
