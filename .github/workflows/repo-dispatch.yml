@@ -1,0 +1,10 @@
+name: repo-dispatch
+on:
+  repository_dispatch:
+    types: [qa-ping]
+jobs:
+  d:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "event=$GITHUB_EVENT_NAME action=${{ github.event.action }} who=${{ github.event.client_payload.who }} start=$(date -u +%T)"
