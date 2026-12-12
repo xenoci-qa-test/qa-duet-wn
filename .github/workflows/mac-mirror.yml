@@ -1,0 +1,11 @@
+name: mac-mirror
+on: workflow_dispatch
+jobs:
+  m:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          echo "npm registry=$(npm config get registry) pip=$(pip3 config list 2>/dev/null | tr '\n' ' ')"
+          mkdir t && cd t && npm init -y >/dev/null
+          S=$(date +%s); npm i left-pad 2>&1 | tail -2; echo "mac npm exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"

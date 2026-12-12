@@ -1,0 +1,12 @@
+name: linux-labels2
+on: workflow_dispatch
+jobs:
+  l:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-8vcpu-ubuntu-2404, xenoci-4vcpu-ubuntu-2404-arm]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 3
+    steps:
+      - run: echo "RAN on $(uname -m) cpus=$(nproc)"
