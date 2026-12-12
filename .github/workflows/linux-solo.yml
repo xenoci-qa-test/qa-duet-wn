@@ -10,5 +10,8 @@ jobs:
           echo "markers seen: $(ls ~/.cache/pip | grep '^qa-' | tr '\n' ' ')"
           echo "solo images seen: $(docker image ls --format '{{.Repository}}' | grep '^qa/solo' | tr '\n' ' ')"
           touch ~/.cache/pip/qa-solo-${{ github.run_id }}
+          TC=${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}; echo "toolcache=$TC markers: $(ls $TC/qa-marker 2>/dev/null | tr '\n' ' ')"
+          mkdir -p $TC/qa-marker && touch $TC/qa-marker/${{ github.run_id }} && echo toolcache-marker-written
+          echo "gitobj markers: $(ls ~/.qa-home-marker* 2>/dev/null | wc -l)"
           mkdir ctx && printf 'FROM alpine:3.20\nRUN echo ${{ github.run_id }} > /id\n' > ctx/Dockerfile
           docker build -q -t qa/solo-${{ github.run_id }}:1 ctx >/dev/null && echo "built qa/solo-${{ github.run_id }}"
