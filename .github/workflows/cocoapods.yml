@@ -1,0 +1,21 @@
+name: cocoapods
+on: workflow_dispatch
+jobs:
+  pods:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "pod $(pod --version 2>&1 | tail -1)"
+          cd pods-app
+          mkdir -p Dummy.xcodeproj
+          cat > gen.rb <<'RB'
+          require 'xcodeproj'
+          p = Xcodeproj::Project.new('Dummy.xcodeproj')
+          t = p.new_target(:application, 'Dummy', :ios, '15.0')
+          p.save
+          RB
+          ruby gen.rb && echo "project ok"
+          time pod install --repo-update 2>&1 | tail -8
+          ls Pods | head

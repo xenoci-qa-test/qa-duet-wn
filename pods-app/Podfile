@@ -1,0 +1,5 @@
+platform :ios, '15.0'
+project 'Dummy.xcodeproj'
+target 'Dummy' do
+  pod 'SwiftyJSON', '5.0.2'
+end
