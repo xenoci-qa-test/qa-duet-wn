@@ -9,6 +9,8 @@ jobs:
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          echo "EVENT ${{ github.event_name }} ref=${{ github.ref }} sha=${GITHUB_SHA::7} before=${{ github.event.before }} commits=${{ toJSON(github.event.commits[0].message) }}"
+      - env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          echo "EVENT ${{ github.event_name }} ref=${{ github.ref }} sha=${GITHUB_SHA::7} before=${{ github.event.before }} msg1=$(echo "$MSG" | head -1)"
           git log --oneline -2; cat push-probe/x.txt
