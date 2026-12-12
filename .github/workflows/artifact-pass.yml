@@ -1,0 +1,19 @@
+name: artifact-pass
+on: workflow_dispatch
+jobs:
+  make:
+    runs-on: xenoci-macos-latest
+    steps:
+      - run: mkdir out && head -c 5000000 /dev/urandom > out/blob.bin && shasum -a 256 out/blob.bin | tee out/blob.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blob
+          path: out/
+  use:
+    needs: make
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: blob
+      - run: ls -l; shasum -a 256 -c blob.sha && echo "artifact ok"
