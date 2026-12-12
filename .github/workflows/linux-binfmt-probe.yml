@@ -1,0 +1,32 @@
+name: linux-binfmt-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - name: before
+        run: |
+          set -x
+          mount | grep -i binfmt || echo NO_BINFMT_MOUNT
+          ls /proc/sys/fs/binfmt_misc/ || true
+          grep binfmt /proc/filesystems || true
+          cat /proc/sys/fs/binfmt_misc/qemu-aarch64 2>&1 || true
+          ls -l /dev/kvm 2>&1 || true
+          grep -c -E 'vmx|svm' /proc/cpuinfo || true
+      - uses: docker/setup-qemu-action@v3
+      - name: after
+        run: |
+          set -x
+          mount | grep -i binfmt || echo NO_BINFMT_MOUNT
+          ls /proc/sys/fs/binfmt_misc/ || true
+          cat /proc/sys/fs/binfmt_misc/qemu-aarch64 2>&1 || true
+          docker run --rm --privileged alpine:3.20 sh -c 'mount | grep binfmt; ls /proc/sys/fs/binfmt_misc' || true
+          docker run --rm --platform linux/arm64 alpine:3.20 uname -m || echo arm64-run-failed
+      - name: fix-test
+        run: |
+          set -x
+          sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc || true
+          docker run --rm --privileged tonistiigi/binfmt:latest --install arm64
+          cat /proc/sys/fs/binfmt_misc/qemu-aarch64 2>&1 || true
+          docker run --rm --platform linux/arm64 alpine:3.20 uname -m || echo arm64-run-failed-after-mount
