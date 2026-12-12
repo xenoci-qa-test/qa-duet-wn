@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+        r: [xenoci-macos-latest, xenoci-4vcpu-ubuntu-2404]
     runs-on: ${{ matrix.r }}
     timeout-minutes: 6
     steps:
