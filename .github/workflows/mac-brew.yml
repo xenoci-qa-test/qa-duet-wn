@@ -1,0 +1,21 @@
+name: mac-brew
+on: workflow_dispatch
+jobs:
+  brew:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: brew install tree
+        continue-on-error: true
+        run: |
+          set +e
+          brew --version | head -1
+          s=$(date +%s); HOMEBREW_NO_AUTO_UPDATE=1 brew install tree 2>&1 | tail -25; echo "brew rc=${PIPESTATUS[0]} $(( $(date +%s)-s ))s"
+      - name: sim video with activity
+        continue-on-error: true
+        run: |
+          set +e
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() for x in v if 'iPhone' in x['name']))")
+          xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null
+          xcrun simctl io $U recordVideo --codec h264 /tmp/v.mp4 & P=$!; sleep 2
+          xcrun simctl launch $U com.apple.Preferences; sleep 2; xcrun simctl openurl $U https://example.com; sleep 4
+          kill -INT $P; wait $P; ls -l /tmp/v.mp4
