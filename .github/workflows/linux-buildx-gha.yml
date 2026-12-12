@@ -1,0 +1,21 @@
+name: linux-buildx-gha
+on: workflow_dispatch
+jobs:
+  b:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 10
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - run: |
+          mkdir ctx && cd ctx
+          printf 'FROM alpine:3.20\nRUN apk add --no-cache curl\nRUN dd if=/dev/urandom of=/blob bs=1M count=20\n' > Dockerfile
+      - uses: docker/build-push-action@v6
+        with:
+          context: ctx
+          push: false
+          cache-from: type=gha,scope=qa-${{ matrix.r }}
+          cache-to: type=gha,mode=max,scope=qa-${{ matrix.r }}
