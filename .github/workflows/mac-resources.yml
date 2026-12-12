@@ -1,0 +1,14 @@
+name: mac-resources
+on: workflow_dispatch
+jobs:
+  res:
+    strategy:
+      matrix:
+        label: [xenoci-standard, xenoci-macos]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "label=${{ matrix.label }} cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize)/1073741824 ))GB chip=$(sysctl -n machdep.cpu.brand_string)"
+          df -h / "$GITHUB_WORKSPACE" | tail -2
+          echo "uptime: $(uptime)"
