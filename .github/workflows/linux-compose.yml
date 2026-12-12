@@ -1,0 +1,37 @@
+name: linux-compose
+on: workflow_dispatch
+jobs:
+  compose:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - name: compose up with build and healthcheck
+        run: |
+          docker compose version
+          mkdir app && cd app
+          printf 'FROM alpine:3.20\nRUN apk add --no-cache busybox-extras\nCMD ["httpd","-f","-p","8080","-h","/srv"]\n' > Dockerfile
+          cat > compose.yml <<'Y'
+          services:
+            web:
+              build: .
+              ports: ["18080:8080"]
+              volumes: ["./srv:/srv:ro"]
+            db:
+              image: redis:7
+              healthcheck:
+                test: ["CMD","redis-cli","ping"]
+                interval: 2s
+                retries: 10
+          Y
+          mkdir srv && echo hello-compose > srv/index.html
+          S=$(date +%s); docker compose up -d --build --wait 2>&1 | tail -4; echo "compose up exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
+          curl -s localhost:18080/index.html || echo curl-failed
+          docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'
+          docker compose down -v 2>&1 | tail -1
+      - name: kvm and ipv6
+        run: |
+          ls -l /dev/kvm 2>&1 | head -1
+          grep -c -E 'vmx|svm' /proc/cpuinfo
+          ip -6 addr show scope global | grep -c inet6 || true
+          curl -6 -s -m 5 -o /dev/null -w 'ipv6 http %{http_code}\n' https://www.google.com || echo ipv6-failed
+          curl -4 -s -m 5 -o /dev/null -w 'ipv4 http %{http_code}\n' https://www.google.com || echo ipv4-failed
