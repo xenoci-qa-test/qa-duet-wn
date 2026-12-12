@@ -1,0 +1,22 @@
+name: leftover
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        default: write
+jobs:
+  l:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "mode=${{ inputs.mode }} runner=$RUNNER_NAME run=$GITHUB_RUN_ID"
+          df -h / | tail -1
+          for f in /tmp/qa-wn-marker "$HOME/qa-wn-marker" "$RUNNER_TEMP/../qa-wn-marker"; do
+            if [ -f "$f" ]; then echo "FOUND $f: $(cat "$f")"; else echo "none $f"; fi
+          done
+          echo "home top-level count: $(ls -A "$HOME" | wc -l)"
+          if [ "${{ inputs.mode }}" = write ]; then
+            for f in /tmp/qa-wn-marker "$HOME/qa-wn-marker" "$RUNNER_TEMP/../qa-wn-marker"; do echo "run=$GITHUB_RUN_ID" > "$f"; done
+            echo wrote
+          fi
