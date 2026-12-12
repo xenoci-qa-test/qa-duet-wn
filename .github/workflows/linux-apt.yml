@@ -1,0 +1,16 @@
+name: linux-apt
+on: workflow_dispatch
+jobs:
+  apt:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - name: sudo and apt
+        run: |
+          set +e
+          id -un; sudo -n true && echo sudo_ok || echo sudo_no
+          grep -h '^deb\|^URIs' /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null | head -5
+          s=$(date +%s); sudo apt-get update -qq 2>&1 | tail -3; echo "update_exit=${PIPESTATUS[0]} secs=$(( $(date +%s)-s ))"
+          s=$(date +%s); sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql-client >/tmp/apt.log 2>&1; echo "install_exit=$? secs=$(( $(date +%s)-s ))"; tail -2 /tmp/apt.log
+          psql --version
+          ulimit -n; ulimit -u
