@@ -1,0 +1,17 @@
+name: linux-runner
+on: workflow_dispatch
+jobs:
+  linux:
+    runs-on: xenoci-linux
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "start $(date -u +%T) runner=$RUNNER_NAME os=$RUNNER_OS arch=$RUNNER_ARCH"
+          uname -srm
+          grep PRETTY_NAME /etc/os-release || true
+          echo "nproc=$(nproc)"
+          free -g
+          df -h "$GITHUB_WORKSPACE" | tail -1
+          docker --version 2>&1 | head -1 || true
+      - uses: actions/checkout@v4
+      - run: ls; git log -1 --format='%h %s'
