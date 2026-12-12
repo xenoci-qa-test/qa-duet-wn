@@ -1,0 +1,22 @@
+name: linux-oom
+on: workflow_dispatch
+jobs:
+  oom:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 6
+    steps:
+      - name: grow memory until killed
+        run: |
+          set +e
+          free -m | head -2; swapon --show | head -3
+          python3 - <<'PY'
+          import sys, time
+          blocks=[]
+          for i in range(1, 25):
+              blocks.append(bytearray(1024*1024*1024))
+              print(f"allocated_gb={i}", flush=True)
+          PY
+          echo "python_exit=$?"
+          dmesg 2>/dev/null | grep -i -m2 'killed process' || sudo dmesg | grep -i -m2 'killed process'
+      - name: after
+        run: echo "next step still runs"; free -m | head -2
