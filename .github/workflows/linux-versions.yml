@@ -1,0 +1,16 @@
+name: linux-versions
+on: workflow_dispatch
+jobs:
+  v:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "V node=$(node -v) npm=$(npm -v) python=$(python3 -V|cut -d' ' -f2) go=$(go version|cut -d' ' -f3) java=$(java -version 2>&1|head -1|cut -d'"' -f2) ruby=$(ruby -v|cut -d' ' -f2) rustc=$(rustc -V|cut -d' ' -f2) docker=$(docker version -f '{{.Server.Version}}') gh=$(gh --version|head -1|cut -d' ' -f3) git=$(git --version|cut -d' ' -f3)"
+          echo "TC $(ls ${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache} 2>/dev/null | tr '\n' ' ')"
+          for t in node Python go Java_Temurin-Hotspot_jdk Ruby; do echo "TC-$t $(ls ${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}/$t 2>/dev/null | tr '\n' ' ')"; done
+          echo "ImageVersion=${ImageVersion:-none} ImageOS=${ImageOS:-none}"
