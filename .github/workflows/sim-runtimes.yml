@@ -1,0 +1,30 @@
+name: sim-runtimes
+on: workflow_dispatch
+jobs:
+  runtimes:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: list runtimes
+        run: |
+          xcrun simctl list runtimes
+          xcrun simctl runtime list 2>/dev/null | head -40 || true
+          xcrun simctl list devices available | grep -E '^-- ' 
+      - name: boot watch sim
+        continue-on-error: true
+        run: |
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for k,v in d.items() if 'watchOS' in k for x in v),''))")
+          echo "watch_udid_found=$([ -n "$U" ] && echo yes || echo no)"
+          [ -n "$U" ] || exit 0
+          s=$(date +%s); xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null; echo "watch_boot=$(( $(date +%s)-s ))s"
+          xcrun simctl shutdown $U
+      - name: boot vision sim
+        continue-on-error: true
+        run: |
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next((x['udid'] for k,v in d.items() if 'xrOS' in k or 'visionOS' in k for x in v),''))")
+          echo "vision_udid_found=$([ -n "$U" ] && echo yes || echo no)"
+          [ -n "$U" ] || exit 0
+          s=$(date +%s); xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null; echo "vision_boot=$(( $(date +%s)-s ))s"
+          xcrun simctl shutdown $U
+      - name: sdks
+        run: xcodebuild -showsdks
