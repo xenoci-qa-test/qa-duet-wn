@@ -9,7 +9,7 @@ jobs:
         run: |
           set +e
           sysctl -n hw.ncpu machdep.cpu.brand_string
-          git clone -q --depth 1 https://github.com/apple/swift-collections /tmp/sc
+          git clone -q --depth 1 --branch 1.1.4 https://github.com/apple/swift-collections /tmp/sc
           cd /tmp/sc
           swift --version 2>&1 | head -1
           s=$(date +%s); swift build -c release 2>&1 | tail -3; echo "build_exit=$? release_secs=$(( $(date +%s)-s ))"
@@ -22,8 +22,8 @@ jobs:
       - name: swift build swift-collections
         run: |
           set +e
-          nproc
-          git clone -q --depth 1 https://github.com/apple/swift-collections /tmp/sc
+          nproc; s=$(date +%s)
+          git clone -q --depth 1 --branch 1.1.4 https://github.com/apple/swift-collections /tmp/sc
           cd /tmp/sc
           swift --version 2>&1 | head -1
           s=$(date +%s); swift build -c release 2>&1 | tail -3; echo "build_exit=$? release_secs=$(( $(date +%s)-s ))"
