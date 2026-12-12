@@ -1,0 +1,14 @@
+name: push-trigger
+on:
+  push:
+    branches: ['qa-push/**']
+    paths: ['push-probe/**']
+jobs:
+  l:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "EVENT ${{ github.event_name }} ref=${{ github.ref }} sha=${GITHUB_SHA::7} before=${{ github.event.before }} commits=${{ toJSON(github.event.commits[0].message) }}"
+          git log --oneline -2; cat push-probe/x.txt
