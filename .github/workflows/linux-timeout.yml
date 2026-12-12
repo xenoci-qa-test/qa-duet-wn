@@ -1,0 +1,24 @@
+name: linux-timeout
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "hang or check"
+        default: hang
+jobs:
+  t:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 1
+    steps:
+      - name: look for leftovers
+        run: |
+          echo "leftover containers: $(docker ps -a --format '{{.Names}}' | grep -c '^qa-left' || true)"
+          echo "leftover sleep procs: $(pgrep -fc 'sleep 4242' || true)"
+          echo "leftover tmp files: $(ls /tmp | grep -c '^qa-left' || true)"
+      - name: hang
+        if: inputs.mode == 'hang'
+        run: |
+          docker run -d --name qa-left-${{ github.run_id }} alpine:3.20 sleep 4242 >/dev/null && echo started-container
+          nohup sleep 4242 >/dev/null 2>&1 &
+          touch /tmp/qa-left-${{ github.run_id }}
+          echo hanging; sleep 200
