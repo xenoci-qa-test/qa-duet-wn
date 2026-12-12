@@ -1,0 +1,17 @@
+name: linux-alpine-container
+on: workflow_dispatch
+jobs:
+  a:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 6
+    container: alpine:3.20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "os: $(. /etc/os-release; echo $PRETTY_NAME)"
+          echo "files: $(ls | wc -l) readme=$(test -f README.md && echo y || echo n)"
+          echo "workspace=$GITHUB_WORKSPACE"
