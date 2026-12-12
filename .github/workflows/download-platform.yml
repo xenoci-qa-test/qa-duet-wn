@@ -1,0 +1,20 @@
+name: download-platform
+on: workflow_dispatch
+jobs:
+  dl:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: free space before
+        run: df -h / | tail -1
+      - name: download watchOS platform
+        continue-on-error: true
+        timeout-minutes: 7
+        run: |
+          s=$(date +%s)
+          xcodebuild -downloadPlatform watchOS 2>&1 | tail -15
+          echo "rc=${PIPESTATUS[0]} took=$(( $(date +%s)-s ))s"
+      - name: runtimes after
+        run: |
+          xcrun simctl list runtimes
+          df -h / | tail -1
