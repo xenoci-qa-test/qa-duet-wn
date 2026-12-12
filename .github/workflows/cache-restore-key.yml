@@ -1,0 +1,16 @@
+name: cache-restore-key
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: ~/qa-rk
+          key: qa-rk-${{ github.run_id }}
+          restore-keys: qa-rk-
+      - run: |
+          echo "cache-hit=${{ steps.c.outputs.cache-hit }} matched=${{ steps.c.outputs.cache-matched-key }}"
+          mkdir -p ~/qa-rk; ls ~/qa-rk; echo "$GITHUB_RUN_ID" > ~/qa-rk/from-$GITHUB_RUN_ID
