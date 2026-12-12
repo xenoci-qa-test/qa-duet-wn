@@ -2,7 +2,7 @@ name: linux-runner
 on: workflow_dispatch
 jobs:
   linux:
-    runs-on: xenoci-linux
+    runs-on: xenoci-4vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
       - run: |
