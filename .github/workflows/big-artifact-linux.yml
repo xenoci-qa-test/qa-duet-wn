@@ -1,0 +1,10 @@
+name: big-artifact-linux
+on: workflow_dispatch
+jobs:
+  up:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - run: mkdir out && dd if=/dev/urandom of=out/blob.bin bs=1M count=200 2>&1 | tail -1
+      - uses: actions/upload-artifact@v4
+        with: { name: blob200l, path: out/blob.bin, compression-level: 0, retention-days: 1 }
