@@ -1,0 +1,12 @@
+name: linux-docker
+on: workflow_dispatch
+jobs:
+  docker:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "start $(date -u +%T)"
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | head -5
+          time docker pull -q node:22-alpine
+          docker run --rm node:22-alpine node -e 'console.log("node in docker", process.version, require("os").cpus().length, "cpus")'
