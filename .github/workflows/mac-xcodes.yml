@@ -1,0 +1,13 @@
+name: mac-xcodes
+on: workflow_dispatch
+jobs:
+  x:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "apps: $(ls -d /Applications/Xcode*.app | tr '\n' ' ')"
+          echo "selected: $(xcode-select -p) $(xcodebuild -version | head -1)"
+          echo "runtimes: $(xcrun simctl list runtimes | grep -o 'iOS [0-9.]*' | sort -u | tr '\n' ' ')"
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR:-unset} XCODE_27_2_DEVELOPER_DIR=${XCODE_27_2_DEVELOPER_DIR:-unset}"
+          for v in 26.4.1 26.5 26.6 27.0 27.1 27.2; do p=/Applications/Xcode_$v.app; [ -d $p ] && echo "$v present" || echo "$v missing"; done
