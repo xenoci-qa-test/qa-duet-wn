@@ -1,0 +1,17 @@
+name: linux-depcache
+on: workflow_dispatch
+jobs:
+  deps:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - run: |
+          for d in ~/.cache/pip ~/go/pkg/mod ~/.npm ~/.gradle ~/.m2 ~/.cargo/registry; do echo "before $d $(du -sm $d 2>/dev/null | cut -f1 || echo none)"; done
+          echo "pip cache dir: $(pip3 cache dir 2>/dev/null || echo n/a)"
+          python3 -m venv v && . v/bin/activate
+          S=$(date +%s); pip install -q requests==2.32.3 numpy==2.1.3 2>&1 | tail -1; echo "pip install $(( $(date +%s)-S ))s"
+          deactivate
+          mkdir gm && cd gm && go mod init qa/gm >/dev/null 2>&1
+          S=$(date +%s); go mod download github.com/google/uuid@v1.6.0 2>&1 | tail -1; echo "go mod download $(( $(date +%s)-S ))s"
+          cd ..
+          for d in ~/.cache/pip ~/go/pkg/mod; do echo "after $d $(du -sm $d 2>/dev/null | cut -f1)"; done
