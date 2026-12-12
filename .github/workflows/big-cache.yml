@@ -7,7 +7,9 @@ jobs:
     steps:
       - run: mkdir -p bc && dd if=/dev/urandom of=bc/blob.bin bs=1m count=300 2>&1 | tail -1
       - uses: actions/cache/save@v4
-        with: { path: bc, key: qa-bigcache-${{ github.run_id }} }
+        with:
+          path: bc
+          key: qa-bigcache-${{ github.run_id }}
   restore:
     needs: save
     runs-on: xenoci-macos-latest
@@ -15,5 +17,7 @@ jobs:
     steps:
       - id: r
         uses: actions/cache/restore@v4
-        with: { path: bc, key: qa-bigcache-${{ github.run_id }} }
+        with:
+          path: bc
+          key: qa-bigcache-${{ github.run_id }}
       - run: echo "hit=${{ steps.r.outputs.cache-hit }}"; ls -l bc/blob.bin
