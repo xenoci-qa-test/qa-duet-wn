@@ -1,0 +1,31 @@
+name: linux-playwright-run
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "SHM $(df -h /dev/shm | tail -1)"
+          echo "userns $(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || echo na) apparmor_userns $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo na)"
+          mkdir pw && cd pw && npm init -y >/dev/null && S=$(date +%s)
+          npm i -s playwright@1.49.1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1; echo "install $(( $(date +%s)-S ))s"
+          cat > t.js <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const t = Date.now();
+            const b = await chromium.launch();
+            const p = await b.newPage();
+            await p.goto('https://example.com');
+            await p.screenshot({ path: 'shot.png' });
+            const big = await p.evaluate(() => { const a = new Uint8Array(200*1024*1024); a[1]=1; return a.length; });
+            console.log('PW title=' + await p.title() + ' bigalloc=' + big + ' ms=' + (Date.now()-t));
+            await b.close();
+          })().catch(e => { console.log('PW FAIL ' + e.message.split('\n')[0]); process.exit(1); });
+          JS
+          node t.js; ls -l shot.png
+          google-chrome --version 2>/dev/null || echo no-google-chrome
