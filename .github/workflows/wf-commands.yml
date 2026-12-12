@@ -1,0 +1,20 @@
+name: wf-commands
+on: workflow_dispatch
+jobs:
+  cmds:
+    runs-on: xenoci-macos-latest
+    steps:
+      - run: |
+          echo "::notice file=README.md,line=1::qa notice from xenoci"
+          echo "::warning title=QA warn::qa warning from xenoci"
+          echo "::add-mask::qa-hidden-word"
+          echo "masked? qa-hidden-word"
+          echo "### QA summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "QA_VAR=hello" >> "$GITHUB_ENV"
+      - run: echo "env QA_VAR=$QA_VAR"
+      - run: exit 3
+        continue-on-error: true
+      - if: failure()
+        run: echo "should not run"
+      - if: always()
+        run: echo "always ran"
