@@ -8,4 +8,7 @@ jobs:
       - run: |
           mkdir -p ~/.cache/pip
           echo "markers seen: $(ls ~/.cache/pip | grep '^qa-' | tr '\n' ' ')"
+          echo "solo images seen: $(docker image ls --format '{{.Repository}}' | grep '^qa/solo' | tr '\n' ' ')"
           touch ~/.cache/pip/qa-solo-${{ github.run_id }}
+          mkdir ctx && printf 'FROM alpine:3.20\nRUN echo ${{ github.run_id }} > /id\n' > ctx/Dockerfile
+          docker build -q -t qa/solo-${{ github.run_id }}:1 ctx >/dev/null && echo "built qa/solo-${{ github.run_id }}"
