@@ -1,0 +1,13 @@
+name: mac-mdutil
+on: workflow_dispatch
+jobs:
+  md:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          uptime
+          sudo -n mdutil -a -i off 2>&1 | head -4
+          sleep 45
+          echo "after 45s:"; uptime
+          ps -Ao pcpu,comm -r | sed -n '2,4p' | awk '{c=$2; n=split(c,a,"/"); print $1, a[n]}'
