@@ -1,0 +1,13 @@
+name: swiftpm
+on: workflow_dispatch
+jobs:
+  spm:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set -e
+          swift --version | head -1
+          mkdir pkg && cd pkg && swift package init --type library --name QaLib >/dev/null
+          S=$(date +%s); swift build 2>&1 | tail -1; echo "build $(( $(date +%s)-S ))s"
+          S=$(date +%s); swift test 2>&1 | tail -2; echo "test exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
