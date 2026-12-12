@@ -1,0 +1,12 @@
+name: log-flood
+on: workflow_dispatch
+jobs:
+  f:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 6
+    steps:
+      - run: for i in $(seq 1 20000); do echo "line $i $(printf 'x%.0s' {1..60})"; done; echo "flood done"
+      - timeout-minutes: 1
+        run: echo "step timeout start $(date -u +%T)"; sleep 90
+        continue-on-error: true
+      - run: echo "after step timeout $(date -u +%T)"
