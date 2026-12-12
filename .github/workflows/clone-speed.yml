@@ -1,0 +1,17 @@
+name: clone-speed
+on: workflow_dispatch
+jobs:
+  clone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xenoci-macos-latest, xenoci-4vcpu-ubuntu-2404]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: clone
+        run: |
+          set +e
+          d=$(mktemp -d); cd $d
+          s=$(date +%s); git clone -q --depth 1 https://github.com/apple/swift-collections.git sc1; echo "shallow rc=$? $(( $(date +%s)-s ))s $(du -sm sc1 | cut -f1)MB"
+          s=$(date +%s); git clone -q https://github.com/apple/swift-collections.git sc2; echo "full rc=$? $(( $(date +%s)-s ))s $(du -sm sc2 | cut -f1)MB"
+          s=$(date +%s); curl -sL -o big.tgz https://codeload.github.com/apple/swift-collections/tar.gz/refs/heads/main; echo "tarball rc=$? $(( $(date +%s)-s ))s $(du -sm big.tgz | cut -f1)MB"
