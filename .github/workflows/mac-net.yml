@@ -1,0 +1,17 @@
+name: mac-net
+on: workflow_dispatch
+jobs:
+  m:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "proxy vars: $(env | grep -ci '_proxy=')"
+          echo "ssh config proxy lines: $(grep -ciE 'proxycommand|proxyjump' ~/.ssh/config /etc/ssh/ssh_config /etc/ssh/ssh_config.d/* 2>/dev/null | awk -F: '{s+=$2} END{print s+0}')"
+          echo "GITLAB $(ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=8 -T git@gitlab.com 2>&1 | tail -1)"
+          echo "BITBUCKET $(ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=8 -T git@bitbucket.org 2>&1 | tail -1)"
+          echo "CURL_HTTPS $(curl -s -o /dev/null -w '%{http_code}' https://pypi.org/simple/)"
+          echo "CURL_NOPROXY $(curl -s --noproxy '*' -m 8 -o /dev/null -w '%{http_code}' https://pypi.org/simple/ 2>&1)"
+          echo "NC_22 $(nc -z -G 5 github.com 22 2>&1 && echo open || echo closed)"
+          echo "GITSSH $(GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=no -o BatchMode=yes' git ls-remote git@github.com:xenoci-qa-test/qa-duet-wn.git 2>&1 | tail -1 | cut -c1-80)"
+          echo "NTP $(sntp -t 5 time.apple.com 2>&1 | tail -1 | cut -c1-80)"
