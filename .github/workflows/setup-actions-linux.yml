@@ -1,0 +1,28 @@
+name: setup-actions-linux
+on: workflow_dispatch
+jobs:
+  setups:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - id: py
+        uses: actions/setup-python@v5
+        continue-on-error: true
+        with: { python-version: '3.12' }
+      - id: java
+        uses: actions/setup-java@v4
+        continue-on-error: true
+        with: { distribution: temurin, java-version: '21' }
+      - id: go
+        uses: actions/setup-go@v5
+        continue-on-error: true
+        with: { go-version: '1.23', cache: false }
+      - id: rb
+        uses: ruby/setup-ruby@v1
+        continue-on-error: true
+        with: { ruby-version: '3.3' }
+      - if: always()
+        run: |
+          echo "py=${{ steps.py.outcome }} java=${{ steps.java.outcome }} go=${{ steps.go.outcome }} rb=${{ steps.rb.outcome }}"
+          python3 --version; java -version 2>&1 | head -1; go version 2>/dev/null || echo no-go; ruby --version
+          echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
