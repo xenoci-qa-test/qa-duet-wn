@@ -1,0 +1,19 @@
+name: linux-systemd
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 6
+    steps:
+      - run: |
+          echo "pid1=$(ps -p 1 -o comm=)"
+          echo "systemctl: $(systemctl is-system-running 2>&1 | head -1)"
+          for t in mysql psql pg_ctlcluster mongod redis-server nginx apache2 sqlite3; do printf '%s=%s ' $t "$(command -v $t >/dev/null && echo y || echo n)"; done; echo
+          sudo systemctl start mysql.service 2>&1 | tail -1; echo "mysql start exit=$?"
+          mysql -uroot -proot -e 'select 1 as ok' 2>&1 | tail -1 || true
+          sudo systemctl start postgresql.service 2>&1 | tail -1
+          sudo -u postgres psql -tAc 'select 1' 2>&1 | tail -1 || true
