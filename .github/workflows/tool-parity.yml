@@ -7,7 +7,7 @@ jobs:
     steps:
       - run: |
           for c in brew gh jq pwsh python3 ruby bundle fastlane xcbeautify xcpretty swiftlint node npm yarn pnpm java go rustc cmake ninja aws az gcloud tuist mint carthage xcodes; do
-            p=$(command -v $c 2>/dev/null); if [ -n "$p" ]; then echo "HAVE $c $p"; else echo "MISS $c"; fi
+            p=$(command -v $c 2>/dev/null || true); if [ -n "$p" ]; then echo "HAVE $c $p"; else echo "MISS $c"; fi
           done
           echo "ImageOS=$ImageOS ImageVersion=$ImageVersion"
       - shell: pwsh
