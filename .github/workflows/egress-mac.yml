@@ -1,0 +1,12 @@
+name: egress-mac
+on: workflow_dispatch
+jobs:
+  net:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          for u in https://github.com https://api.github.com https://registry.npmjs.org https://pypi.org/simple/ https://cdn.cocoapods.org https://repo.maven.apache.org/maven2/ https://dl.google.com https://storage.googleapis.com https://pub.dev https://rubygems.org https://developer.apple.com https://www.example.com https://xenobox.dev; do
+            r=$(curl -s -o /dev/null -m 15 -w '%{http_code} %{time_total}s' "$u" || echo "fail")
+            echo "$u -> $r"
+          done
