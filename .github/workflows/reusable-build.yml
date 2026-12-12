@@ -1,0 +1,12 @@
+name: reusable-build
+on:
+  workflow_call:
+    inputs:
+      who:
+        type: string
+        default: nobody
+jobs:
+  inner:
+    runs-on: xenoci-macos-latest
+    steps:
+      - run: echo "called by ${{ inputs.who }} event=$GITHUB_EVENT_NAME workflow=$GITHUB_WORKFLOW $(sw_vers -productVersion)"
