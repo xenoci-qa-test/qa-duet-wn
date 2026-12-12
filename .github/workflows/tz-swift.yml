@@ -1,0 +1,20 @@
+name: tz-swift
+on: workflow_dispatch
+jobs:
+  mac:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          cat > /tmp/tz.swift <<'SW'
+          import Foundation
+          print("TimeZone.current=\(TimeZone.current.identifier)")
+          print("Locale.current=\(Locale.current.identifier)")
+          let d = Date(timeIntervalSince1970: 0)
+          let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short
+          print("epoch0 formatted=\(f.string(from: d))")
+          print("number=\(NumberFormatter.localizedString(from: 1234567.5, number: .decimal))")
+          SW
+          swift /tmp/tz.swift
+          echo "-- with TZ unset"; env -u TZ swift /tmp/tz.swift | head -1
