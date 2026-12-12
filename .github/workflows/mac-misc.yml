@@ -1,0 +1,24 @@
+name: mac-misc
+on: workflow_dispatch
+jobs:
+  misc:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: rosetta
+        continue-on-error: true
+        run: |
+          arch -x86_64 /usr/bin/uname -m && echo ROSETTA_OK || echo ROSETTA_MISSING
+      - name: tools present
+        run: |
+          for t in git-lfs gh jq brew xcbeautify swiftlint fastlane pod node python3 ruby; do printf "%s: " $t; command -v $t >/dev/null && echo yes || echo no; done
+      - name: brew install timing
+        continue-on-error: true
+        run: |
+          s=$(date +%s); HOMEBREW_NO_AUTO_UPDATE=1 brew install -q tree >/dev/null 2>&1; echo "brew rc=$? $(( $(date +%s)-s ))s"; tree --version | head -1
+      - name: sim video
+        continue-on-error: true
+        run: |
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() for x in v if 'iPhone' in x['name']))")
+          s=$(date +%s); xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null; echo "boot $(( $(date +%s)-s ))s"
+          xcrun simctl io $U recordVideo --codec h264 /tmp/v.mp4 & P=$!; sleep 5; kill -INT $P; wait $P; ls -l /tmp/v.mp4
+          xcrun simctl shutdown $U
