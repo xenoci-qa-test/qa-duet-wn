@@ -1,0 +1,25 @@
+name: linux-pw2
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 8
+    steps:
+      - shell: bash {0}
+        run: |
+          for i in 1 2 3; do sudo apt-get update -q >/tmp/a 2>&1; echo "APT try$i exit=$?"; grep -E "^(E|W):" /tmp/a | cut -c1-200; sleep 5; done
+          mkdir pw && cd pw && npm init -y >/dev/null && npm i -s playwright@1.49.1 >/dev/null 2>&1; echo "npm exit=$?"
+          npx playwright install chromium >/dev/null 2>&1; echo "pw install (no deps) exit=$?"
+          echo "missing libs: $(ldd ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-linux/headless_shell 2>/dev/null | grep -c 'not found')"
+          ldd ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-linux/headless_shell 2>/dev/null | grep 'not found' | head -5
+          cat > t.js <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const b = await chromium.launch();
+            const p = await b.newPage();
+            await p.goto('https://example.com');
+            console.log('PW title=' + await p.title());
+            await b.close();
+          })().catch(e => { console.log('PW FAIL ' + e.message.split('\n').slice(0,12).join(' | ')); process.exit(1); });
+          JS
+          node t.js
