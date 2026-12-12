@@ -1,0 +1,26 @@
+name: linux-container
+on: workflow_dispatch
+jobs:
+  in-container:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    container:
+      image: node:22-bookworm
+    services:
+      redis:
+        image: redis:7
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          cat /etc/os-release | head -2
+          node --version
+          whoami
+          nproc; free -m | head -2
+      - name: redis via service name
+        run: |
+          apt-get update -qq >/dev/null && apt-get install -y -qq redis-tools >/dev/null
+          redis-cli -h redis ping
+      - name: npm install timing
+        run: |
+          mkdir t && cd t && npm init -y >/dev/null
+          s=$(date +%s); npm install --no-audit --no-fund lodash express >/dev/null; echo "npm $(( $(date +%s)-s ))s"
