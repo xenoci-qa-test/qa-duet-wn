@@ -1,0 +1,33 @@
+name: clock-android
+on: workflow_dispatch
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04, xenoci-macos-latest]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 6
+    steps:
+      - name: clock
+        run: |
+          for u in https://www.google.com https://github.com https://www.cloudflare.com; do
+            before=$(date -u +%s)
+            hd=$(curl -sI -m 10 "$u" | tr -d '\r' | grep -i '^date:' | cut -d' ' -f2-)
+            after=$(date -u +%s)
+            if [ -n "$hd" ]; then
+              srv=$(python3 -c "import email.utils,sys;print(int(email.utils.parsedate_to_datetime(sys.argv[1]).timestamp()))" "$hd")
+              echo "CLOCK $u local=$after server=$srv skew=$((after-srv))s rtt=$((after-before))s"
+            else echo "CLOCK $u no-date"; fi
+          done
+          echo "uptime: $(uptime)"
+          date -u
+      - name: android
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset} ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-unset} JAVA_HOME_17=${JAVA_HOME_17_X64:-${JAVA_HOME_17_arm64:-unset}}"
+          for t in sdkmanager avdmanager adb emulator gradle kotlin java; do printf "%s: " $t; command -v $t >/dev/null && echo yes || echo no; done
+          d=${ANDROID_HOME:-/nonexistent}
+          echo "platforms: $(ls $d/platforms 2>/dev/null | tr '\n' ' ')"
+          echo "build-tools: $(ls $d/build-tools 2>/dev/null | tail -3 | tr '\n' ' ')"
+          echo "ndk: $(ls $d/ndk 2>/dev/null | tail -2 | tr '\n' ' ')"
+          echo "kvm: $(ls -l /dev/kvm 2>&1 | head -1)"
