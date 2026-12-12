@@ -1,0 +1,16 @@
+name: docker-layer-cache
+on: workflow_dispatch
+jobs:
+  layers:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "start $(date -u +%T)"
+          docker buildx ls 2>&1 | head -5
+          echo "build cache entries before: $(docker buildx du 2>/dev/null | grep -c -v '^ID\|^Shared\|^Private\|^Reclaimable\|^Total')"
+          mkdir ctx && printf 'FROM alpine:3.20\nRUN sleep 20 && echo built > /stamp\nCMD cat /stamp\n' > ctx/Dockerfile
+          S=$(date +%s); docker build -t qa/layer:1 ctx 2>&1 | grep -E "CACHED|sleep 20|DONE|naming" | head -6; echo "build1 $(( $(date +%s)-S ))s"
+          S=$(date +%s); docker build -t qa/layer:2 ctx 2>&1 | grep -E "CACHED" | head -3; echo "build2 same job $(( $(date +%s)-S ))s"
+          echo "build cache entries after: $(docker buildx du 2>/dev/null | grep -c -v '^ID\|^Shared\|^Private\|^Reclaimable\|^Total')"
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | sort
