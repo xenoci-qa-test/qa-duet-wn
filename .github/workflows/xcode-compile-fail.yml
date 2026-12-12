@@ -1,5 +1,7 @@
 name: xcode-compile-fail
-on: workflow_dispatch
+on:
+  pull_request:
+  workflow_dispatch:
 jobs:
   broken-ios:
     runs-on: xenoci-macos-latest
