@@ -1,0 +1,18 @@
+name: mac-bigcache
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: qa-maccache
+          key: qa-maccache-${{ github.run_id }}
+          restore-keys: qa-maccache-
+      - run: |
+          echo "cache-hit=${{ steps.c.outputs.cache-hit }} matched=${{ steps.c.outputs.cache-matched-key }}"
+          echo "restored: $(cat qa-maccache/id 2>/dev/null || echo none)"
+          mkdir -p qa-maccache && echo ${{ github.run_id }} > qa-maccache/id
+          head -c 300000000 /dev/urandom > qa-maccache/blob && du -sh qa-maccache
