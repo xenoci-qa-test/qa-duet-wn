@@ -1,0 +1,27 @@
+name: linux-services-host
+on: workflow_dispatch
+jobs:
+  host:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    services:
+      pg:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: qa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 2s --health-retries 20
+      web:
+        image: nginx:alpine
+        ports: ["8080:80"]
+    steps:
+      - name: reach services on localhost
+        run: |
+          set +e
+          echo "pg port map: ${{ job.services.pg.ports['5432'] }}"
+          s=$(date +%s); PGPASSWORD=qa psql -h localhost -U postgres -c 'select version();' 2>&1 | head -3; echo "psql_exit=$? secs=$(( $(date +%s)-s ))"
+          which psql || echo no-psql
+          curl -s -o /dev/null -w 'nginx_http=%{http_code} t=%{time_total}\n' http://localhost:8080/
+          docker ps --format '{{.Image}} {{.Status}}'
