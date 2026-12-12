@@ -1,0 +1,18 @@
+name: linux-actcache
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 6
+    steps:
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: qa-actcache
+          key: qa-actcache-${{ github.run_id }}
+          restore-keys: qa-actcache-
+      - run: |
+          echo "cache-hit=${{ steps.c.outputs.cache-hit }} matched=${{ steps.c.outputs.cache-matched-key }}"
+          echo "restored: $(cat qa-actcache/id 2>/dev/null || echo none)"
+          mkdir -p qa-actcache && echo ${{ github.run_id }} > qa-actcache/id
+          head -c 30000000 /dev/urandom > qa-actcache/blob && du -sh qa-actcache
