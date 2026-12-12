@@ -1,0 +1,19 @@
+name: linux-mirror
+on: workflow_dispatch
+jobs:
+  m:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "npm registry=$(npm config get registry)"
+          echo "npmrc files: $(ls -a ~ | grep -c npmrc) global=$(npm config get globalconfig)"
+          echo "pip index=$(pip config list 2>/dev/null | tr '\n' ' ') PIP_INDEX_URL set=${PIP_INDEX_URL:+yes}"
+          for pth in npm/left-pad npm/playwright npm/react pypi/simple/requests/ ; do
+            echo "MIRROR $pth $(curl -s -o /dev/null -m 15 -w '%{http_code} %{time_total}s' http://artifacts.ci.xeno:3130/$pth)"
+          done
+          echo "PUBLIC npm $(curl -s -o /dev/null -m 15 -w '%{http_code}' https://registry.npmjs.org/playwright)"
+          mkdir t && cd t && npm init -y >/dev/null
+          S=$(date +%s); npm i left-pad 2>&1 | tail -2; echo "via-mirror left-pad exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
+          S=$(date +%s); npm i playwright@1.49.1 --registry=https://registry.npmjs.org 2>&1 | tail -2; echo "via-public playwright exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
+          S=$(date +%s); pip download -q -d /tmp/pd requests 2>&1 | tail -2; echo "pip download exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
