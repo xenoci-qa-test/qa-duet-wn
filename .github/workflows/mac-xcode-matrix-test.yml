@@ -1,0 +1,26 @@
+name: mac-xcode-matrix-test
+on: workflow_dispatch
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        x: ["26.5", "27.1"]
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ matrix.x }}
+      - run: |
+          cd swift-hello
+          xcodebuild -version | head -1
+          echo "DEVELOPER_DIR=${DEVELOPER_DIR:-unset} selected=$(xcode-select -p)"
+          RT=$(echo "${{ matrix.x }}" | tr . -)
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;rt=sys.argv[1];d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in d.items() if ("iOS-"+rt) in k for x in v if x["name"].startswith("iPhone")))' "$RT" || true)
+          echo "sim on iOS ${{ matrix.x }}: ${ID:-none}"
+          S=$(date +%s)
+          set +e
+          timeout 300 xcodebuild test -scheme Hello -destination "id=$ID" -quiet 2>&1 | grep -E 'bless|Test Suite|passed|failed|error' | head -6
+          echo "xcodebuild test exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
