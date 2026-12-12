@@ -1,0 +1,13 @@
+name: mac-load
+on: workflow_dispatch
+jobs:
+  load:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          uptime
+          ps -Ao pcpu,comm -r | head -8 | awk '{c=$2; n=split(c,a,"/"); print $1, a[n]}'
+          sleep 60
+          echo "after 60s:"; uptime
+          ps -Ao pcpu,comm -r | head -6 | awk '{c=$2; n=split(c,a,"/"); print $1, a[n]}'
