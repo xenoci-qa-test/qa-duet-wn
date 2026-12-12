@@ -1,0 +1,12 @@
+name: matrix-mac
+on: workflow_dispatch
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [xenoci-macos-latest, xenobox]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 5
+    steps:
+      - run: echo "matrix label=${{ matrix.label }} runner=$RUNNER_NAME cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB start=$(date -u +%T)"
