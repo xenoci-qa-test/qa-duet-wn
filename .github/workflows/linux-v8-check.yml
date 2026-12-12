@@ -1,0 +1,21 @@
+name: linux-v8-check
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - name: tools
+        run: |
+          kind --version
+          kubectl version --client
+          helm version --short
+          minikube version --short
+          kustomize version
+          df -h / | tail -1
+          cat /proc/uptime
+      - uses: docker/setup-qemu-action@v3
+      - name: arm64
+        run: |
+          cat /proc/sys/fs/binfmt_misc/qemu-aarch64 | head -3
+          docker run --rm --platform linux/arm64 alpine:3.20 uname -m
