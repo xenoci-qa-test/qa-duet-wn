@@ -1,0 +1,16 @@
+name: linux-browsers
+on: workflow_dispatch
+jobs:
+  b:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 8
+    steps:
+      - run: |
+          for t in google-chrome chromium chromedriver firefox geckodriver microsoft-edge xvfb-run java mvn gradle dotnet php ruby rustc cargo go swift pwsh az aws gcloud kubectl kind helm terraform ansible; do printf '%s=%s ' $t "$(command -v $t >/dev/null && echo y || echo n)"; done; echo
+          google-chrome --version 2>&1 | head -1 || true
+          timeout 60 google-chrome --headless=new --no-sandbox --disable-gpu --dump-dom 'data:text/html,<p id=x>chrome-ok</p>' 2>/dev/null | grep -o 'chrome-ok' || echo chrome-headless-fail
+          S=$(date +%s); npx -y playwright@1.49.1 install --with-deps chromium >/dev/null 2>&1; echo "playwright install exit=$? $(( $(date +%s)-S ))s"
