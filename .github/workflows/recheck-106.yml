@@ -6,7 +6,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: count XENOCI_ vars in guest step
-        run: echo "xenoci_var_count=$(env | grep -c '^XENOCI_')"
+        run: |
+          echo "xenoci_var_count=$(env | grep -c '^XENOCI_')"
+          echo "xenoci_secretlike_name_count=$(env | cut -d= -f1 | grep '^XENOCI_' | grep -ciE 'TOKEN|SECRET|KEY|PASS|AUTH|CRED|JWT|SIG')"
       - name: xcodebuild test
         run: |
           set -e
@@ -18,4 +20,6 @@ jobs:
     runs-on: xenoci-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
-      - run: echo "xenoci_var_count=$(env | grep -c '^XENOCI_')"
+      - run: |
+          echo "xenoci_var_count=$(env | grep -c '^XENOCI_')"
+          echo "xenoci_secretlike_name_count=$(env | cut -d= -f1 | grep '^XENOCI_' | grep -ciE 'TOKEN|SECRET|KEY|PASS|AUTH|CRED|JWT|SIG')"
