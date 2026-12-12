@@ -5,8 +5,9 @@ jobs:
     runs-on: xenoci-4vcpu-ubuntu-2404
     timeout-minutes: 8
     steps:
-      - run: |
-          t(){ S=$(date +%s); "$@" >/tmp/o 2>&1; e=$?; echo "TRY [$*] exit=$e $(( $(date +%s)-S ))s"; [ $e -ne 0 ] && tail -2 /tmp/o; true; }
+      - shell: bash {0}
+        run: |
+          t(){ S=$(date +%s); "$@" >/tmp/o 2>&1; e=$?; echo "TRY [$*] exit=$e $(( $(date +%s)-S ))s"; [ $e -ne 0 ] && grep -E "^(E:|W:|Err|Error|error|ERROR)" /tmp/o | head -4 | cut -c1-180; true; }
           echo "apt sources hosts: $(grep -rhoE 'https?://[^ /]+' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null | sort -u | tr '\n' ' ')"
           echo "docker mirrors: $(docker info 2>/dev/null | grep -A2 -i 'registry mirrors' | tail -2 | tr -s ' ' | tr '\n' ' ')"
           echo "GOPROXY=$(go env GOPROXY) gem sources=$(gem sources 2>/dev/null | grep http | tr '\n' ' ') cargo=$(grep -h -A1 'source' ~/.cargo/config* 2>/dev/null | tr '\n' ' ')"
