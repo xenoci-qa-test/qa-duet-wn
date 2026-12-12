@@ -1,0 +1,32 @@
+name: checkout-variants
+on: workflow_dispatch
+jobs:
+  co:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    strategy:
+      max-parallel: 1
+      matrix:
+        mode: [full, sparse]
+    steps:
+      - name: full history + lfs
+        if: matrix.mode == 'full'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+      - name: sparse
+        if: matrix.mode == 'sparse'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: swift-hello
+      - name: inspect
+        run: |
+          echo "mode=${{ matrix.mode }} start=$(date -u +%T)"
+          echo "commits=$(git rev-list --count HEAD) shallow=$(git rev-parse --is-shallow-repository)"
+          echo "tags=$(git tag | wc -l) branches=$(git branch -r | wc -l)"
+          echo "top_entries=$(ls | wc -l)"; ls | head -20
+          git sparse-checkout list 2>/dev/null || echo no-sparse
+          git lfs version 2>/dev/null || echo no-lfs
+          git config --get-regexp 'filter.lfs' || echo no-lfs-filter
+          du -sh .git
