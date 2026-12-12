@@ -1,0 +1,16 @@
+name: net-speed
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 6
+    steps:
+      - run: |
+          for u in https://nodejs.org/dist/v22.11.0/node-v22.11.0-linux-x64.tar.xz https://github.com/kubernetes-sigs/kind/releases/download/v0.27.0/kind-linux-amd64 https://dl.k8s.io/release/v1.32.2/bin/linux/amd64/kubectl; do
+            curl -sSL -o /dev/null -w "$(basename $u) size=%{size_download} time=%{time_total}s speed=%{speed_download}B/s\n" "$u"
+          done
+          echo "upload test to blob storage via actions/cache is in linux-bigcache"
