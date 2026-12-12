@@ -1,0 +1,11 @@
+name: after-dispatch
+on:
+  workflow_run:
+    workflows: [repo-dispatch]
+    types: [completed]
+jobs:
+  a:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "workflow_run from=${{ github.event.workflow_run.name }} concl=${{ github.event.workflow_run.conclusion }} start=$(date -u +%T)"
