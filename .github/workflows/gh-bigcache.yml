@@ -1,0 +1,18 @@
+name: gh-bigcache
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: qa-ghcache
+          key: qa-ghcache-${{ github.run_id }}
+          restore-keys: qa-ghcache-
+      - run: |
+          echo "cache-hit=${{ steps.c.outputs.cache-hit }} matched=${{ steps.c.outputs.cache-matched-key }}"
+          echo "restored: $(cat qa-ghcache/id 2>/dev/null || echo none)"
+          mkdir -p qa-ghcache && echo ${{ github.run_id }} > qa-ghcache/id
+          head -c 300000000 /dev/urandom > qa-ghcache/blob && du -sh qa-ghcache
