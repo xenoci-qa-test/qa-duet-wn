@@ -1,0 +1,10 @@
+name: cancel-probe
+on: workflow_dispatch
+jobs:
+  s:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 6
+    steps:
+      - run: echo "start $(date -u +%T)"; sleep 240
+      - if: cancelled()
+        run: echo "cleanup ran on cancel $(date -u +%T)"
