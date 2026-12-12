@@ -1,0 +1,18 @@
+name: net-ports
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, xenoci-macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for hp in github.com:22 ssh.github.com:443 gitlab.com:22 bitbucket.org:22 github.com:9418 pypi.org:443 smtp.gmail.com:587 time.google.com:123; do
+            h=${hp%:*}; p=${hp#*:}
+            if [ $p = 123 ]; then r=$(python3 -c "import socket;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(5);s.sendto(b'\x1b'+47*b'\0',('$h',123));print('udp-ok',len(s.recvfrom(64)[0]))" 2>&1|tail -1); else r=$(python3 -c "import socket;socket.create_connection(('$h',$p),timeout=6);print('open')" 2>&1|tail -1); fi
+            echo "PORT $hp -> $r"
+          done
+          echo "SSHGH $(ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=8 -T git@github.com 2>&1 | tail -1)"
