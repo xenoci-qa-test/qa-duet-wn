@@ -1,0 +1,17 @@
+name: skip-failfast
+on: workflow_dispatch
+jobs:
+  never:
+    if: false
+    runs-on: xenoci-macos-latest
+    steps: [ { run: echo should-not-run } ]
+  ff:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: true
+      matrix: { n: [fail, slow] }
+    steps:
+      - run: |
+          if [ "${{ matrix.n }}" = fail ]; then echo failing; exit 3; fi
+          echo slow-start; sleep 120; echo slow-end
