@@ -1,0 +1,14 @@
+name: linux-resources
+on: workflow_dispatch
+jobs:
+  res:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "cpu=$(nproc) mem=$(free -g | awk '/Mem:/{print $2}')GB model=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
+          df -h / "$GITHUB_WORKSPACE" | tail -2
+          uptime
+          ps -eo pcpu,comm --sort=-pcpu | sed -n '2,5p'
+          docker info --format 'docker {{.ServerVersion}} storage={{.Driver}}' 2>/dev/null
+          sudo -n true && echo sudo-ok
