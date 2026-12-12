@@ -1,0 +1,26 @@
+name: oidc-probe
+on: workflow_dispatch
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  o:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, xenoci-macos-latest]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "request url set: $([ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ] && echo yes || echo no)"
+          code=$(curl -s -o /tmp/oidc.json -w '%{http_code}' -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=qa-probe")
+          echo "http=$code"
+          python3 - <<'PY'
+          import json,base64
+          t=json.load(open('/tmp/oidc.json'))['value']
+          p=t.split('.')[1]; p+='='*(-len(p)%4)
+          c=json.loads(base64.urlsafe_b64decode(p))
+          print({k:c.get(k) for k in ['iss','aud','repository','ref','runner_environment','job_workflow_ref']})
+          PY
+          rm -f /tmp/oidc.json
