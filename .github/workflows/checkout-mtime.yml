@@ -1,0 +1,12 @@
+name: checkout-mtime
+on: workflow_dispatch
+jobs:
+  co:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "tracked files: $(git ls-files | wc -l | tr -d ' ')"
+          echo "mtime sample:"; stat -f '%Sm %N' README.md .github/workflows/swiftpm.yml 2>/dev/null || ls -la | head -3
+          git log -1 --format='commit time %cI'
