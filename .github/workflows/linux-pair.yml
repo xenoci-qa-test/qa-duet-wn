@@ -1,0 +1,17 @@
+name: linux-pair
+on: workflow_dispatch
+jobs:
+  pair:
+    strategy:
+      matrix:
+        n: [1, 2]
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "job ${{ matrix.n }} start $(date -u +%T)"
+          mkdir -p ~/.cache/pip
+          echo "markers seen: $(ls ~/.cache/pip | grep -c '^qa-pair-')"
+          touch ~/.cache/pip/qa-pair-${{ github.run_id }}-${{ matrix.n }}
+          sleep 25
+          echo "job ${{ matrix.n }} end $(date -u +%T) markers now: $(ls ~/.cache/pip | grep '^qa-pair-' | tr '\n' ' ')"
