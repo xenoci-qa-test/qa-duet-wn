@@ -1,0 +1,22 @@
+name: expo-native
+on: workflow_dispatch
+jobs:
+  rn-ios:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          set -e
+          S=$(date +%s)
+          npx --yes create-expo-app@latest rn_hello --template blank-typescript >/dev/null 2>&1 && echo "created $(( $(date +%s)-S ))s"
+          cd rn_hello
+          S=$(date +%s); CI=1 npx expo prebuild --platform ios --no-install >/dev/null 2>&1 && echo "prebuild $(( $(date +%s)-S ))s"
+          cd ios
+          S=$(date +%s); pod install 2>&1 | tail -2; echo "pods $(( $(date +%s)-S ))s"
+          WS=$(ls -d *.xcworkspace | head -1); SCHEME=${WS%.xcworkspace}
+          S=$(date +%s)
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet build 2>&1 | tail -5
+          echo "xcodebuild exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
