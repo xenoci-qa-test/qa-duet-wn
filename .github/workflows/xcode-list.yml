@@ -1,0 +1,18 @@
+name: xcode-list
+on: workflow_dispatch
+jobs:
+  mac:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: installed Xcodes
+        run: |
+          set +e
+          ls -d /Applications/Xcode*.app
+          xcode-select -p
+          for v in 27.0 27.1 26.4.1 26.5; do
+            if [ -d "/Applications/Xcode_$v.app" ]; then
+              DEVELOPER_DIR=/Applications/Xcode_$v.app/Contents/Developer xcodebuild -version | head -1 | sed "s/^/req=$v got=/"
+            else echo "req=$v missing"; fi
+          done
+          df -h / | tail -1
