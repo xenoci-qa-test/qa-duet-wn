@@ -1,0 +1,19 @@
+name: tz-locale
+on: workflow_dispatch
+jobs:
+  probe:
+    strategy:
+      matrix:
+        os: [xenoci-macos-latest, xenoci-4vcpu-ubuntu-2404]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          echo "date=$(date) utc=$(date -u +%H:%M)"
+          echo "TZ_env=${TZ:-unset}"
+          ls -l /etc/localtime | awk '{print "localtime ->",$NF}'
+          echo "LANG=${LANG:-unset} LC_ALL=${LC_ALL:-unset}"
+          locale 2>/dev/null | head -3
+          python3 -c "import time;print('py_tz',time.tzname)"
+          if [ "$(uname)" = Darwin ]; then defaults read -g AppleLocale 2>/dev/null | sed 's/^/AppleLocale=/'; defaults read -g AppleLanguages 2>/dev/null | tr -d '\n ' ; echo; fi
