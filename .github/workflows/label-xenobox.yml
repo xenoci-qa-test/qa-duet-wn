@@ -1,0 +1,8 @@
+name: label-xenobox
+on: workflow_dispatch
+jobs:
+  xb:
+    runs-on: xenobox
+    timeout-minutes: 5
+    steps:
+      - run: echo "label xenobox runner=$RUNNER_NAME os=$RUNNER_OS $(sysctl -n hw.ncpu 2>/dev/null || nproc) cpu $(sw_vers -productVersion 2>/dev/null)"
