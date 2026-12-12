@@ -1,0 +1,12 @@
+name: branch-image
+on: workflow_dispatch
+jobs:
+  scope:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "ref=$GITHUB_REF_NAME"
+          echo "images seen:"; docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '^qa/' | sort
+          mkdir ctx && printf 'FROM alpine:3.20\nRUN echo from-%s > /who\n' "$GITHUB_REF_NAME" > ctx/Dockerfile
+          docker build -q -t "qa/made-on-$GITHUB_REF_NAME:1" ctx >/dev/null && echo "built qa/made-on-$GITHUB_REF_NAME:1"
