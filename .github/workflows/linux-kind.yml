@@ -1,0 +1,23 @@
+name: linux-kind
+on: workflow_dispatch
+jobs:
+  kind:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 12
+    steps:
+      - name: privileged and host network
+        run: |
+          docker run --rm --privileged alpine:3.20 sh -c 'mount -t tmpfs none /mnt && echo privileged-mount-ok'
+          docker run --rm --network host alpine:3.20 sh -c 'ip -4 addr | grep -c inet'
+          cat /sys/fs/cgroup/cgroup.controllers 2>/dev/null | head -1
+      - name: kind cluster
+        run: |
+          which kind kubectl || true
+          if ! command -v kind >/dev/null; then curl -sSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.27.0/kind-linux-amd64 && chmod +x kind && sudo mv kind /usr/local/bin/; fi
+          kind version
+          S=$(date +%s); kind create cluster --name qa --wait 120s 2>&1 | tail -4; echo "kind create exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
+          kubectl get nodes -o wide 2>&1 | head -3
+          kubectl run hello --image=busybox:1.36 --restart=Never -- sh -c 'echo hello-from-pod' >/dev/null 2>&1
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/hello --timeout=90s 2>&1 | tail -1
+          kubectl logs hello 2>&1 | tail -1
+          kind delete cluster --name qa 2>&1 | tail -1
