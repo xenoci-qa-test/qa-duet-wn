@@ -1,0 +1,16 @@
+name: xcode-select
+on: workflow_dispatch
+jobs:
+  xcodes:
+    runs-on: xenoci-macos-latest
+    steps:
+      - run: |
+          echo "default: $(xcode-select -p) $(xcodebuild -version | head -1)"
+          ls -d /Applications/Xcode*.app 2>/dev/null
+          xcrun simctl list runtimes | grep -E '^iOS' | cut -c1-60
+      - uses: maxim-lobanov/setup-xcode@v1
+        id: sx
+        continue-on-error: true
+        with:
+          xcode-version: '26.5'
+      - run: echo "setup-xcode outcome=${{ steps.sx.outcome }} now $(xcodebuild -version | head -1)"
