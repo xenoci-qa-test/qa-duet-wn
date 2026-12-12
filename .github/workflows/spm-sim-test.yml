@@ -1,0 +1,16 @@
+name: spm-sim-test
+on: workflow_dispatch
+jobs:
+  simtest:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          set -e
+          mkdir pkg && cd pkg && swift package init --type library --name QaLib >/dev/null
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"]+" "+x["name"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          echo "sim: $ID"
+          S=$(date +%s)
+          xcodebuild test -scheme QaLib -destination "id=${ID%% *}" -resultBundlePath ../r.xcresult -quiet 2>&1 | tail -4
+          echo "xcodebuild test exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
+          ls -d ../r.xcresult && du -sh ../r.xcresult
