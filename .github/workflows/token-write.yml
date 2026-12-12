@@ -1,0 +1,16 @@
+name: token-write
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          T="qa-token-$GITHUB_RUN_ID"
+          gh api -X POST repos/$GITHUB_REPOSITORY/git/refs -f ref="refs/tags/$T" -f sha="$GITHUB_SHA" --jq '.ref'
+          gh api repos/$GITHUB_REPOSITORY/git/ref/tags/$T --jq '"exists " + .ref'
+          gh api -X DELETE repos/$GITHUB_REPOSITORY/git/refs/tags/$T && echo "deleted $T"
