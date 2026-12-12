@@ -1,0 +1,17 @@
+name: tz-sim
+on: workflow_dispatch
+jobs:
+  mac:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set +e
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name']=='iPhone 17'][0])")
+          echo "udid found: ${U:+yes}"
+          s=$(date +%s); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" >/dev/null 2>&1; echo "boot_secs=$(( $(date +%s)-s ))"
+          echo "sim_TZ=$(xcrun simctl getenv "$U" TZ 2>&1)"
+          echo "sim_AppleLocale=$(xcrun simctl spawn "$U" defaults read -g AppleLocale 2>&1)"
+          echo "sim_AppleLanguages=$(xcrun simctl spawn "$U" defaults read -g AppleLanguages 2>&1 | tr -d '\n ')"
+          echo "sim_localtime=$(xcrun simctl spawn "$U" readlink /etc/localtime 2>&1)"
+          xcrun simctl shutdown "$U"
