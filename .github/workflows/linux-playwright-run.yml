@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+        r: [xenoci-4vcpu-ubuntu-2404]
     runs-on: ${{ matrix.r }}
     timeout-minutes: 8
     steps:
@@ -13,7 +13,7 @@ jobs:
           echo "SHM $(df -h /dev/shm | tail -1)"
           echo "userns $(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || echo na) apparmor_userns $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo na)"
           mkdir pw && cd pw && npm init -y >/dev/null && S=$(date +%s)
-          npm i -s playwright@1.49.1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1; echo "install $(( $(date +%s)-S ))s"
+          echo "npm registry=$(npm config get registry) node=$(node -v) npm=$(npm -v)"; npm i playwright@1.49.1 2>&1 | tail -8; echo "npm-exit=${PIPESTATUS[0]}"; npx playwright install --with-deps chromium 2>&1 | tail -3; echo "install $(( $(date +%s)-S ))s"
           cat > t.js <<'JS'
           const { chromium } = require('playwright');
           (async () => {
