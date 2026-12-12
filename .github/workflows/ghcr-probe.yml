@@ -1,0 +1,24 @@
+name: ghcr-probe
+on: workflow_dispatch
+jobs:
+  mac:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: ghcr token flow
+        run: |
+          set +e
+          echo "proxy vars: $(env | grep -ci '_proxy=')"
+          T=$(curl -s "https://ghcr.io/token?scope=repository:homebrew/core/tree:pull" | python3 -c "import json,sys;print(json.load(sys.stdin).get('token',''))")
+          echo "token len ${#T}"
+          echo "manifest no auth: $(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/vnd.oci.image.index.v1+json' https://ghcr.io/v2/homebrew/core/tree/manifests/2.3.2)"
+          echo "manifest with token: $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $T" -H 'Accept: application/vnd.oci.image.index.v1+json' https://ghcr.io/v2/homebrew/core/tree/manifests/2.3.2)"
+          echo "manifest brew QQ==: $(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer QQ==' -H 'Accept: application/vnd.oci.image.index.v1+json' https://ghcr.io/v2/homebrew/core/tree/manifests/2.3.2)"
+          echo "blob with token: $(curl -s -L -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $T" https://ghcr.io/v2/homebrew/core/tree/blobs/sha256:b4315cb4d8e57c6128bd214e206bce3cdebe241ef6eeacae49514d5180664752)"
+          echo "blob brew QQ==: $(curl -s -L -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer QQ==' https://ghcr.io/v2/homebrew/core/tree/blobs/sha256:b4315cb4d8e57c6128bd214e206bce3cdebe241ef6eeacae49514d5180664752)"
+  linux:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    steps:
+      - name: pull ghcr image
+        run: |
+          set +e
+          s=$(date +%s); docker pull -q ghcr.io/linuxserver/baseimage-alpine:3.20; echo "pull rc=$? $(( $(date +%s)-s ))s"
