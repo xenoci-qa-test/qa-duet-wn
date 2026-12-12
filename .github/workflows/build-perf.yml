@@ -1,0 +1,30 @@
+name: build-perf
+on: workflow_dispatch
+jobs:
+  mac:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: swift build swift-collections
+        run: |
+          set +e
+          sysctl -n hw.ncpu machdep.cpu.brand_string
+          git clone -q --depth 1 https://github.com/apple/swift-collections /tmp/sc
+          cd /tmp/sc
+          swift --version 2>&1 | head -1
+          s=$(date +%s); swift build -c release 2>&1 | tail -3; echo "build_exit=$? release_secs=$(( $(date +%s)-s ))"
+          s=$(date +%s); swift build -c release 2>&1 | tail -1; echo "rebuild_secs=$(( $(date +%s)-s ))"
+  linux:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    container: swift:6.0-noble
+    steps:
+      - name: swift build swift-collections
+        run: |
+          set +e
+          nproc
+          git clone -q --depth 1 https://github.com/apple/swift-collections /tmp/sc
+          cd /tmp/sc
+          swift --version 2>&1 | head -1
+          s=$(date +%s); swift build -c release 2>&1 | tail -3; echo "build_exit=$? release_secs=$(( $(date +%s)-s ))"
+          s=$(date +%s); swift build -c release 2>&1 | tail -1; echo "rebuild_secs=$(( $(date +%s)-s ))"
