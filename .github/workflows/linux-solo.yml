@@ -1,0 +1,11 @@
+name: linux-solo
+on: workflow_dispatch
+jobs:
+  solo:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p ~/.cache/pip
+          echo "markers seen: $(ls ~/.cache/pip | grep '^qa-' | tr '\n' ' ')"
+          touch ~/.cache/pip/qa-solo-${{ github.run_id }}
