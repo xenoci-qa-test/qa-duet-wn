@@ -1,0 +1,15 @@
+name: xcode-switch
+on: workflow_dispatch
+jobs:
+  x:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "default: $(xcode-select -p) / $(xcodebuild -version | head -1)"
+          if sudo -n true 2>/dev/null; then echo "sudo: passwordless ok"; else echo "sudo: NOT available"; fi
+          A=$(ls -d /Applications/Xcode_26.4*.app 2>/dev/null | head -1); echo "pick=$A"
+          sudo -n xcode-select -s "$A" && echo "after select: $(xcodebuild -version | head -1)" || echo "xcode-select -s failed"
+      - env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+        run: echo "DEVELOPER_DIR step: $(xcodebuild -version | head -1) swift=$(swift --version 2>&1 | head -1)"
