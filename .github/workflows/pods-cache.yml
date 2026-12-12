@@ -1,0 +1,24 @@
+name: pods-cache
+on: workflow_dispatch
+jobs:
+  pods:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: pods-app/Pods
+          key: pods-${{ hashFiles('pods-app/Podfile') }}
+      - run: echo "cache-hit=${{ steps.c.outputs.cache-hit }}"
+      - run: |
+          cd pods-app
+          cat > gen.rb <<'RB'
+          require 'xcodeproj'
+          p = Xcodeproj::Project.new('Dummy.xcodeproj')
+          p.new_target(:application, 'Dummy', :ios, '15.0')
+          p.save
+          RB
+          ruby gen.rb
+          time pod install 2>&1 | tail -3
