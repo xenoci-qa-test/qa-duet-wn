@@ -1,0 +1,22 @@
+name: mac-playwright
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - shell: bash {0}
+        run: |
+          mkdir pw && cd pw && npm init -y >/dev/null && npm i -s playwright@1.49.1 >/dev/null 2>&1; echo "npm exit=$?"
+          S=$(date +%s); npx playwright install webkit chromium 2>&1 | grep -iE "error|fail|downloaded" | head -5; echo "pw install exit=${PIPESTATUS[0]} $(( $(date +%s)-S ))s"
+          cat > t.js <<'JS'
+          const pw = require('playwright');
+          (async () => {
+            for (const n of ['webkit','chromium']) {
+              try { const t=Date.now(); const b = await pw[n].launch(); const p = await b.newPage(); await p.goto('https://example.com'); await p.screenshot({path: n+'.png'}); console.log('PW '+n+' title=' + await p.title() + ' ms=' + (Date.now()-t)); await b.close(); }
+              catch (e) { console.log('PW '+n+' FAIL ' + e.message.split('\n')[0]); }
+            }
+          })();
+          JS
+          node t.js; ls -l *.png
+          echo "safari: $(ls -d /Applications/Safari.app 2>/dev/null) safaridriver: $(command -v safaridriver)"
