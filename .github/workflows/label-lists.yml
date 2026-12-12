@@ -1,0 +1,13 @@
+name: label-lists
+on: workflow_dispatch
+jobs:
+  sh:
+    runs-on: [self-hosted, xenoci-macos-latest]
+    timeout-minutes: 5
+    steps:
+      - run: echo "list self-hosted ok runner=$RUNNER_NAME"
+  std:
+    runs-on: [self-hosted, macOS, ARM64, xenoci-macos-latest]
+    timeout-minutes: 5
+    steps:
+      - run: echo "list macOS ARM64 ok runner=$RUNNER_NAME"
