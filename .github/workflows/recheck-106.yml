@@ -1,0 +1,21 @@
+name: recheck-106
+on: workflow_dispatch
+jobs:
+  mac:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: count XENOCI_ vars in guest step
+        run: echo "xenoci_var_count=$(env | grep -c '^XENOCI_')"
+      - name: xcodebuild test
+        run: |
+          set -e
+          mkdir pkg && cd pkg && swift package init --type library --name QaLib >/dev/null
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          xcodebuild test -scheme QaLib -destination "id=$ID" -resultBundlePath ../r.xcresult -quiet 2>&1 | tail -4
+          echo "xcodebuild test exit=${PIPESTATUS[0]}"
+  linux:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - run: echo "xenoci_var_count=$(env | grep -c '^XENOCI_')"
