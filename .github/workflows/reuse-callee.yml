@@ -1,0 +1,18 @@
+name: reuse-callee
+on:
+  workflow_call:
+    inputs:
+      r: { type: string, required: true }
+    outputs:
+      host: { value: "${{ jobs.c.outputs.host }}" }
+jobs:
+  c:
+    runs-on: ${{ inputs.r }}
+    outputs:
+      host: ${{ steps.q.outputs.host }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: q
+        uses: ./.github/actions/qa-comp
+        with: { who: "${{ inputs.r }}" }
+      - run: echo "caller=${{ github.workflow }} event=${{ github.event_name }} wf_ref=${{ github.workflow_ref }}"

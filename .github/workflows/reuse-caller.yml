@@ -1,0 +1,15 @@
+name: reuse-caller
+on: workflow_dispatch
+jobs:
+  call:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, xenoci-macos-latest, ubuntu-24.04]
+    uses: ./.github/workflows/reuse-callee.yml
+    with: { r: "${{ matrix.r }}" }
+  after:
+    needs: call
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    steps:
+      - run: echo "out=${{ needs.call.outputs.host }}"

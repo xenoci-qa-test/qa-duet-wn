@@ -1,0 +1,18 @@
+name: qa-comp
+description: composite probe
+inputs:
+  who: { required: true }
+outputs:
+  host: { description: host, value: "${{ steps.h.outputs.host }}" }
+runs:
+  using: composite
+  steps:
+    - id: h
+      shell: bash
+      run: |
+        echo "comp hi ${{ inputs.who }} path=$GITHUB_ACTION_PATH"
+        echo "host=$(uname -sm)" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-node@v4
+      with: { node-version: 20 }
+    - shell: bash
+      run: node -e 'console.log("node in composite", process.version)'
