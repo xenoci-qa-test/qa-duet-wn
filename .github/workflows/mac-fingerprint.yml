@@ -1,0 +1,20 @@
+name: mac-fingerprint
+on: workflow_dispatch
+jobs:
+  f:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenoci-macos-latest
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "FP cellar=$(ls /opt/homebrew/Cellar 2>/dev/null | wc -l | tr -d ' ') casks=$(ls /opt/homebrew/Caskroom 2>/dev/null | wc -l | tr -d ' ')"
+          echo "FP xcodes=$(ls -d /Applications/Xcode*.app 2>/dev/null | sed 's#/Applications/##' | tr '\n' ' ')"
+          echo "FP selected=$(xcode-select -p)"
+          for t in gradle mvn kotlin ant flutter pod fastlane xcodegen swiftlint node python3 ruby go java; do printf "%s=%s " $t "$(command -v $t >/dev/null && echo y || echo n)"; done; echo
+          echo "FP runtimes=$(xcrun simctl list runtimes 2>/dev/null | grep -c '^iOS')"
+          echo "FP hostedtoolcache=$(ls /Users/runner/hostedtoolcache 2>/dev/null | tr '\n' ' ')"
+          echo "FP os=$(sw_vers -productVersion) build=$(sw_vers -buildVersion) disk_free=$(df -g / | awk 'NR==2{print $4}')G"
+          grep -h "xenoci\]" /dev/null; true
