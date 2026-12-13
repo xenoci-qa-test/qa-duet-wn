@@ -27,7 +27,7 @@ jobs:
           echo "RNC cache-hit=${{ steps.c.outputs.cache-hit }} matched=${{ steps.c.outputs.cache-matched-key }}"
           if [ "${{ steps.c.outputs.cache-hit }}" = "true" ]; then
             echo "RNC restored_bytes=$(du -sk rnc-big | cut -f1)KiB"
-            shasum -a 256 -c rnc-big/SUMS && echo "RNC verify=ok"
+            (cd rnc-big && shasum -a 256 -c SUMS) && echo "RNC verify=ok"
           else
             mkdir -p rnc-big
             head -c 536870912 /dev/urandom > rnc-big/random.bin
