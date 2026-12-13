@@ -1,18 +1,24 @@
 name: net-ports
 on: workflow_dispatch
 jobs:
-  p:
+  n:
     strategy:
       fail-fast: false
       matrix:
-        r: [xenoci-4vcpu-ubuntu-2404, xenoci-macos-latest, ubuntu-24.04]
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04, xenoci-macos-latest]
     runs-on: ${{ matrix.r }}
-    timeout-minutes: 5
     steps:
-      - run: |
-          for hp in github.com:22 ssh.github.com:443 gitlab.com:22 bitbucket.org:22 github.com:9418 pypi.org:443 smtp.gmail.com:587 time.google.com:123; do
-            h=${hp%:*}; p=${hp#*:}
-            if [ $p = 123 ]; then r=$(python3 -c "import socket;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(5);s.sendto(b'\x1b'+47*b'\0',('$h',123));print('udp-ok',len(s.recvfrom(64)[0]))" 2>&1|tail -1); else r=$(python3 -c "import socket;socket.create_connection(('$h',$p),timeout=6);print('open')" 2>&1|tail -1); fi
-            echo "PORT $hp -> $r"
-          done
-          echo "SSHGH $(ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=8 -T git@github.com 2>&1 | tail -1)"
+      - shell: bash {0}
+        run: |
+          echo "proxy vars set: $(env | grep -ic '^https\?_proxy=')"
+          t(){ s=$(date +%s%N); out=$("$@" 2>&1 | tail -2 | tr '\n' ' '); rc=$?; echo "[$(( ($(date +%s%N)-s)/1000000 ))ms] $1 ${2:-} -> ${out:0:160}"; }
+          t git ls-remote https://github.com/octocat/Hello-World.git HEAD
+          t timeout 20 git ls-remote git://git.kernel.org/pub/scm/git/git.git HEAD
+          t timeout 20 ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes -T git@github.com
+          t timeout 10 curl -s -o /dev/null -w '%{http_code}' http://example.com
+          t timeout 10 curl -s -6 -o /dev/null -w '%{http_code}' https://ipv6.google.com
+          t timeout 10 bash -c 'echo > /dev/tcp/smtp.gmail.com/587 && echo open'
+          t timeout 10 bash -c 'echo > /dev/tcp/pool.ntp.org/123 && echo open'
+          t timeout 10 dig +short github.com
+          t timeout 10 nc -zv -w5 github.com 22
+          t timeout 30 docker run --rm alpine:3.20 wget -qO- -T 10 https://api.github.com/zen
