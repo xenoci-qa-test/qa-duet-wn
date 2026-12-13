@@ -1,0 +1,23 @@
+name: mac-cpu-perf
+on: workflow_dispatch
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash {0}
+        run: |
+          echo "CPU $(sysctl -n hw.ncpu) $(sysctl -n machdep.cpu.brand_string) mem=$(( $(sysctl -n hw.memsize)/1073741824 ))G load=$(sysctl -n vm.loadavg)"
+          openssl speed -seconds 3 sha256 2>/dev/null | tail -1
+          S=$(python3 -c 'import time;print(time.time())'); python3 -c "
+          s=0
+          for i in range(30_000_000): s+=i*i
+          "; python3 -c "import time;print('PY loop %.2fs' % (time.time()-$S))"
+          dd if=/dev/zero of=big bs=1m count=2048 2>&1 | tail -1; rm -f big
+          cd swift-hello && S=$(date +%s); swift build -c release >/dev/null 2>&1; echo "SWIFT build $(( $(date +%s)-S ))s exit=$?"
+          cd .. && git clone -q --depth 1 https://github.com/git/git g && cd g && S=$(date +%s); make -j$(sysctl -n hw.ncpu) -s NO_GETTEXT=1 >/dev/null 2>&1; echo "MAKE git $(( $(date +%s)-S ))s"
