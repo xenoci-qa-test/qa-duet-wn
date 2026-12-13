@@ -1,0 +1,28 @@
+name: mac-mem
+on: workflow_dispatch
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 10
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "R mem=$(( $(sysctl -n hw.memsize)/1073741824 ))G cpu=$(sysctl -n hw.ncpu) swap=[$(sysctl -n vm.swapusage)]"
+          python3 - <<'P'
+          import time
+          bufs=[]; t=time.time()
+          for i in range(16):
+              try:
+                  b=bytearray(1<<30); b[::4096]=b'\x01'*len(b[::4096]); bufs.append(b)
+              except MemoryError:
+                  print("R MemoryError at", i, "GB"); break
+              print("R held", i+1, "GB", round(time.time()-t,1), "s", flush=True)
+          P
+          echo "R python rc=$?"
+          echo "R after swap=[$(sysctl -n vm.swapusage)] pressure=$(memory_pressure 2>/dev/null | tail -1)"
+      - if: always()
+        run: echo "R next step ran"
