@@ -1,0 +1,96 @@
+name: rn-cache-proof
+on:
+  workflow_dispatch:
+    inputs:
+      key:
+        required: true
+      mode:
+        default: save
+      own_version:
+        default: x
+jobs:
+  big:
+    if: inputs.mode == 'save' || inputs.mode == 'restore'
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: tools
+        run: |
+          which zstd zstdmt gzip tar; tar --version | head -1; sw_vers -productVersion; uname -m
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: rnc-big
+          key: rnc-big-${{ inputs.key }}
+      - name: fill or verify
+        run: |
+          echo "RNC cache-hit=${{ steps.c.outputs.cache-hit }} matched=${{ steps.c.outputs.cache-matched-key }}"
+          if [ "${{ steps.c.outputs.cache-hit }}" = "true" ]; then
+            echo "RNC restored_bytes=$(du -sk rnc-big | cut -f1)KiB"
+            shasum -a 256 -c rnc-big/SUMS && echo "RNC verify=ok"
+          else
+            mkdir -p rnc-big
+            head -c 536870912 /dev/urandom > rnc-big/random.bin
+            yes "xenoci rn-cache compressible line 0123456789 abcdefghijklmnopqrstuvwxyz" | head -c 536870912 > rnc-big/text.txt
+            (cd rnc-big && shasum -a 256 random.bin text.txt > SUMS)
+            echo "RNC raw_bytes=$(du -sk rnc-big | cut -f1)KiB"
+          fi
+  race:
+    if: inputs.mode == 'race'
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        side: [a, b, c]
+    steps:
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: rnc-race
+          key: rnc-race-${{ inputs.key }}
+      - run: |
+          echo "RNC side=${{ matrix.side }} cache-hit=${{ steps.c.outputs.cache-hit }}"
+          mkdir -p rnc-race && echo "${{ matrix.side }}" > rnc-race/side
+          head -c 104857600 /dev/urandom > rnc-race/blob && (cd rnc-race && shasum -a 256 side blob > SUMS)
+  race-check:
+    if: inputs.mode == 'race'
+    needs: race
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/cache/restore@v4
+        id: c
+        with:
+          path: rnc-race
+          key: rnc-race-${{ inputs.key }}
+      - run: |
+          echo "RNC race-check cache-hit=${{ steps.c.outputs.cache-hit }} winner=$(cat rnc-race/side)"
+          cd rnc-race && shasum -a 256 -c SUMS && echo "RNC race-verify=ok"
+  isolation:
+    if: inputs.mode == 'isolation'
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const base = process.env.ACTIONS_RESULTS_URL, tok = process.env.ACTIONS_RUNTIME_TOKEN;
+            console.log('RNC results_host', new URL(base).host);
+            const call = async (label, key, version) => {
+              const r = await fetch(new URL('twirp/github.actions.results.api.v1.CacheService/GetCacheEntryDownloadURL', base), {
+                method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}` },
+                body: JSON.stringify({ key, version, restore_keys: [key.slice(0, 8)] }) });
+              const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch {}
+              console.log(`RNC ${label} status=${r.status} ok=${j.ok === true} matched=${j.matched_key || j.matchedKey || ''} url=${(j.signed_download_url || j.signedDownloadUrl) ? 'yes' : 'no'}`);
+              return j.ok === true;
+            };
+            const own = await call('own-repo', 'rnc-big-${{ inputs.key }}', process.env.RNC_OWN_VERSION || 'x');
+            const leaks = [
+              await call('other-org-63', 'box-pkg-org_0MO5yBw4IwdvS4iD-spm-cd2f61cedf328f38c5f1d24a8707c968b449546b', 'b78447f4e867b643db331f00d40086888a84deb75d383c86e6d2411504827293'),
+              await call('other-org-61', 'box-pkg-org_sZPUPVGphX53LNLe-spm-cd2f61cedf328f38c5f1d24a8707c968b449546b', 'f8175c5a9274fde1be60a74d45de6091cec9f4e3cd3b6d3fdc554a115cf81742'),
+              await call('same-org-other-repo', 'qa-actcache-v2', '3e5a84f6b883f4e698b9e25418d64eef1b53c57c826d50a99a69ed83e2ffc4e3'),
+            ];
+            console.log(`RNC own_hit=${own} leaks=${leaks.filter(Boolean).length}`);
+            if (leaks.some(Boolean)) core.setFailed('cross-tenant cache read');
+        env:
+          RNC_OWN_VERSION: ${{ inputs.own_version }}
