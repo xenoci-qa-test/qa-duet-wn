@@ -1,0 +1,21 @@
+name: mac-rosetta
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: rosetta and x86_64
+        shell: bash {0}
+        run: |
+          echo "uname -m: $(uname -m)  sysctl translated: $(sysctl -n sysctl.proc_translated 2>/dev/null)"
+          pgrep -q oahd && echo "oahd running" || echo "oahd not running"
+          ls /Library/Apple/usr/libexec/oah/libRosettaRuntime >/dev/null 2>&1 && echo "rosetta runtime present" || echo "rosetta runtime missing"
+          arch -x86_64 /usr/bin/uname -m 2>&1 | head -1 | sed 's/^/arch x86_64: /'
+          printf 'int main(){return 0;}\n' > /tmp/x.c
+          clang -arch x86_64 /tmp/x.c -o /tmp/x86 && file /tmp/x86 | cut -c1-80 && /tmp/x86; echo "run x86 binary rc=$?"
+          swift build --help >/dev/null 2>&1; echo "swift ok"
+          softwareupdate --history 2>/dev/null | grep -i rosetta | head -1 || true
