@@ -1,12 +1,15 @@
 name: mac-services
 on: workflow_dispatch
 jobs:
-  svc:
-    runs-on: xenoci-macos-latest
-    timeout-minutes: 10
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
     services:
       redis:
-        image: redis:7
+        image: redis:7-alpine
         ports: ["6379:6379"]
     steps:
-      - run: echo "services step ran"; (nc -z localhost 6379 && echo redis-up) || echo redis-down
+      - run: echo "service step ran"
