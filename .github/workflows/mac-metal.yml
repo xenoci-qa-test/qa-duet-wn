@@ -1,0 +1,32 @@
+name: mac-metal
+on: workflow_dispatch
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 8
+    steps:
+      - shell: bash {0}
+        run: |
+          system_profiler SPDisplaysDataType 2>/dev/null | grep -E "Chipset Model|Metal|Type|Cores" | head -5
+          cat > m.swift <<'SW'
+          import Metal
+          guard let d = MTLCreateSystemDefaultDevice() else { print("METAL none"); exit(0) }
+          print("METAL device=\(d.name) unified=\(d.hasUnifiedMemory) maxbuf=\(d.maxBufferLength/1_048_576)MB")
+          let src = "kernel void k(device float* a [[buffer(0)]], uint i [[thread_position_in_grid]]) { a[i] = a[i]*2.0; }"
+          do {
+            let lib = try d.makeLibrary(source: src, options: nil)
+            let p = try d.makeComputePipelineState(function: lib.makeFunction(name: "k")!)
+            let n = 1<<20; var arr = [Float](repeating: 1.5, count: n)
+            let b = d.makeBuffer(bytes: &arr, length: n*4)!
+            let q = d.makeCommandQueue()!; let c = q.makeCommandBuffer()!; let e = c.makeComputeCommandEncoder()!
+            e.setComputePipelineState(p); e.setBuffer(b, offset: 0, index: 0)
+            e.dispatchThreads(MTLSize(width: n, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1)); e.endEncoding()
+            c.commit(); c.waitUntilCompleted()
+            print("METAL compute ok first=\(b.contents().load(as: Float.self)) status=\(c.status.rawValue)")
+          } catch { print("METAL compute FAIL \(error)") }
+          SW
+          swiftc -O m.swift -o m 2>&1 | tail -2; ./m
