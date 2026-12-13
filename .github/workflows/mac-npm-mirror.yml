@@ -1,0 +1,16 @@
+name: mac-npm-mirror
+on: workflow_dispatch
+jobs:
+  g:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: mirror vs public registry
+        shell: bash {0}
+        run: |
+          echo "where set: $(npm config ls -l 2>/dev/null | grep -n '^registry' | head -2 | sed 's/=.*/=…/')"
+          for f in ~/.npmrc /opt/homebrew/etc/npmrc "$(npm config get globalconfig)"; do [ -f "$f" ] && echo "file $f has registry: $(grep -c registry "$f")"; done
+          for reg in http://artifacts.ci.xeno/npm/ https://registry.npmjs.org/ http://artifacts.ci.xeno/npm/ https://registry.npmjs.org/; do
+            d=$(mktemp -d); cd "$d"; npm init -y >/dev/null
+            t0=$(date +%s); npm install --no-audit --no-fund --cache "$d/c" --registry "$reg" lodash express typescript > n.log 2>&1; echo "$reg rc=$? $(( $(date +%s)-t0 ))s"
+            cd /
+          done
