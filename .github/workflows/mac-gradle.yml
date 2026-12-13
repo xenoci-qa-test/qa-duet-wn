@@ -1,0 +1,25 @@
+name: mac-gradle
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 15
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "preinstalled: $(which gradle || echo none) $(gradle --version 2>/dev/null | grep ^Gradle)"
+          ls /opt/homebrew/bin | grep -cE "^(gradle|maven|mvn|kotlin|ant)$"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-disabled: true, gradle-version: "8.14" }
+      - shell: bash {0}
+        run: |
+          echo "after setup: $(which gradle) $(gradle --version 2>/dev/null | grep ^Gradle)"
+          mkdir /tmp/gp && cd /tmp/gp
+          t=$(date +%s); gradle init --type java-application --dsl kotlin --test-framework junit-jupiter --project-name qa --package qa --no-split-project --java-version 21 --use-defaults --no-daemon -q >/tmp/i.log 2>&1; echo "init rc=$? $(( $(date +%s)-t ))s"
+          t=$(date +%s); ./gradlew build --no-daemon -q >/tmp/b.log 2>&1; echo "build rc=$? $(( $(date +%s)-t ))s"; tail -3 /tmp/b.log
