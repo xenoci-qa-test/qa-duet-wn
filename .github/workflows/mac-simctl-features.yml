@@ -1,0 +1,28 @@
+name: mac-simctl-features
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 15
+    steps:
+      - shell: bash {0}
+        run: |
+          xcodebuild -version | head -1
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if 'iPhone' in x['name']))")
+          echo "sim $ID"
+          t(){ s=$(date +%s); "$@" >/tmp/o 2>&1; rc=$?; echo "[$(( $(date +%s)-s ))s rc=$rc] ${*:3:3}"; [ $rc -ne 0 ] && tail -2 /tmp/o; }
+          t xcrun simctl boot "$ID"
+          t xcrun simctl bootstatus "$ID" -b
+          t xcrun simctl io "$ID" screenshot /tmp/s.png; ls -l /tmp/s.png 2>/dev/null | awk '{print "png bytes",$5}'
+          xcrun simctl io "$ID" recordVideo --codec h264 /tmp/v.mp4 & P=$!; sleep 5; kill -INT $P; wait $P; ls -l /tmp/v.mp4 2>/dev/null | awk '{print "mp4 bytes",$5}'
+          t xcrun simctl location "$ID" set 37.5665,126.9780
+          t xcrun simctl privacy "$ID" grant photos com.apple.mobileslideshow
+          t xcrun simctl openurl "$ID" https://example.com
+          printf '{"aps":{"alert":"qa"}}' > /tmp/p.json; t xcrun simctl push "$ID" com.apple.Preferences /tmp/p.json
+          t xcrun simctl status_bar "$ID" override --time 9:41
+          t xcrun simctl addmedia "$ID" /tmp/s.png
+          t xcrun simctl shutdown "$ID"
