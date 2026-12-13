@@ -1,0 +1,12 @@
+name: dotnet-workaround
+on: workflow_dispatch
+jobs:
+  d:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    env:
+      DOTNET_INSTALL_DIR: ${{ github.workspace }}/../.dotnet
+    steps:
+      - run: ls -ld /usr/share /usr/share/dotnet 2>&1; id; sudo -n true && echo "sudo ok"
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - run: dotnet --version && dotnet new console -o h >/dev/null && cd h && dotnet run
