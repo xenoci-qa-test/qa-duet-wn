@@ -1,0 +1,25 @@
+name: token-push
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { r: xenoci-4vcpu-ubuntu-2404, b: qa-tokenpush-xl }
+          - { r: ubuntu-24.04, b: qa-tokenpush-gh }
+          - { r: xenoci-macos-latest, b: qa-tokenpush-xm }
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash {0}
+        run: |
+          git config user.name qa-bot; git config user.email qa-bot@users.noreply.github.com
+          git checkout -q -b ${{ matrix.b }}
+          echo "${{ github.run_id }}" > token-push.txt; git add token-push.txt; git commit -qm "qa token push [skip ci]"
+          s=$(date +%s); git push -q -f origin ${{ matrix.b }} 2>&1 | tail -2; echo "push rc=${PIPESTATUS[0]} $(( $(date +%s)-s ))s"
+          gh api repos/${{ github.repository }}/branches/${{ matrix.b }} -q .commit.sha 2>&1 | cut -c1-7; echo "api rc=$?"
+        env:
+          GH_TOKEN: ${{ github.token }}
