@@ -1,0 +1,40 @@
+name: setup-actions-2
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - id: py39
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with: { python-version: '3.9' }
+      - id: pnpm
+        continue-on-error: true
+        uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - id: bun
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+      - id: rust
+        continue-on-error: true
+        uses: dtolnay/rust-toolchain@stable
+      - id: tf
+        continue-on-error: true
+        uses: hashicorp/setup-terraform@v3
+        with: { terraform_wrapper: false }
+      - id: swift
+        continue-on-error: true
+        uses: swift-actions/setup-swift@v2
+        with: { swift-version: '6.0' }
+      - id: pwsh
+        continue-on-error: true
+        run: sudo apt-get install -y powershell >/dev/null 2>&1 || echo "apt pwsh failed"
+      - if: always()
+        shell: bash {0}
+        run: |
+          echo "outcomes py39=${{ steps.py39.outcome }} pnpm=${{ steps.pnpm.outcome }} bun=${{ steps.bun.outcome }} rust=${{ steps.rust.outcome }} tf=${{ steps.tf.outcome }} swift=${{ steps.swift.outcome }}"
+          python3.9 --version 2>&1; pnpm --version 2>&1 | head -1; bun --version 2>&1; rustc --version 2>&1; terraform version 2>&1 | head -1; swift --version 2>&1 | head -1
