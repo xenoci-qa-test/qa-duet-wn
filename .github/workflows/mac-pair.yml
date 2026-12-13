@@ -7,6 +7,7 @@ on:
 jobs:
   pair:
     strategy:
+      fail-fast: false
       matrix:
         n: ${{ fromJSON(inputs.n) }}
     runs-on: xenoci-macos-latest
@@ -15,9 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           echo "job ${{ matrix.n }} start $(date -u +%T) host $(hostname -s)"
-          grep -h "XENOCI" "$RUNNER_TEMP"/../_diag/*.log 2>/dev/null | head -0
           for d in "$GITHUB_WORKSPACE/.build" "$HOME/Library/Caches/qa-pair" "$HOME/.cache/qa-pair"; do
-            mkdir -p "$d"; echo "$d markers seen: $(ls "$d" | grep -c '^qa-pair-') : $(ls "$d" | grep '^qa-pair-' | tr '\n' ' ')"
+            mkdir -p "$d"; echo "$d markers seen: $(ls "$d" | grep -c '^qa-pair-' || true) : $(ls "$d" | grep '^qa-pair-' | tr '\n' ' ' || true)"
             touch "$d/qa-pair-${{ github.run_id }}-${{ matrix.n }}"
           done
           sleep 25
