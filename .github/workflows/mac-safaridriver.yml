@@ -1,0 +1,28 @@
+name: mac-safaridriver
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 10
+    steps:
+      - shell: bash {0}
+        run: |
+          sudo -n safaridriver --enable; echo "enable rc=$?"
+          safaridriver -p 4444 & sleep 3
+          python3 - <<'PY'
+          import json,urllib.request as u
+          def call(m,p,b=None):
+              r=u.Request("http://127.0.0.1:4444"+p,data=json.dumps(b).encode() if b is not None else None,method=m,headers={"Content-Type":"application/json"})
+              return json.load(u.urlopen(r,timeout=60))
+          try:
+              s=call("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"safari"}}})["value"]["sessionId"]
+              call("POST",f"/session/{s}/url",{"url":"https://example.com"})
+              print("title:",call("GET",f"/session/{s}/title")["value"])
+              call("DELETE",f"/session/{s}")
+          except Exception as e:
+              print("webdriver error:",str(e)[:200], getattr(e,'read',lambda:b'')()[:200])
+          PY
