@@ -1,11 +1,14 @@
 name: mac-gradle
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      rs: { default: '["xenoci-macos-latest"]' }
 jobs:
   g:
     strategy:
       fail-fast: false
       matrix:
-        r: [xenoci-macos-latest, macos-15]
+        r: ${{ fromJSON(inputs.rs) }}
     runs-on: ${{ matrix.r }}
     timeout-minutes: 15
     steps:
@@ -22,4 +25,4 @@ jobs:
           echo "after setup: $(which gradle) $(gradle --version 2>/dev/null | grep ^Gradle)"
           mkdir /tmp/gp && cd /tmp/gp
           t=$(date +%s); gradle init --type java-application --dsl kotlin --test-framework junit-jupiter --project-name qa --package qa --no-split-project --java-version 21 --use-defaults --no-daemon -q >/tmp/i.log 2>&1; echo "init rc=$? $(( $(date +%s)-t ))s"
-          t=$(date +%s); ./gradlew build --no-daemon -q >/tmp/b.log 2>&1; echo "build rc=$? $(( $(date +%s)-t ))s"; tail -3 /tmp/b.log
+          t=$(date +%s); ./gradlew build --no-daemon -q >/tmp/b.log 2>&1; echo "build rc=$? $(( $(date +%s)-t ))s"; grep -vE "^\s*$" /tmp/b.log | head -40; ls -ld ~/.gradle; ls ~/.gradle | head; echo "JAVA_HOME=$JAVA_HOME"; ls -ld "$JAVA_HOME"; java -version 2>&1 | head -1
