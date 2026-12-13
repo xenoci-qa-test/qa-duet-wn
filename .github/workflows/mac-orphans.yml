@@ -1,0 +1,21 @@
+name: mac-orphans
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: leave background processes
+        shell: bash {0}
+        run: |
+          nohup sleep 901 >/dev/null 2>&1 &
+          ( ( exec -a qa-daemon sleep 902 ) & ) >/dev/null 2>&1
+          RUNNER_TRACKING_ID="" nohup sleep 903 >/dev/null 2>&1 &
+          sleep 1; pgrep -fl "sleep 90[123]" | sed 's/^/started: /'
+      - name: check next step
+        shell: bash {0}
+        run: |
+          pgrep -fl "sleep 90[123]" | sed 's/^/still running: /' || echo none
