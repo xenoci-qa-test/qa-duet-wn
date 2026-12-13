@@ -6,7 +6,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [xenoci-ubuntu-latest, xenoci-macos]
+        os: [xenoci-4vcpu-ubuntu-2404]
     steps:
       - name: fake runner lines
         run: |
