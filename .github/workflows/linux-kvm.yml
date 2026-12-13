@@ -1,0 +1,30 @@
+name: linux-kvm
+on: workflow_dispatch
+jobs:
+  k:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          ls -l /dev/kvm; grep -cE 'vmx|svm' /proc/cpuinfo
+          echo "inotify watches=$(cat /proc/sys/fs/inotify/max_user_watches) instances=$(cat /proc/sys/fs/inotify/max_user_instances)"
+          echo "nofile soft=$(ulimit -Sn) hard=$(ulimit -Hn) nproc=$(ulimit -u) file-max=$(cat /proc/sys/fs/file-max)"
+          echo "ANDROID_HOME=$ANDROID_HOME"; ls $ANDROID_HOME 2>&1 | head; ls $ANDROID_HOME/emulator 2>&1 | head -3
+          java -version 2>&1 | head -1; gradle --version 2>&1 | grep -E "^Gradle" ; which sdkmanager avdmanager
+      - shell: bash {0}
+        run: |
+          S=$ANDROID_HOME/cmdline-tools/latest/bin
+          [ -x $S/sdkmanager ] || { echo "no sdkmanager"; exit 0; }
+          sudo -n chmod 666 /dev/kvm 2>&1
+          t=$(date +%s); yes | $S/sdkmanager --install "emulator" "system-images;android-34;google_apis;x86_64" >/tmp/sdk.log 2>&1; echo "sdk rc=$? $(( $(date +%s)-t ))s"; tail -2 /tmp/sdk.log
+          echo no | $S/avdmanager create avd -n qa -k "system-images;android-34;google_apis;x86_64" --force >/dev/null 2>&1; echo avd rc=$?
+          $ANDROID_HOME/emulator/emulator -accel-check 2>&1 | tail -3
+          t=$(date +%s); nohup $ANDROID_HOME/emulator/emulator -avd qa -no-window -no-audio -no-snapshot -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+          A=$ANDROID_HOME/platform-tools/adb; timeout 300 $A wait-for-device; for i in $(seq 1 60); do [ "$($A shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
+          echo "boot_completed=$($A shell getprop sys.boot_completed | tr -d '\r') after $(( $(date +%s)-t ))s"; grep -iE "kvm|accel|error" /tmp/emu.log | head -5
+          $A emu kill >/dev/null 2>&1 || true
