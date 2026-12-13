@@ -1,0 +1,16 @@
+name: concurrency-probe
+on:
+  workflow_dispatch:
+    inputs:
+      r: { default: xenoci-4vcpu-ubuntu-2404 }
+concurrency:
+  group: cprobe-${{ inputs.r }}
+  cancel-in-progress: true
+jobs:
+  c:
+    runs-on: ${{ inputs.r }}
+    timeout-minutes: 5
+    steps:
+      - run: date -u +%T; sleep 120; echo done
+      - if: cancelled()
+        run: echo "cleanup ran $(date -u +%T)"
