@@ -1,0 +1,8 @@
+name: linux-ping
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    steps:
+      - run: echo "alive $(date -u +%T) $(uname -r)"
