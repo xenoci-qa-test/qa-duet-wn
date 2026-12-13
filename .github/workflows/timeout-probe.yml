@@ -1,0 +1,28 @@
+name: timeout-probe
+on: workflow_dispatch
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 3
+    steps:
+      - name: step-timeout
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          date -u +%T; trap 'echo "got TERM at $(date -u +%T)"' TERM
+          nohup bash -c 'while true; do date -u +%T >> /tmp/orphan.txt; sleep 5; done' >/dev/null 2>&1 &
+          echo "orphan pid $!"
+          sleep 150
+      - name: after-step-timeout
+        run: |
+          date -u +%T; echo "orphan lines: $(wc -l < /tmp/orphan.txt 2>/dev/null)"
+          pgrep -fa 'orphan.txt' || echo "orphan gone"
+      - name: job-timeout
+        run: date -u +%T; sleep 200
+      - name: always-after-job-timeout
+        if: always()
+        run: date -u +%T; echo "ran after job timeout"
