@@ -1,0 +1,34 @@
+name: mac-coverage-docc
+on: workflow_dispatch
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash {0}
+        working-directory: swift-hello
+        run: |
+          echo "R xcode=$(xcodebuild -version | head -1) swift=$(swift --version 2>&1 | grep -o 'Swift version [0-9.]*')"
+          t=$(date +%s); swift test --enable-code-coverage >/tmp/st.log 2>&1; echo "R swift-test rc=$? $(( $(date +%s)-t ))s"; tail -2 /tmp/st.log
+          P=$(swift test --show-codecov-path 2>/dev/null); echo "R codecov json=$( [ -f "$P" ] && echo yes || echo no)"
+          B=$(swift build --show-bin-path); X=$(ls -d $B/*.xctest | head -1)
+          xcrun llvm-cov report "$X/Contents/MacOS/$(basename $X .xctest)" -instr-profile "$B/codecov/default.profdata" -ignore-filename-regex='Tests|\.build' 2>&1 | tail -3
+          echo "R llvm-cov rc=${PIPESTATUS[0]}"
+      - shell: bash {0}
+        working-directory: swift-hello
+        run: |
+          t=$(date +%s); xcodebuild test -scheme Hello -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath /tmp/c.xcresult -quiet >/tmp/xt.log 2>&1; echo "R xcodebuild-test rc=$? $(( $(date +%s)-t ))s"; tail -3 /tmp/xt.log
+          xcrun xccov view --report --only-targets /tmp/c.xcresult 2>&1 | head -4; echo "R xccov rc=${PIPESTATUS[0]}"
+          xcrun xcresulttool get test-results summary --path /tmp/c.xcresult 2>&1 | python3 -c "import sys,json;d=json.load(sys.stdin);print('R summary', d.get('result'), d.get('totalTestCount'), d.get('passedTests'))" 2>&1 | tail -1
+      - shell: bash {0}
+        working-directory: swift-hello
+        run: |
+          t=$(date +%s); xcodebuild docbuild -scheme Hello -destination 'generic/platform=macOS' -derivedDataPath /tmp/dd -quiet >/tmp/doc.log 2>&1; echo "R docbuild rc=$? $(( $(date +%s)-t ))s"; tail -2 /tmp/doc.log
+          echo "R doccarchive=$(find /tmp/dd -name '*.doccarchive' -maxdepth 6 | head -1 | xargs -I{} basename {})"
+          timeout 60 xcrun xctrace list devices 2>&1 | head -3; echo "R xctrace rc=${PIPESTATUS[0]}"
+          timeout 90 xcrun xctrace record --template 'Time Profiler' --time-limit 3s --output /tmp/t.trace --launch -- /bin/sleep 2 >/tmp/xr.log 2>&1; echo "R xctrace-record rc=$?"; tail -2 /tmp/xr.log; ls -d /tmp/t.trace 2>&1
