@@ -1,0 +1,28 @@
+name: mac-keychain
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: temporary keychain with a throwaway self-signed cert
+        shell: bash {0}
+        run: |
+          KC=$RUNNER_TEMP/qa.keychain-db; PW=qa-throwaway
+          echo "keychains before: $(security list-keychains -d user | wc -l)"
+          security create-keychain -p "$PW" "$KC"; echo "create rc=$?"
+          security set-keychain-settings -lut 600 "$KC"
+          security unlock-keychain -p "$PW" "$KC"; echo "unlock rc=$?"
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 1 -subj "/CN=QA Throwaway" 2>/dev/null
+          openssl pkcs12 -export -inkey k.pem -in c.pem -out c.p12 -passout pass:p12pw -legacy 2>/dev/null || openssl pkcs12 -export -inkey k.pem -in c.pem -out c.p12 -passout pass:p12pw
+          security import c.p12 -k "$KC" -P p12pw -T /usr/bin/codesign >/dev/null; echo "import rc=$?"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC" >/dev/null; echo "partition rc=$?"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          echo "identities: $(security find-identity -p codesigning "$KC" | grep -c 'QA Throwaway')"
+          printf 'int main(){return 0;}\n' > m.c && clang m.c -o m && codesign -s "QA Throwaway" --keychain "$KC" m; echo "codesign rc=$?"
+          codesign -dv m 2>&1 | grep -E "Authority|Signature=" | head -2
+          security delete-keychain "$KC"; echo "delete rc=$? keychains after: $(security list-keychains -d user | wc -l)"
