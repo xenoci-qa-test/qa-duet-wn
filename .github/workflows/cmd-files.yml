@@ -1,0 +1,37 @@
+name: cmd-files
+on: workflow_dispatch
+jobs:
+  a:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04, xenoci-macos-latest]
+    runs-on: ${{ matrix.r }}
+    outputs:
+      v: ${{ steps.o.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: |
+          echo "v=out-${{ matrix.r }}" >> "$GITHUB_OUTPUT"
+          echo "QA_ENV=from-env-file" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/qabin" && printf '#!/bin/sh\necho qa-path-ok\n' > "$RUNNER_TEMP/qabin/qa-tool" && chmod +x "$RUNNER_TEMP/qabin/qa-tool"
+          echo "$RUNNER_TEMP/qabin" >> "$GITHUB_PATH"
+          echo "### summary from ${{ matrix.r }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning file=README.md,line=1::qa warning annotation"
+          echo "::notice::qa notice"
+          echo "::add-mask::qa-masked-value-123"
+          echo "masked: qa-masked-value-123"
+          echo "::group::qa group"; echo inside; echo "::endgroup::"
+      - run: |
+          echo "env=$QA_ENV path=$(qa-tool) hash=${{ hashFiles('**/Podfile') }}"
+          echo "state before"
+      - uses: actions/github-script@v7
+        with:
+          script: core.summary.addRaw('js summary').write(); core.saveState('k','v'); console.log('script ok')
+  b:
+    needs: a
+    if: always()
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    steps:
+      - run: echo "needs output=${{ needs.a.outputs.v }} result=${{ needs.a.result }}"
