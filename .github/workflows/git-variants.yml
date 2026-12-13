@@ -1,0 +1,27 @@
+name: git-variants
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04, xenoci-macos-latest]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          lfs: true
+      - shell: bash {0}
+        run: |
+          git --version; git lfs version 2>&1 | head -1
+          echo "commits: $(git rev-list --count HEAD) branches: $(git branch -r | wc -l)"
+          t(){ s=$(date +%s); "$@" >/tmp/o 2>&1; rc=$?; echo "[$(( $(date +%s)-s ))s rc=$rc] $*"; tail -2 /tmp/o; }
+          cd /tmp
+          t git clone -q --filter=blob:none --no-checkout https://github.com/git/git.git partial
+          t git clone -q --depth 1 --recurse-submodules --shallow-submodules https://github.com/google/googletest.git gt
+          t git clone -q --depth 1 https://github.com/git-lfs/git-lfs.git lfsrepo
+          t git -C partial sparse-checkout set --no-cone Documentation/RelNotes
+          t git -C partial checkout -q master
+          echo "sparse files: $(find partial -type f -not -path '*/.git/*' | wc -l)"
