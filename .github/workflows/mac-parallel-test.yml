@@ -10,11 +10,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with: { ref: gen-app }
       - shell: bash {0}
         run: |
           xcodebuild -version | head -1
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS-27-2' in k for x in v if x['name']=='iPhone 17'))")
           echo "sim $ID"
-          s=$(date +%s); timeout 600 xcodebuild test -project HelloApp/HelloApp.xcodeproj -scheme HelloApp -destination "id=$ID" -parallel-testing-enabled YES -parallel-testing-worker-count 3 -resultBundlePath /tmp/r.xcresult 2>&1 | grep -E "Clone|Test Suite|Executed|TEST (SUCCEEDED|FAILED)|error" | tail -8; echo "rc=${PIPESTATUS[0]} $(( $(date +%s)-s ))s"
+          s=$(date +%s); cd swift-hello && timeout 600 xcodebuild test -scheme Hello -destination "id=$ID" -parallel-testing-enabled YES -parallel-testing-worker-count 3 -resultBundlePath /tmp/r.xcresult 2>&1 | grep -E "Clone|Test Suite|Executed|TEST (SUCCEEDED|FAILED)|error" | tail -8; echo "rc=${PIPESTATUS[0]} $(( $(date +%s)-s ))s"
           xcrun simctl list devices | grep -c "Clone" || true
