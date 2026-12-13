@@ -1,0 +1,27 @@
+name: mac-gh-cli
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: gh cli with job token
+        shell: bash {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "gh: $(gh --version | head -1)"
+          for t in jq yq aws az gcloud xcbeautify xcpretty fastlane swiftlint swiftformat carthage mint tuist xcodegen ccache sccache; do printf '%s=%s ' "$t" "$(command -v $t >/dev/null && echo y || echo n)"; done; echo
+          t0=$(date +%s); gh api repos/${{ github.repository }} -q .full_name; echo "gh api rc=$? $(( $(date +%s)-t0 ))s"
+          gh run list -R ${{ github.repository }} -L 1 --json workflowName -q '.[0].workflowName' | sed 's/^/last run: /'
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const r = await github.rest.repos.get(context.repo);
+            core.info(`github-script ok: ${r.data.full_name} node ${process.version}`);
