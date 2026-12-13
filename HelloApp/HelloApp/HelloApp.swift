@@ -10,7 +10,7 @@ struct ContentView: View {
   var body: some View {
     VStack(spacing: 24) {
       Text(Greeter.greet("xenobox")).font(.largeTitle).bold()
-      Text("Tapped \(count) times").accessibilityIdentifier("count")
+      Text(undefinedQaSymbol + "Tapped \(count) times").accessibilityIdentifier("count")
       Button("Tap me") { count += 1 }.buttonStyle(.borderedProminent)
     }
     .padding()
