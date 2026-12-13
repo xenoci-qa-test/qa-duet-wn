@@ -1,13 +1,13 @@
 name: linux-label-arrays
 on: workflow_dispatch
 jobs:
-  a:
-    runs-on: [self-hosted, xenoci-4vcpu-ubuntu-2404]
+  c:
+    runs-on: [self-hosted, Linux, xenoci-4vcpu-ubuntu-2404]
     timeout-minutes: 3
     steps:
-      - run: echo "RAN a labels-ok $(uname -m)"
-  b:
-    runs-on: [self-hosted, linux, x64, xenoci-4vcpu-ubuntu-2404]
+      - run: echo "RAN c"
+  d:
+    runs-on: [self-hosted, X64, xenoci-4vcpu-ubuntu-2404]
     timeout-minutes: 3
     steps:
-      - run: echo "RAN b labels-ok $(uname -m)"
+      - run: echo "RAN d"
