@@ -1,0 +1,32 @@
+name: linux-container-opts
+on: workflow_dispatch
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    container:
+      image: python:3.12-slim
+      options: --cpus 2 --memory 1g --user 1001 --tmpfs /scratch:size=64m
+    services:
+      dind:
+        image: docker:27-dind
+        options: --privileged
+        env:
+          DOCKER_TLS_CERTDIR: ""
+    steps:
+      - shell: bash {0}
+        run: |
+          id -u; nproc; cat /sys/fs/cgroup/cpu.max 2>/dev/null; cat /sys/fs/cgroup/memory.max 2>/dev/null
+          df -h /scratch | tail -1
+          python3 -c "b=bytearray(1500*1024*1024); print('1.5GB ok')" ; echo "alloc rc=$?"
+          python3 - <<'PY'
+          import socket,time
+          for i in range(20):
+              try:
+                  s=socket.create_connection(("dind",2375),2); s.sendall(b"GET /_ping HTTP/1.0\r\n\r\n"); print("dind ping:",s.recv(200).split(b"\r\n")[0]); break
+              except Exception as e: time.sleep(3)
+          else: print("dind unreachable")
+          PY
