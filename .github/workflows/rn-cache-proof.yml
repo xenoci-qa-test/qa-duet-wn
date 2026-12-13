@@ -91,6 +91,18 @@ jobs:
               await call('same-org-other-repo', 'qa-actcache-v2', '3e5a84f6b883f4e698b9e25418d64eef1b53c57c826d50a99a69ed83e2ffc4e3'),
             ];
             console.log(`RNC own_hit=${own} leaks=${leaks.filter(Boolean).length}`);
+            const create = async (n, key) => {
+              const r = await fetch(new URL('twirp/github.actions.results.api.v1.CacheService/CreateCacheEntry', base), {
+                method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}` },
+                body: JSON.stringify({ key, version: 'rnc0race0version' }) });
+              const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch {}
+              console.log(`RNC create#${n} status=${r.status} ok=${j.ok === true} msg=${j.message || ''}`);
+              return j.ok === true;
+            };
+            const rk = `rnc-srvrace-${process.env.GITHUB_RUN_ID}`;
+            const wins = (await Promise.all([1, 2, 3, 4].map((n) => create(n, rk)))).filter(Boolean).length;
+            console.log(`RNC server_race winners=${wins} of 4`);
+            if (wins !== 1) core.setFailed(`same-key concurrent reserve gave ${wins} winners`);
             if (leaks.some(Boolean)) core.setFailed('cross-tenant cache read');
         env:
           RNC_OWN_VERSION: ${{ inputs.own_version }}
