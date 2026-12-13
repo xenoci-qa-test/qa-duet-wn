@@ -1,0 +1,20 @@
+name: dotnet-probe
+on: workflow_dispatch
+jobs:
+  d:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04, xenoci-macos-latest]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - shell: bash {0}
+        run: |
+          dotnet --version
+          s=$(date +%s); dotnet new console -o hello >/dev/null 2>&1; echo "new rc=$? $(( $(date +%s)-s ))s"
+          cd hello && s=$(date +%s); dotnet add package Newtonsoft.Json --version 13.0.3 2>&1 | tail -1; echo "add rc=$? $(( $(date +%s)-s ))s"
+          s=$(date +%s); dotnet run 2>&1 | tail -1; echo "run rc=$? $(( $(date +%s)-s ))s"
+          dotnet nuget list source | grep -A1 "1\." | tail -1
