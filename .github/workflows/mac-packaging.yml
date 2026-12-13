@@ -1,0 +1,23 @@
+name: mac-packaging
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 15
+    steps:
+      - shell: bash {0}
+        run: |
+          mkdir -p /tmp/pk/root/usr/local/bin /tmp/pk/dmg && printf '#!/bin/sh\necho qa\n' > /tmp/pk/root/usr/local/bin/qa && chmod +x /tmp/pk/root/usr/local/bin/qa
+          t=$(date +%s); pkgbuild --root /tmp/pk/root --identifier dev.qa.tool --version 1.0 /tmp/pk/qa.pkg >/tmp/p.log 2>&1; echo "R pkgbuild rc=$? $(( $(date +%s)-t ))s"
+          productbuild --package /tmp/pk/qa.pkg /tmp/pk/qa-dist.pkg >/dev/null 2>&1; echo "R productbuild rc=$?"
+          pkgutil --payload-files /tmp/pk/qa.pkg 2>&1 | tail -1
+          cp /tmp/pk/qa.pkg /tmp/pk/dmg/
+          t=$(date +%s); hdiutil create -volname QA -srcfolder /tmp/pk/dmg -ov -format UDZO /tmp/pk/qa.dmg >/tmp/h.log 2>&1; echo "R hdiutil-create rc=$? $(( $(date +%s)-t ))s $(tail -1 /tmp/h.log)"
+          hdiutil attach -nobrowse -readonly /tmp/pk/qa.dmg >/tmp/a.log 2>&1; echo "R attach rc=$? $(grep -o '/Volumes/QA.*' /tmp/a.log)"; ls /Volumes/QA 2>&1; hdiutil detach /Volumes/QA >/dev/null 2>&1; echo "R detach rc=$?"
+          spctl --assess --type install /tmp/pk/qa.pkg 2>&1 | head -1; echo "R spctl rc=${PIPESTATUS[0]}"
+          sudo -n installer -pkg /tmp/pk/qa.pkg -target / 2>&1 | tail -1; echo "R installer rc=${PIPESTATUS[0]} run=$(/usr/local/bin/qa 2>&1)"
+          sudo -n rm -f /usr/local/bin/qa; sudo -n pkgutil --forget dev.qa.tool >/dev/null 2>&1; true
