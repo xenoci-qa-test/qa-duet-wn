@@ -1,0 +1,35 @@
+name: mac-setup-actions
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - id: py
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with: { python-version: '3.9' }
+      - id: java
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - id: go
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with: { go-version: '1.22', cache: false }
+      - id: node
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with: { node-version: '18' }
+      - id: ruby
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with: { ruby-version: '3.2' }
+      - if: always()
+        shell: bash {0}
+        run: |
+          echo "outcomes py=${{ steps.py.outcome }} java=${{ steps.java.outcome }} go=${{ steps.go.outcome }} node=${{ steps.node.outcome }} ruby=${{ steps.ruby.outcome }}"
+          python3 --version; java -version 2>&1 | head -1; go version; node --version; ruby --version
