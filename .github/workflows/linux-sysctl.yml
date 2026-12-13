@@ -1,0 +1,21 @@
+name: linux-sysctl
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash {0}
+        run: |
+          for k in fs.inotify.max_user_watches fs.inotify.max_user_instances vm.max_map_count fs.file-max kernel.pid_max net.core.somaxconn vm.swappiness kernel.perf_event_paranoid; do echo "SYSCTL $k=$(sysctl -n $k 2>/dev/null || echo na)"; done
+          echo "SWAP $(free -m | awk '/Swap/{print $2}')MB  TMP $(df -h /tmp | tail -1 | awk '{print $2, $1}')  WS $(df -h $GITHUB_WORKSPACE | tail -1 | awk '{print $2, $4, $1}')"
+          echo "KERNEL $(uname -r) cgroup=$(stat -fc %T /sys/fs/cgroup)"
+          sudo sysctl -w vm.max_map_count=262144 >/dev/null 2>&1; echo "SET max_map_count exit=$? now=$(sysctl -n vm.max_map_count)"
+          docker run --rm -e discovery.type=single-node -e xpack.security.enabled=false -d -p 9200:9200 --name es docker.elastic.co/elasticsearch/elasticsearch:8.15.0 >/dev/null 2>&1; echo "ES start exit=$?"
+          for i in $(seq 1 40); do curl -s localhost:9200 >/dev/null && break; sleep 3; done
+          echo "ES $(curl -s localhost:9200/_cluster/health | head -c 120)"
+          docker logs es 2>&1 | grep -iE "bootstrap check|max_map_count" | head -2
