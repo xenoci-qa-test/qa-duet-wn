@@ -1,0 +1,39 @@
+name: mac-flaky-retry
+on: workflow_dispatch
+jobs:
+  f:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          mkdir -p /tmp/fl/Sources/Fl /tmp/fl/Tests/FlTests && cd /tmp/fl
+          cat > Package.swift <<'P'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Fl", platforms: [.macOS(.v13)], targets: [.target(name: "Fl"), .testTarget(name: "FlTests", dependencies: ["Fl"])])
+          P
+          echo 'public func one() -> Int { 1 }' > Sources/Fl/Fl.swift
+          cat > Tests/FlTests/FlTests.swift <<'T'
+          import XCTest
+          @testable import Fl
+          final class FlTests: XCTestCase {
+            func testStable() { XCTAssertEqual(one(), 1) }
+            func testFlaky() {
+              let p = "/tmp/fl-count"; let n = (Int((try? String(contentsOfFile: p, encoding: .utf8)) ?? "0") ?? 0) + 1
+              try? String(n).write(toFile: p, atomically: true, encoding: .utf8)
+              XCTAssertGreaterThan(n, 1, "fails on first try")
+            }
+          }
+          T
+          rm -f /tmp/fl-count
+          xcodebuild test -scheme Fl -destination 'platform=macOS' -retry-tests-on-failure -test-iterations 3 -resultBundlePath /tmp/f.xcresult -quiet >/tmp/x.log 2>&1; echo "R retry rc=$? count=$(cat /tmp/fl-count)"
+          grep -E "Test Suite|passed|failed|Executed" /tmp/x.log | tail -4
+          xcrun xcresulttool get test-results summary --path /tmp/f.xcresult 2>/dev/null | python3 -c "import sys,json;d=json.load(sys.stdin);print('R summary',d.get('result'),'total',d.get('totalTestCount'),'passed',d.get('passedTests'),'failed',d.get('failedTests'),'skipped',d.get('skippedTests'),'expected',d.get('expectedFailures'))"
+          rm -f /tmp/fl-count; rm -rf /tmp/f2.xcresult
+          xcodebuild test -scheme Fl -destination 'platform=macOS' -resultBundlePath /tmp/f2.xcresult -quiet >/tmp/y.log 2>&1; echo "R noretry rc=$? count=$(cat /tmp/fl-count)"
+          grep -m2 -E "error:|failed" /tmp/y.log | cut -c1-200
