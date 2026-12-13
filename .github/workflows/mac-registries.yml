@@ -1,0 +1,27 @@
+name: mac-registries
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: package registries through network
+        shell: bash {0}
+        run: |
+          cd "$(mktemp -d)"
+          t(){ local n=$1; shift; t0=$(date +%s); "$@" > "$n.log" 2>&1; echo "$n rc=$? $(( $(date +%s)-t0 ))s"; [ -s "$n.log" ] && tail -2 "$n.log" | cut -c1-150; }
+          python3 -m venv v && . v/bin/activate
+          t pip pip install -q requests==2.32.3 numpy
+          python -c "import requests,numpy;print('py ok',requests.__version__,numpy.__version__)"
+          deactivate
+          npm init -y >/dev/null 2>&1
+          t npm npm install --no-audit --no-fund lodash express typescript
+          node -e "console.log('node ok', require('lodash').VERSION)"
+          t gem gem install --user-install --no-document rake
+          which pod && t pod pod --version || echo "pod: none"
+          which brew >/dev/null && echo "brew present" || echo "brew: none"
+          t curl curl -sSfo /dev/null -w "%{http_code} %{time_total}s\n" https://registry.npmjs.org/
+          cat curl.log
