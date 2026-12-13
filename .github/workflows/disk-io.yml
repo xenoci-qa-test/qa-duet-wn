@@ -1,0 +1,33 @@
+name: disk-io
+on: workflow_dispatch
+jobs:
+  d:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04, xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 10
+    steps:
+      - shell: bash {0}
+        run: |
+          for d in "$GITHUB_WORKSPACE" /tmp; do
+            f=$d/qa-io.bin
+            t0=$(python3 -c 'import time;print(time.time())')
+            dd if=/dev/zero of=$f bs=1m count=2048 2>/dev/null || dd if=/dev/zero of=$f bs=1M count=2048 conv=fdatasync 2>/dev/null; sync
+            t1=$(python3 -c 'import time;print(time.time())')
+            python3 - "$f" <<'PY'
+          import sys,os,time
+          f=sys.argv[1]; n=0; t=time.time()
+          with open(f,'rb',buffering=0) as h:
+              while True:
+                  b=h.read(1<<20)
+                  if not b: break
+                  n+=len(b)
+          print("read MB/s %.0f" % (n/1e6/(time.time()-t)))
+          PY
+            python3 -c "print('IO $d write MB/s %.0f' % (2048*1.048576/($t1-$t0)))"
+            t=$(date +%s); mkdir -p $d/qa-small; for i in $(seq 1 20000); do : > $d/qa-small/f$i; done; echo "IO $d 20k small files $(( $(date +%s)-t ))s"
+            rm -rf $f $d/qa-small
+          done
+          df -h "$GITHUB_WORKSPACE" /tmp | tail -2
