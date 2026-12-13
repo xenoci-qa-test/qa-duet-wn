@@ -1,0 +1,18 @@
+name: log-volume
+on: workflow_dispatch
+jobs:
+  l:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, xenoci-macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - run: |
+          t=$(date +%s)
+          python3 -c "
+          import sys
+          for i in range(200000): sys.stdout.write('qa-line %06d %s\n' % (i, 'x'*80))
+          "
+          echo "LOGEND elapsed=$(( $(date +%s)-t ))s"
+      - run: echo "STEP2 ok"
