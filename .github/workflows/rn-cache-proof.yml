@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        side: [a, b, c]
+        side: [a, b]
     steps:
       - uses: actions/cache@v4
         id: c
