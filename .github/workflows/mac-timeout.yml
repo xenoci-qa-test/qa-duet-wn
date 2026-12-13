@@ -1,0 +1,23 @@
+name: mac-timeout
+on: workflow_dispatch
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 2
+    steps:
+      - name: long sleep
+        run: |
+          echo "start $(date -u +%T)"
+          trap 'echo "got signal $(date -u +%T)"' TERM INT
+          sleep 300
+          echo "end $(date -u +%T)"
+      - name: cleanup always
+        if: always()
+        run: echo "cleanup ran $(date -u +%T) status=${{ job.status }}"
+      - name: cleanup cancelled
+        if: cancelled()
+        run: echo "cancelled step ran $(date -u +%T)"
