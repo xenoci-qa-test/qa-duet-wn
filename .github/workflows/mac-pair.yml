@@ -1,0 +1,24 @@
+name: mac-pair
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        default: '[1, 2]'
+jobs:
+  pair:
+    strategy:
+      matrix:
+        n: ${{ fromJSON(inputs.n) }}
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "job ${{ matrix.n }} start $(date -u +%T) host $(hostname -s)"
+          grep -h "XENOCI" "$RUNNER_TEMP"/../_diag/*.log 2>/dev/null | head -0
+          for d in "$GITHUB_WORKSPACE/.build" "$HOME/Library/Caches/qa-pair" "$HOME/.cache/qa-pair"; do
+            mkdir -p "$d"; echo "$d markers seen: $(ls "$d" | grep -c '^qa-pair-') : $(ls "$d" | grep '^qa-pair-' | tr '\n' ' ')"
+            touch "$d/qa-pair-${{ github.run_id }}-${{ matrix.n }}"
+          done
+          sleep 25
+          echo "job ${{ matrix.n }} end $(date -u +%T)"
