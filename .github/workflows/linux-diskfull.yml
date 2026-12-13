@@ -1,0 +1,28 @@
+name: linux-diskfull
+on: workflow_dispatch
+jobs:
+  fill:
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 6
+    steps:
+      - shell: bash {0}
+        run: |
+          df -h $GITHUB_WORKSPACE | tail -1
+          echo "repo-disk mounts: $(mount | grep -cE 'ext4' ) $(df -h ~/.cache 2>/dev/null | tail -1 | awk '{print $1, $2, $4}')"
+          AV=$(df -B1G --output=avail $GITHUB_WORKSPACE | tail -1 | tr -d ' ')
+          S=$(date +%s); fallocate -l $((AV-1))G $GITHUB_WORKSPACE/fill.bin; echo "fallocate exit=$? $(( $(date +%s)-S ))s"
+          df -h $GITHUB_WORKSPACE | tail -1
+          dd if=/dev/zero of=$GITHUB_WORKSPACE/more.bin bs=1M count=2048 2>&1 | tail -1
+          df -h $GITHUB_WORKSPACE | tail -1
+          echo "docker ok: $(docker run --rm alpine:3.20 echo hi 2>&1 | tail -1)"
+          echo "git ok: $(git --version)"
+  after:
+    needs: fill
+    if: always()
+    runs-on: xenoci-4vcpu-ubuntu-2404
+    timeout-minutes: 4
+    steps:
+      - run: |
+          df -h $GITHUB_WORKSPACE | tail -1
+          ls -la $GITHUB_WORKSPACE | head -5
+          echo "repo-disk: $(df -h ~/.cache 2>/dev/null | tail -1 | awk '{print $1, $2, $4}')"
