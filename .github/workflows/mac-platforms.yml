@@ -1,0 +1,22 @@
+name: mac-platforms
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash {0}
+        working-directory: swift-hello
+        run: |
+          echo "R xcode=$(xcodebuild -version | head -1)"
+          echo "R sdks=$(xcodebuild -showsdks 2>/dev/null | grep -oE '\-sdk [a-z]+[0-9.]*' | sed 's/-sdk //' | tr '\n' ' ')"
+          echo "R runtimes=$(xcrun simctl list runtimes 2>/dev/null | grep -oE '^(iOS|tvOS|watchOS|visionOS|xrOS) [0-9.]+' | tr '\n' ',')"
+          for d in 'generic/platform=tvOS' 'generic/platform=watchOS' 'generic/platform=visionOS' 'generic/platform=macOS,variant=Mac Catalyst' 'generic/platform=iOS Simulator'; do
+            t=$(date +%s); xcodebuild build -scheme Hello -destination "$d" -derivedDataPath /tmp/dd -quiet CODE_SIGNING_ALLOWED=NO >/tmp/b.log 2>&1; rc=$?
+            echo "R build [$d] rc=$rc $(( $(date +%s)-t ))s $(grep -m1 -E 'error:' /tmp/b.log | cut -c1-160)"
+          done
