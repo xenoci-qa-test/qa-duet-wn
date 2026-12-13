@@ -1,0 +1,21 @@
+name: linux-cpu-perf
+on: workflow_dispatch
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "CPU $(nproc) x $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs) mem=$(free -g | awk '/Mem/{print $2}')G"
+          S=$(date +%s.%N); openssl speed -seconds 3 sha256 2>/dev/null | tail -1; echo "single sha256 done"
+          openssl speed -seconds 3 -multi $(nproc) sha256 2>/dev/null | tail -1
+          S=$(date +%s.%N); python3 -c "
+          s=0
+          for i in range(30_000_000): s+=i*i
+          "; E=$(date +%s.%N); echo "PY loop $(echo "$E-$S" | bc)s"
+          S=$(date +%s.%N); dd if=/dev/zero of=big bs=1M count=2048 oflag=direct 2>&1 | tail -1; rm -f big
+          git clone -q --depth 1 https://github.com/git/git g 2>/dev/null; cd g; S=$(date +%s); make -j$(nproc) -s NO_GETTEXT=1 >/dev/null 2>&1; echo "MAKE git $(( $(date +%s)-S ))s exit=$?"
