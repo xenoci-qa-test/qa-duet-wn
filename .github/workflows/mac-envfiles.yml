@@ -1,0 +1,35 @@
+name: mac-envfiles
+on: workflow_dispatch
+jobs:
+  a:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    outputs:
+      val: ${{ steps.o.outputs.val }}
+    steps:
+      - id: o
+        run: |
+          echo "FOO=bar-$RUNNER_OS" >> "$GITHUB_ENV"
+          { echo "MULTI<<EOF_X"; echo "line1"; echo "line2"; echo "EOF_X"; } >> "$GITHUB_ENV"
+          mkdir -p /tmp/mybin && printf '#!/bin/sh\necho mytool-ok\n' > /tmp/mybin/mytool && chmod +x /tmp/mybin/mytool
+          echo "/tmp/mybin" >> "$GITHUB_PATH"
+          echo "val=v-${{ matrix.r }}" >> "$GITHUB_OUTPUT"
+          echo "::add-mask::sekretish-123"
+          echo "masked: sekretish-123"
+          echo "state=kept" >> "$GITHUB_STATE"
+          echo "## Summary from ${{ matrix.r }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=QA::notice from ${{ matrix.r }}"
+          echo "::warning file=README.md,line=1::warning test"
+          echo "::group::grp"; echo inside; echo "::endgroup::"
+      - run: |
+          echo "FOO=$FOO"; printf 'MULTI=%s\n' "$MULTI" | tr '\n' '|'; echo
+          mytool
+          echo "out=${{ steps.o.outputs.val }}"
+  b:
+    needs: a
+    runs-on: xenoci-macos-latest
+    steps:
+      - run: echo "needs.a.outputs.val=${{ needs.a.outputs.val }}"
