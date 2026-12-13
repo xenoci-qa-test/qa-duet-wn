@@ -1,0 +1,19 @@
+name: mac-xcode-map
+on: workflow_dispatch
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenoci-macos-latest
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "M cellar=$(ls /opt/homebrew/Cellar | wc -l | tr -d ' ')"
+          for a in /Applications/Xcode*.app; do
+            n=$(basename $a .app); l=$( [ -L $a ] && echo "link->$(readlink $a | xargs basename)" || echo dir)
+            v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $a/Contents/Info.plist 2>/dev/null || echo none)
+            b=$(DEVELOPER_DIR=$a/Contents/Developer xcodebuild -version 2>/dev/null | tr '\n' ' ')
+            echo "M $n $l plist=$v xcodebuild=[$b]"
+          done
