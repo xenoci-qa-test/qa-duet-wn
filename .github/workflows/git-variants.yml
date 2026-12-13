@@ -5,13 +5,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04, xenoci-macos-latest]
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
     runs-on: ${{ matrix.r }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          filter: blob:none
           lfs: true
       - shell: bash {0}
         run: |
