@@ -1,0 +1,27 @@
+name: oom-probe
+on: workflow_dispatch
+jobs:
+  o:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 10
+    steps:
+      - name: eat-memory
+        continue-on-error: true
+        run: |
+          free -m | head -2
+          python3 - <<'PY'
+          import time
+          blocks=[]
+          for i in range(1,40):
+              blocks.append(bytearray(1024*1024*1024))
+              print(f"allocated {i} GB", flush=True)
+          PY
+      - name: after
+        if: always()
+        run: |
+          echo "runner alive after OOM step"; free -m | head -2
+          sudo dmesg 2>/dev/null | grep -i -E "killed process|out of memory" | tail -3 || true
