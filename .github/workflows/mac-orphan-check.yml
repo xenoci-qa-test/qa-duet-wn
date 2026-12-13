@@ -1,0 +1,15 @@
+name: mac-orphan-check
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: look only for my own sleep 901-903 from the previous job
+        shell: bash {0}
+        run: |
+          echo "uptime: $(uptime | sed 's/,.*load.*//')"
+          c=$(pgrep -f "sleep 90[123]" | wc -l | tr -d ' '); echo "leftover qa sleeps: $c"
