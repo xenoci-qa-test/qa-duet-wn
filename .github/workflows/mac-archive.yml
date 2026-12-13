@@ -1,0 +1,23 @@
+name: mac-archive
+on: workflow_dispatch
+jobs:
+  a:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: gen-app }
+      - shell: bash {0}
+        working-directory: HelloApp
+        run: |
+          xcodebuild -list -project HelloApp.xcodeproj 2>&1 | sed -n '/Schemes:/,$p' | head -4
+          t=$(date +%s); xcodebuild archive -project HelloApp.xcodeproj -scheme HelloApp -destination 'generic/platform=iOS' -archivePath /tmp/H.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet >/tmp/a.log 2>&1; echo "R archive rc=$? $(( $(date +%s)-t ))s $(grep -m1 'error:' /tmp/a.log | cut -c1-160)"
+          ls /tmp/H.xcarchive/Products/Applications 2>&1; /usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' /tmp/H.xcarchive/Info.plist 2>&1
+          A=$(ls -d /tmp/H.xcarchive/Products/Applications/*.app 2>/dev/null | head -1)
+          [ -n "$A" ] && { lipo -info "$A/$(basename "$A" .app)" 2>&1; du -sh "$A" | cut -f1; codesign -dv "$A" 2>&1 | head -2; }
+          mkdir -p /tmp/ipa/Payload && cp -R "$A" /tmp/ipa/Payload/ 2>/dev/null && (cd /tmp/ipa && zip -qry H.ipa Payload) && echo "R ipa $(du -h /tmp/ipa/H.ipa | cut -f1)"
+          ls /tmp/H.xcarchive/dSYMs 2>&1 | head -2
