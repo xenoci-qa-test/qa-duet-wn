@@ -1,0 +1,37 @@
+name: mac-shells
+on: workflow_dispatch
+jobs:
+  sh:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    defaults:
+      run:
+        working-directory: /tmp
+    steps:
+      - name: zsh
+        shell: zsh {0}
+        run: echo "zsh $ZSH_VERSION pwd=$PWD"
+      - name: sh
+        shell: sh
+        run: echo "sh pwd=$(pwd) shell=$0"
+      - name: python
+        shell: python
+        run: |
+          import sys, os
+          print("python", sys.version.split()[0], os.getcwd())
+      - name: pwsh
+        shell: pwsh
+        continue-on-error: true
+        run: Write-Output "pwsh $($PSVersionTable.PSVersion) $(Get-Location)"
+      - name: perl custom
+        shell: perl {0}
+        run: print "perl $^V\n";
+      - name: bash default and login env
+        run: |
+          echo "bash $BASH_VERSION shell opts: $-"
+          echo "PATH entries: $(echo $PATH | tr ':' '\n' | wc -l)"
+          echo "LANG=$LANG LC_ALL=$LC_ALL TZ=${TZ:-unset} $(date +%Z)"
+          locale 2>/dev/null | head -2
