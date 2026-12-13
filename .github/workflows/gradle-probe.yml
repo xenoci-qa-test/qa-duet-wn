@@ -1,0 +1,22 @@
+name: gradle-probe
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, xenoci-macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-disabled: true }
+      - shell: bash {0}
+        run: |
+          mkdir /tmp/gp && cd /tmp/gp
+          t=$(date +%s); gradle init --type java-application --dsl kotlin --test-framework junit-jupiter --project-name qa --package qa --no-split-project --java-version 21 --use-defaults --no-daemon -q >/tmp/init.log 2>&1; echo "init rc=$? $(( $(date +%s)-t ))s"; tail -3 /tmp/init.log
+          t=$(date +%s); ./gradlew build --no-daemon -q >/tmp/b.log 2>&1; echo "build rc=$? $(( $(date +%s)-t ))s"; tail -5 /tmp/b.log
+          t=$(date +%s); ./gradlew run --no-daemon -q 2>&1 | tail -2; echo "run $(( $(date +%s)-t ))s"
+          ls app/build/test-results/test/ 2>&1 | head -3
