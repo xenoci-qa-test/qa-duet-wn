@@ -1,0 +1,42 @@
+name: mac-spm-deps
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: make package with remote deps
+        shell: bash {0}
+        run: |
+          mkdir -p /tmp/dp/Sources/Dp && cd /tmp/dp
+          cat > Package.swift <<'P'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Dp",
+            dependencies: [
+              .package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0"),
+              .package(url: "https://github.com/apple/swift-collections", from: "1.1.0")],
+            targets: [.executableTarget(name: "Dp", dependencies: [
+              .product(name: "ArgumentParser", package: "swift-argument-parser"),
+              .product(name: "Collections", package: "swift-collections")])])
+          P
+          cat > Sources/Dp/main.swift <<'M'
+          import ArgumentParser
+          import Collections
+          struct Dp: ParsableCommand { func run() { var d = Deque([1,2,3]); d.prepend(0); print("deque", Array(d)) } }
+          Dp.main()
+          M
+          t0=$(date +%s); swift package resolve > r.log 2>&1; echo "resolve rc=$? $(( $(date +%s)-t0 ))s"; tail -5 r.log
+          t0=$(date +%s); swift build -c release > b.log 2>&1; echo "build rc=$? $(( $(date +%s)-t0 ))s"; tail -3 b.log
+          .build/release/Dp
+          cat Package.resolved | grep -E '"(identity|version)"'
+      - name: xcodebuild resolve
+        shell: bash {0}
+        run: |
+          cd /tmp/dp && rm -rf .build ~/Library/Caches/org.swift.swiftpm 2>/dev/null
+          t0=$(date +%s); xcodebuild -resolvePackageDependencies -scheme Dp -derivedDataPath /tmp/dd > x.log 2>&1; echo "xcresolve rc=$? $(( $(date +%s)-t0 ))s"; tail -6 x.log
+          git config --global --get-regexp 'http|url' || echo "no global git http config"
+          env | grep -iE '^(https?|no)_proxy=' | sed 's/=.*/=<set>/'
