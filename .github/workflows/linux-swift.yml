@@ -1,0 +1,16 @@
+name: linux-swift
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-4vcpu-ubuntu-2404, ubuntu-24.04]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash {0}
+        run: |
+          which swift && swift --version 2>&1 | head -1 || echo "no swift"
+          for t in pwsh kotlin gradle mvn rustc cargo php composer ruby perl clang gfortran cmake ninja bazel terraform kubectl helm az aws gcloud; do printf "%s=%s " $t "$(command -v $t >/dev/null && echo y || echo n)"; done; echo
+          cd swift-hello 2>/dev/null && { s=$(date +%s); swift build 2>&1 | tail -2; echo "build rc=${PIPESTATUS[0]} $(( $(date +%s)-s ))s"; }
