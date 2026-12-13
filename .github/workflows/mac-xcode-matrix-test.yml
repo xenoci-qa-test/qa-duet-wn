@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        x: ["26.6"]
+        x: ["27.2"]
     runs-on: xenoci-macos-latest
     timeout-minutes: 15
     steps:
