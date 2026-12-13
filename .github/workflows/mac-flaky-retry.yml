@@ -15,7 +15,7 @@ jobs:
           cat > Package.swift <<'P'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "Fl", platforms: [.macOS(.v13)], targets: [.target(name: "Fl"), .testTarget(name: "FlTests", dependencies: ["Fl"])])
+          let package = Package(name: "Fl", platforms: [.macOS(.v13)], products: [.library(name: "Fl", targets: ["Fl"])], targets: [.target(name: "Fl"), .testTarget(name: "FlTests", dependencies: ["Fl"])])
           P
           echo 'public func one() -> Int { 1 }' > Sources/Fl/Fl.swift
           cat > Tests/FlTests/FlTests.swift <<'T'
