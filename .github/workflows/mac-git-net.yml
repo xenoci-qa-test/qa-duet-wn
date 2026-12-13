@@ -1,0 +1,22 @@
+name: mac-git-net
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: git and network
+        shell: bash {0}
+        run: |
+          echo "commits=$(git rev-list --count HEAD) git=$(git --version) lfs=$(git lfs version 2>&1 | head -1)"
+          cd /tmp
+          t0=$(date +%s); git clone -q https://github.com/apple/swift-nio nio; echo "clone full rc=$? $(( $(date +%s)-t0 ))s size=$(du -sh nio | cut -f1)"
+          t0=$(date +%s); git clone -q --depth 1 https://github.com/apple/swift-nio nio1; echo "clone shallow rc=$? $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); curl -sSfLo big.tgz https://github.com/apple/swift-nio/archive/refs/heads/main.tar.gz; echo "tarball rc=$? $(( $(date +%s)-t0 ))s $(ls -l big.tgz | awk '{print $5}')B"
+          t0=$(date +%s); curl -sSfLo node.tgz https://nodejs.org/dist/v20.18.0/node-v20.18.0-darwin-arm64.tar.gz; echo "nodejs dl rc=$? $(( $(date +%s)-t0 ))s $(ls -l node.tgz | awk '{print $5}')B"
