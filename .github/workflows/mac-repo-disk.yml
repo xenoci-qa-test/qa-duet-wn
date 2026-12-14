@@ -1,0 +1,28 @@
+name: mac-repo-disk
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: write my own markers
+        shell: bash {0}
+        run: |
+          echo "T a workspace=$GITHUB_WORKSPACE"
+          echo "T a markers before: ws=$(ls qa-marker-* 2>/dev/null | wc -l | tr -d ' ') home=$(ls ~/qa-marker-* 2>/dev/null | wc -l | tr -d ' ') ignored=$(ls .build-qa 2>/dev/null | wc -l | tr -d ' ')"
+          echo x > qa-marker-${{ github.run_id }}; echo x > ~/qa-marker-${{ github.run_id }}; mkdir -p .build-qa && echo x > .build-qa/m
+          echo "T a wrote markers"
+  b:
+    needs: a
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: before checkout
+        shell: bash {0}
+        run: |
+          echo "T b before checkout: ws_exists=$([ -d "$GITHUB_WORKSPACE" ] && echo yes || echo no) ws_files=$(ls -A "$GITHUB_WORKSPACE" 2>/dev/null | wc -l | tr -d ' ') markers_ws=$(ls "$GITHUB_WORKSPACE"/qa-marker-* 2>/dev/null | wc -l | tr -d ' ') markers_home=$(ls ~/qa-marker-* 2>/dev/null | wc -l | tr -d ' ')"
+      - uses: actions/checkout@v4
+        with: { clean: false }
+      - name: after checkout clean false
+        shell: bash {0}
+        run: |
+          echo "T b after checkout(clean:false): markers_ws=$(ls qa-marker-* 2>/dev/null | wc -l | tr -d ' ') ignored_dir=$([ -d .build-qa ] && echo yes || echo no)"
