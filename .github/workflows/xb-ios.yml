@@ -1,0 +1,72 @@
+name: xb-ios
+on: workflow_dispatch
+jobs:
+  ios:
+    runs-on: xenobox
+    steps:
+      - name: info
+        run: |
+          echo "T start $(date -u +%H:%M:%S) vm=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | shasum | cut -c1-8)"
+          xcodebuild -version | sed 's/^/T /'
+          xcodebuild -showsdks 2>/dev/null | grep -i -E 'ios|simulator' | sed 's/^/T sdk /'
+          echo "T runtimes $(xcrun simctl list runtimes available | grep -c iOS)"
+          echo "T iphones $(xcrun simctl list devices available | grep -c iPhone)"
+      - name: make package
+        run: |
+          D="$RUNNER_TEMP/xbios"; mkdir -p "$D/Sources/Lib" "$D/Tests/LibTests"; cd "$D"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Lib", platforms: [.iOS(.v17), .macOS(.v14)],
+            products: [.library(name: "Lib", targets: ["Lib"])],
+            targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])
+          EOF
+          for i in $(seq 1 20); do printf 'public func f%d(_ x: Int) -> Int { x &+ %d }\n' $i $i > Sources/Lib/F$i.swift; done
+          cat > Tests/LibTests/T.swift <<'EOF'
+          import XCTest
+          @testable import Lib
+          final class T: XCTestCase {
+            func testAdd() { XCTAssertEqual(f1(1), 2) }
+            func testPlatform() {
+              #if os(iOS)
+              print("T running on iOS")
+              #else
+              XCTFail("not iOS")
+              #endif
+            }
+          }
+          EOF
+      - name: pick simulator
+        id: sim
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
+          d=json.load(sys.stdin)["devices"]
+          c=[(k,x) for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+          c.sort(key=lambda t:t[0], reverse=True)
+          print(c[0][1]["udid"] if c else "")')
+          NAME=$(xcrun simctl list devices available | grep "$ID" | sed 's/ (.*//;s/^ *//')
+          echo "T sim name=$NAME found=$([ -n "$ID" ] && echo yes || echo no)"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+      - name: boot
+        run: |
+          S=$(date +%s)
+          xcrun simctl boot "${{ steps.sim.outputs.id }}" || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.id }}" -b >/dev/null 2>&1 || true
+          echo "T boot seconds $(( $(date +%s) - S ))"
+      - name: build and test
+        run: |
+          cd "$RUNNER_TEMP/xbios"
+          S=$(date +%s)
+          xcodebuild build -scheme Lib -destination "id=${{ steps.sim.outputs.id }}" -quiet 2>&1 | tail -5
+          echo "T build seconds $(( $(date +%s) - S )) rc=${PIPESTATUS[0]}"
+          S=$(date +%s)
+          set +e
+          xcodebuild test -scheme Lib -destination "id=${{ steps.sim.outputs.id }}" 2>&1 | grep -E 'Test Case|TEST|T running|error' | tail -15
+          RC=${PIPESTATUS[0]}
+          echo "T test seconds $(( $(date +%s) - S )) rc=$RC"
+          exit $RC
+      - name: shutdown
+        if: always()
+        run: |
+          xcrun simctl shutdown all || true
+          echo "T end $(date -u +%H:%M:%S)"
