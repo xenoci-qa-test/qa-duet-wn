@@ -2,22 +2,24 @@ name: mac-timeout
 on: workflow_dispatch
 jobs:
   t:
-    strategy:
-      fail-fast: false
-      matrix:
-        r: [xenoci-macos-latest, macos-15]
-    runs-on: ${{ matrix.r }}
-    timeout-minutes: 2
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 1
     steps:
-      - name: long sleep
+      - shell: bash {0}
         run: |
-          echo "start $(date -u +%T)"
-          trap 'echo "got signal $(date -u +%T)"' TERM INT
-          sleep 300
-          echo "end $(date -u +%T)"
-      - name: cleanup always
-        if: always()
-        run: echo "cleanup ran $(date -u +%T) status=${{ job.status }}"
-      - name: cleanup cancelled
-        if: cancelled()
-        run: echo "cancelled step ran $(date -u +%T)"
+          trap 'echo "T got TERM at $(date -u +%T)"' TERM
+          echo "T start $(date -u +%T)"; for i in $(seq 1 30); do sleep 5; echo "T tick $i $(date -u +%T)"; done; echo "T end"
+      - if: always()
+        shell: bash {0}
+        run: echo "T always step status=${{ job.status }}"
+  s:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "T step-timeout start $(date -u +%T)"; sleep 90; echo "T not reached"
+        timeout-minutes: 1
+      - if: always()
+        shell: bash {0}
+        run: echo "T next step ran status=${{ job.status }}"
