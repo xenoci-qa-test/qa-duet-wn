@@ -10,13 +10,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: gen-app }
-      - name: build-for-testing then parallel test-without-building on iOS simulator
+      - name: diagnose destinations, then test by UDID
         shell: bash {0}
         working-directory: HelloApp
         run: |
-          DEST="platform=iOS Simulator,name=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+[A-Za-z ]*' | sed 's/ *$//')"
-          echo "T dest=$DEST"
-          t0=$(date +%s); xcodebuild build-for-testing -scheme HelloApp -destination "$DEST" -derivedDataPath /tmp/dd -quiet > b.log 2>&1; echo "T build-for-testing rc=$? $(( $(date +%s)-t0 ))s $(grep -m1 'error:' b.log | cut -c1-120)"
-          t0=$(date +%s); xcodebuild test-without-building -scheme HelloApp -destination "$DEST" -derivedDataPath /tmp/dd -parallel-testing-enabled YES -parallel-testing-worker-count 3 -resultBundlePath /tmp/r.xcresult > t.log 2>&1; echo "T test rc=$? $(( $(date +%s)-t0 ))s"
-          grep -E "Executed|TEST (SUCCEEDED|FAILED)|Testing started|Clone" t.log | tail -4 | cut -c1-150
-          xcrun xcresulttool get test-results summary --path /tmp/r.xcresult 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print('T summary',d.get('result'),d.get('totalTestCount'),'passed',d.get('passedTests'))" || echo "T summary n/a"
+          xcrun simctl list runtimes | grep -i ios | cut -c1-100
+          LINE=$(xcrun simctl list devices available | grep -m1 -E 'iPhone [0-9]+ Pro \(')
+          echo "T simctl line: $(echo "$LINE" | sed 's/[0-9A-F-]\{36\}/UDID/')"
+          UDID=$(echo "$LINE" | grep -oE '[0-9A-F-]{36}')
+          echo "T showdestinations:"; xcodebuild -showdestinations -scheme HelloApp 2>&1 | grep -E "platform:|Ineligible|error" | sed 's/[0-9A-F-]\{36\}/UDID/' | head -8 | cut -c1-160
+          t0=$(date +%s); xcodebuild build-for-testing -scheme HelloApp -destination "id=$UDID" -derivedDataPath /tmp/dd -quiet > b.log 2>&1; echo "T build-for-testing rc=$? $(( $(date +%s)-t0 ))s"; grep -m3 -E 'error' b.log | sed 's/[0-9A-F-]\{36\}/UDID/' | cut -c1-200
+          t0=$(date +%s); xcodebuild test-without-building -scheme HelloApp -destination "id=$UDID" -derivedDataPath /tmp/dd -resultBundlePath /tmp/r.xcresult > t.log 2>&1; echo "T test rc=$? $(( $(date +%s)-t0 ))s"
+          grep -E "Executed|TEST (SUCCEEDED|FAILED)|error:|failed|Test Case" t.log | sed 's/[0-9A-F-]\{36\}/UDID/' | tail -8 | cut -c1-200
+          xcrun xcresulttool get test-results summary --path /tmp/r.xcresult 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print('T summary',d.get('result'),d.get('totalTestCount'),'passed',d.get('passedTests'),'failed',d.get('failedTests'));[print('T fail',str(f)[:200]) for f in d.get('testFailures',[])[:3]]" || echo "T summary n/a"
