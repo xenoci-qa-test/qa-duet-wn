@@ -1,0 +1,22 @@
+name: mac-rust
+on: workflow_dispatch
+jobs:
+  r:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          for t in rustup cargo rustc; do echo "T have $t=$(command -v $t >/dev/null && echo y || echo n)"; done
+          if ! command -v cargo >/dev/null; then t0=$(date +%s); curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal > /tmp/ru.log 2>&1; echo "T rustup install rc=$? $(( $(date +%s)-t0 ))s"; source "$HOME/.cargo/env"; fi
+          echo "T rustc $(rustc --version 2>&1)"; echo "T cargo registry cfg: $(ls ~/.cargo/config* 2>/dev/null | wc -l | tr -d ' ') files"
+          cargo new -q /tmp/rs && cd /tmp/rs && printf '%s\n' 'serde = { version = "1", features = ["derive"] }' 'serde_json = "1"' >> Cargo.toml
+          printf '%s\n' '#[derive(serde::Serialize)] struct P { a: u32 }' 'fn main() { println!("T rust {}", serde_json::to_string(&P { a: 7 }).unwrap()); }' > src/main.rs
+          t0=$(date +%s); cargo fetch -q > /tmp/f.log 2>&1; echo "T fetch rc=$? $(( $(date +%s)-t0 ))s"; tail -2 /tmp/f.log | cut -c1-160
+          t0=$(date +%s); cargo build -q --release > /tmp/b.log 2>&1; echo "T build rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error" /tmp/b.log | head -2
+          ./target/release/rs
+          rustup target add x86_64-apple-darwin > /dev/null 2>&1 && { t0=$(date +%s); cargo build -q --release --target x86_64-apple-darwin > /dev/null 2>&1; echo "T x86 build rc=$? $(( $(date +%s)-t0 ))s $(file target/x86_64-apple-darwin/release/rs | grep -o x86_64 | head -1)"; }
