@@ -6,10 +6,13 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1, 2, 3]
     runs-on: xenoci-macos-latest
     steps:
       - name: compare start line with what the machine reports
         shell: bash {0}
         run: |
           echo "HW brand=$(sysctl -n machdep.cpu.brand_string) ncpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize)/1073741824 ))GB model=$(sysctl -n hw.model) uptime=$(uptime | sed 's/.*up //; s/,.*//') macos=$(sw_vers -productVersion)"
+          git clone -q --depth 1 https://github.com/apple/swift-collections /tmp/sc && cd /tmp/sc
+          t0=$(date +%s); swift build -c release --product Collections > /tmp/b.log 2>&1; echo "HW build rc=$? $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); swift build -c debug --product Collections > /tmp/b2.log 2>&1; echo "HW debug build rc=$? $(( $(date +%s)-t0 ))s"
