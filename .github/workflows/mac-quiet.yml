@@ -1,0 +1,12 @@
+name: mac-quiet
+on: workflow_dispatch
+jobs:
+  g:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: five silent minutes, then output
+        shell: bash {0}
+        run: |
+          echo "T start $(date -u +%T)"
+          sleep 300
+          echo "T end $(date -u +%T) uptime=$(uptime | sed 's/.*up //; s/,.*//')"
