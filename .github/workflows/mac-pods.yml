@@ -12,6 +12,7 @@ jobs:
         with: { ref: gen-app }
       - name: pod install and build
         shell: bash {0}
+        working-directory: HelloApp
         run: |
           echo "pod $(pod --version)"
           printf "platform :ios, '15.0'\ntarget 'HelloApp' do\n  use_frameworks!\n  pod 'Alamofire', '~> 5.9'\n  pod 'SnapKit', '~> 5.7'\nend\n" > Podfile
