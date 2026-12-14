@@ -1,0 +1,18 @@
+name: mac-xcodegen-test
+on: workflow_dispatch
+jobs:
+  g:
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: gen-app }
+      - name: xcodegen then app unit test on simulator
+        shell: bash {0}
+        working-directory: HelloApp
+        run: |
+          echo "T xcodegen $(xcodegen --version 2>&1 | tail -1)"
+          t0=$(date +%s); xcodegen generate > g.log 2>&1; echo "T generate rc=$? $(( $(date +%s)-t0 ))s"
+          grep -c HelloAppTests HelloApp.xcodeproj/project.pbxproj | sed 's/^/T test target refs /'
+          t0=$(date +%s); xcodebuild test -project HelloApp.xcodeproj -scheme HelloApp -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath /tmp/dd -resultBundlePath /tmp/r.xcresult > t.log 2>&1; echo "T test rc=$? $(( $(date +%s)-t0 ))s"
+          grep -E "Executed|TEST (SUCCEEDED|FAILED)|error:" t.log | tail -3 | cut -c1-160
+          xcrun xcresulttool get test-results summary --path /tmp/r.xcresult 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print('T summary',d.get('result'),d.get('totalTestCount'),'passed',d.get('passedTests'))" || echo "T summary n/a"
