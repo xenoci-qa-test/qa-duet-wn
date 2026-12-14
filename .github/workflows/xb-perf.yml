@@ -3,50 +3,47 @@ on: workflow_dispatch
 jobs:
   perf:
     runs-on: xenobox
+    timeout-minutes: 10
     steps:
       - name: hardware
         run: |
           echo "T vm=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | shasum | cut -c1-8)"
-          echo "T ncpu=$(sysctl -n hw.ncpu) perf=$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null) eff=$(sysctl -n hw.perflevel1.logicalcpu 2>/dev/null)"
-          echo "T mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) model=$(sysctl -n hw.model)"
-          echo "T cpu=$(sysctl -n machdep.cpu.brand_string)"
+          echo "T ncpu=$(sysctl -n hw.ncpu) mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) cpu=$(sysctl -n machdep.cpu.brand_string)"
           df -h "$RUNNER_TEMP" | tail -1 | awk '{print "T disk size="$2" avail="$4}'
-          vm_stat | awk '/Pages free|Pages active|Swapouts/{print "T "$0}'
       - name: cpu
+        timeout-minutes: 3
         run: |
-          S=$(python3 -c 'import time;print(time.time())')
-          python3 - <<'EOF'
+          cat > "$RUNNER_TEMP/cpu.py" <<'EOF'
           import time, multiprocessing as mp
           def w(_):
-              s=0
-              for i in range(6_000_000): s+=i*i
+              s = 0
+              for i in range(6_000_000): s += i * i
               return s
-          for n in (1, mp.cpu_count()):
-              t=time.time()
-              with mp.Pool(n) as p: p.map(w, range(n))
-              print(f"T cpu workers={n} seconds={time.time()-t:.2f}")
+          if __name__ == "__main__":
+              for n in (1, mp.cpu_count()):
+                  t = time.time()
+                  with mp.Pool(n) as p: p.map(w, range(n))
+                  print(f"T cpu workers={n} seconds={time.time()-t:.2f}", flush=True)
           EOF
+          python3 "$RUNNER_TEMP/cpu.py"
       - name: disk
         run: |
           F="$RUNNER_TEMP/qa-perf.bin"
-          S=$(date +%s)
-          dd if=/dev/zero of="$F" bs=8m count=256 2>/dev/null; sync
-          W=$(( $(date +%s) - S ))
-          S=$(date +%s)
-          dd if="$F" of=/dev/null bs=8m 2>/dev/null
-          R=$(( $(date +%s) - S ))
+          S=$(date +%s); dd if=/dev/zero of="$F" bs=8m count=256 2>/dev/null; sync; W=$(( $(date +%s) - S ))
+          S=$(date +%s); dd if="$F" of=/dev/null bs=8m 2>/dev/null; R=$(( $(date +%s) - S ))
           echo "T disk write 2GB seconds=$W read seconds=$R"
           rm -f "$F"
       - name: network
+        timeout-minutes: 2
         run: |
-          curl -s -o /dev/null -w 'T download 100MB http=%{http_code} seconds=%{time_total} speed_Bps=%{speed_download}\n' \
+          curl -s -o /dev/null -m 90 -w 'T download 100MB http=%{http_code} seconds=%{time_total} speed_Bps=%{speed_download}\n' \
             "https://speed.cloudflare.com/__down?bytes=100000000" || echo "T download failed"
-          curl -s -o /dev/null -w 'T github api http=%{http_code} seconds=%{time_total}\n' https://api.github.com/zen
+          curl -s -o /dev/null -m 20 -w 'T github api http=%{http_code} seconds=%{time_total}\n' https://api.github.com/zen
       - name: memory
+        timeout-minutes: 2
         run: |
-          python3 - <<'EOF'
-          import time
+          python3 -c 'import time
           t=time.time(); b=bytearray(6*1024**3)
           for i in range(0,len(b),4096): b[i]=1
-          print(f"T allocated 6GB touch seconds={time.time()-t:.1f}")
-          EOF
+          print(f"T allocated 6GB touch seconds={time.time()-t:.1f}")'
+          vm_stat | awk '/Swapouts/{print "T "$0}'
