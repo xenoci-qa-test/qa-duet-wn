@@ -1,0 +1,19 @@
+name: mac-pods
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: gen-app }
+      - name: pod install and build
+        shell: bash {0}
+        run: |
+          echo "pod $(pod --version)"
+          printf "platform :ios, '15.0'\ntarget 'HelloApp' do\n  use_frameworks!\n  pod 'Alamofire', '~> 5.9'\n  pod 'SnapKit', '~> 5.7'\nend\n" > Podfile
+          t0=$(date +%s); pod install > p.log 2>&1; echo "pod install rc=$? $(( $(date +%s)-t0 ))s"; grep -E "Installing|Pod installation|error|\[!\]" p.log | head -6 | cut -c1-150
+          t0=$(date +%s); xcodebuild build -workspace HelloApp.xcworkspace -scheme HelloApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet > b.log 2>&1; echo "build rc=$? $(( $(date +%s)-t0 ))s $(grep -m1 'error:' b.log | cut -c1-140)"
