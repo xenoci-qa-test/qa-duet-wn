@@ -1,0 +1,29 @@
+name: xb-fail
+on: workflow_dispatch
+jobs:
+  fail:
+    runs-on: xenobox
+    timeout-minutes: 15
+    steps:
+      - name: Failing unit test (allowed to fail)
+        continue-on-error: true
+        shell: bash {0}
+        run: |
+          mkdir -p /tmp/f/Sources/Lib /tmp/f/Tests/LibTests && cd /tmp/f
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])' > Package.swift
+          printf '%s\n' 'public func two() -> Int { 2 }' > Sources/Lib/Lib.swift
+          printf '%s\n' 'import XCTest' '@testable import Lib' 'final class LibTests: XCTestCase { func testWrong() { XCTAssertEqual(two(), 3, "intentional failure") } }' > Tests/LibTests/LibTests.swift
+          swift test > /tmp/t.log 2>&1; rc=$?; echo "T failing test rc=$rc"; grep -E "error:|Executed" /tmp/t.log | tail -2
+          exit $rc
+      - name: Step that fails on purpose
+        shell: bash {0}
+        run: |
+          echo "T about to fail with exit 3"
+          echo "::error title=QA::intentional failure from xb-fail"
+          exit 3
+      - name: Skipped step (should not run)
+        run: echo "T should not appear"
+      - name: Always step
+        if: always()
+        shell: bash {0}
+        run: echo "T always ran, job status=${{ job.status }}"
