@@ -1,0 +1,32 @@
+name: xb-maxpar
+on: workflow_dispatch
+jobs:
+  mp:
+    runs-on: xenobox
+    strategy:
+      max-parallel: 2
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - name: work
+        run: |
+          echo "T n=${{ matrix.n }} start=$(date -u +%H:%M:%S) vm=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | shasum | cut -c1-8)"
+          sleep 25
+          echo "T n=${{ matrix.n }} end=$(date -u +%H:%M:%S)"
+  soft:
+    runs-on: xenobox
+    continue-on-error: true
+    steps:
+      - name: fail softly
+        run: |
+          echo "T soft start=$(date -u +%H:%M:%S)"
+          echo "::error::soft job fails on purpose"
+          exit 5
+  after:
+    runs-on: xenobox
+    needs: [mp, soft]
+    if: always()
+    steps:
+      - name: report
+        run: |
+          echo "T after mp=${{ needs.mp.result }} soft=${{ needs.soft.result }} at $(date -u +%H:%M:%S)"
