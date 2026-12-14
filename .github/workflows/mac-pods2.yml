@@ -1,0 +1,24 @@
+name: mac-pods2
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: gen-app }
+      - name: pod install timing
+        shell: bash {0}
+        working-directory: HelloApp
+        run: |
+          printf "platform :ios, '15.0'\ntarget 'HelloApp' do\n  use_frameworks!\n  pod 'Alamofire', '~> 5.9'\n  pod 'SnapKit', '~> 5.7'\nend\n" > Podfile
+          echo "cocoapods repos: $(ls ~/.cocoapods/repos 2>/dev/null | tr '\n' ' ')"
+          t0=$(date +%s); curl -sS -o /dev/null -w "cdn GET %{http_code} %{time_total}s\n" https://cdn.cocoapods.org/CocoaPods-version.yml
+          t0=$(date +%s); curl -sSL -o /dev/null -w "github zip %{http_code} %{time_total}s %{size_download}B\n" https://github.com/Alamofire/Alamofire/archive/refs/tags/5.12.2.tar.gz
+          t0=$(date +%s); pod install > p.log 2>&1; echo "pod install #1 rc=$? $(( $(date +%s)-t0 ))s"
+          rm -rf Pods Podfile.lock *.xcworkspace ~/Library/Caches/CocoaPods
+          t0=$(date +%s); pod install > p2.log 2>&1; echo "pod install #2 rc=$? $(( $(date +%s)-t0 ))s"
+          grep -iE "warn|retry|timed out|slow" p.log | head -3 | cut -c1-150
