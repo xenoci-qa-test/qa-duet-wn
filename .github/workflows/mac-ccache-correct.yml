@@ -1,0 +1,21 @@
+name: mac-ccache-correct
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        v: [AAA, BBB, AAA]
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: build with xcodebuild, value baked into source
+        shell: bash {0}
+        run: |
+          mkdir -p /tmp/cc/Sources/CCApp /tmp/cc/Sources/CCLib && cd /tmp/cc
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "CCApp", platforms: [.macOS(.v14)], targets: [.target(name: "CCLib"), .executableTarget(name: "CCApp", dependencies: ["CCLib"])])' > Package.swift
+          echo 'public let marker = "${{ matrix.v }}"' > Sources/CCLib/Marker.swift
+          for i in $(seq 1 20); do echo "public func f$i() -> Int { $i * 3 }" > Sources/CCLib/F$i.swift; done
+          echo 'import CCLib; print("RESULT=\(marker) \(f1()+f20())")' > Sources/CCApp/main.swift
+          t0=$(date +%s); xcodebuild build -scheme CCApp -destination 'platform=macOS' -derivedDataPath /tmp/dd -quiet > b.log 2>&1; echo "T build rc=$? $(( $(date +%s)-t0 ))s"
+          B=$(find /tmp/dd/Build/Products -type f -name CCApp -perm +111 | head -1); echo "T expected=${{ matrix.v }} got: $("$B")"
