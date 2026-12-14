@@ -1,0 +1,22 @@
+name: mac-electron
+on: workflow_dispatch
+jobs:
+  e:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "T node $(node -v 2>&1) npm $(npm -v 2>&1)"
+          mkdir -p /tmp/el && cd /tmp/el
+          printf '%s' '{"name":"qa-el","version":"1.0.0","main":"main.js","build":{"appId":"dev.xenobox.qa.el","mac":{"target":"dir","identity":null}}}' > package.json
+          printf '%s\n' 'const {app} = require("electron");' 'app.whenReady().then(() => { console.log("T electron", process.versions.electron, process.arch); app.quit(); });' > main.js
+          t0=$(date +%s); npm install --no-audit --no-fund electron@33 electron-builder@25 > /tmp/i.log 2>&1; echo "T npm install rc=$? $(( $(date +%s)-t0 ))s"; grep -iE "ERR|error" /tmp/i.log | head -3 | cut -c1-160
+          t0=$(date +%s); perl -e 'alarm 60; exec @ARGV' npx electron . --no-sandbox 2>&1 | grep "^T " ; echo "T run rc=${PIPESTATUS[0]} $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir > /tmp/b.log 2>&1; echo "T builder rc=$? $(( $(date +%s)-t0 ))s"; grep -iE "error|⨯" /tmp/b.log | head -3 | cut -c1-160
+          A=$(find dist -maxdepth 2 -name "*.app" | head -1); echo "T app $A size=$(du -sm "$A" 2>/dev/null | cut -f1)MB"
+          [ -n "$A" ] && { perl -e 'alarm 60; exec @ARGV' "$A/Contents/MacOS/qa-el" 2>&1 | grep "^T " | sed 's/^T /T packaged /'; }
