@@ -1,0 +1,16 @@
+name: rnb-sticky-leak-read
+on:
+  workflow_dispatch:
+jobs:
+  read:
+    runs-on: xenoci-macos
+    timeout-minutes: 10
+    steps:
+      - uses: useblacksmith/stickydisk@v1
+        with:
+          key: rn-hunt-b-leak-K
+          path: stickdir
+      - name: read marker
+        run: |
+          if [ -f stickdir/SECRET_MARKER.txt ]; then echo LEAK_SAW "$(cat stickdir/SECRET_MARKER.txt)"; else echo LEAK_NONE; fi
+          ls -la stickdir || true
