@@ -1,0 +1,18 @@
+name: mac-setup-xcode
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        x: ["latest-stable", "26.6", "27.1"]
+    runs-on: xenoci-macos-latest
+    steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        continue-on-error: true
+        with:
+          xcode-version: ${{ matrix.x }}
+      - name: what was selected
+        shell: bash {0}
+        run: |
+          echo "SEL asked=${{ matrix.x }} got=$(xcodebuild -version | head -1) path=$(xcode-select -p) DEVELOPER_DIR=${DEVELOPER_DIR:-unset}"
