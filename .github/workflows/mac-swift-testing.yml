@@ -1,0 +1,25 @@
+name: mac-swift-testing
+on: workflow_dispatch
+jobs:
+  st:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - r: xenoci-macos-latest
+            d: iPhone 18 Pro
+          - r: macos-15
+            d: iPhone 16 Pro
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "T swift $(swift --version 2>&1 | head -1)"
+          mkdir -p /tmp/p/Sources/Lib /tmp/p/Tests/LibTests && cd /tmp/p
+          printf '%s\n' '// swift-tools-version:6.0' 'import PackageDescription' 'let package = Package(name: "Lib", platforms: [.iOS(.v17), .macOS(.v14)], products: [.library(name: "Lib", targets: ["Lib"])], targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])' > Package.swift
+          printf '%s\n' 'public func sq(_ x: Int) -> Int { x * x }' > Sources/Lib/Lib.swift
+          printf '%s\n' 'import Testing' '@testable import Lib' '@Suite struct S {' '  @Test(arguments: 0..<20) func square(n: Int) { #expect(sq(n) == n * n) }' '  @Test func slow() async throws { try await Task.sleep(for: .milliseconds(300)); #expect(sq(3) == 9) }' '  @Test(.disabled("skip check")) func skipped() { #expect(Bool(false)) }' '  @Test func known() { withKnownIssue { #expect(sq(2) == 5) } }' '}' > Tests/LibTests/T.swift
+          t0=$(date +%s); swift test > /tmp/st.log 2>&1; echo "T swift-test rc=$? $(( $(date +%s)-t0 ))s"; grep -E "Test run with|passed after|failed after|error:" /tmp/st.log | tail -4
+          t0=$(date +%s); xcodebuild test -scheme Lib -destination "platform=iOS Simulator,name=${{ matrix.d }}" -derivedDataPath /tmp/dd -resultBundlePath /tmp/r.xcresult > /tmp/xb.log 2>&1; echo "T xcodebuild-ios rc=$? $(( $(date +%s)-t0 ))s"; grep -E "Test run with|TEST (SUCCEEDED|FAILED)|error:" /tmp/xb.log | tail -4
+          xcrun xcresulttool get test-results summary --path /tmp/r.xcresult 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print('T summary',d.get('result'),'passed',d.get('passedTests'),'failed',d.get('failedTests'),'skipped',d.get('skippedTests'),'expectedFail',d.get('expectedFailures'))"
