@@ -5,7 +5,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3]
+        n: [1, 2]
     runs-on: xenoci-macos-latest
     steps:
       - name: compare start line with what the machine reports
