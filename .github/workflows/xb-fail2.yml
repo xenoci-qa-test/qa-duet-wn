@@ -11,14 +11,20 @@ jobs:
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "Lib", platforms: [.macOS(.v14)], targets: [.target(name: "Lib")])
+          let package = Package(name: "Lib", platforms: [.macOS(.v14)],
+            products: [.library(name: "Lib", targets: ["Lib"])],
+            targets: [.target(name: "Lib")])
           EOF
           printf 'public func ok() -> Int { 1 }\n' > Sources/Lib/Ok.swift
           printf 'public func broken() -> Int {\n    let s: String = 42\n    return s\n}\n' > Sources/Lib/Broken.swift
       - name: build (fails)
         run: |
           cd "$RUNNER_TEMP/xbc"
-          xcodebuild build -scheme Lib -destination 'platform=macOS' 2>&1 | grep -E 'error:|BUILD' | head -10
+          S=$(xcodebuild -list -json 2>/dev/null | python3 -c 'import json,sys
+          d=json.load(sys.stdin); s=(d.get("workspace") or d.get("project") or {}).get("schemes",[])
+          p=[x for x in s if x.endswith("-Package")]; print((p or s or ["Lib"])[0])')
+          echo "T scheme=$S"
+          xcodebuild build -scheme "$S" -destination 'platform=macOS' 2>&1 | grep -E 'error:|BUILD' | head -10
           exit ${PIPESTATUS[0]}
   test-crash:
     runs-on: xenobox
@@ -31,6 +37,7 @@ jobs:
           // swift-tools-version:5.9
           import PackageDescription
           let package = Package(name: "Lib", platforms: [.macOS(.v14)],
+            products: [.library(name: "Lib", targets: ["Lib"])],
             targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])
           EOF
           printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Lib/Add.swift
@@ -46,5 +53,9 @@ jobs:
       - name: test (fails)
         run: |
           cd "$RUNNER_TEMP/xbt"
-          xcodebuild test -scheme Lib -destination 'platform=macOS' 2>&1 | grep -E "Test Case|error:|crash|Fatal|TEST|Executed" | head -20
+          S=$(xcodebuild -list -json 2>/dev/null | python3 -c 'import json,sys
+          d=json.load(sys.stdin); s=(d.get("workspace") or d.get("project") or {}).get("schemes",[])
+          p=[x for x in s if x.endswith("-Package")]; print((p or s or ["Lib"])[0])')
+          echo "T scheme=$S"
+          xcodebuild test -scheme "$S" -destination 'platform=macOS' 2>&1 | grep -E "Test Case|error:|crash|Fatal|TEST|Executed" | head -20
           exit ${PIPESTATUS[0]}
