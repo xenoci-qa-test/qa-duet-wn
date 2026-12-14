@@ -1,0 +1,12 @@
+name: xb-reusable
+on: workflow_dispatch
+jobs:
+  call:
+    uses: ./.github/workflows/xb-reusable-callee.yml
+    with:
+      who: duet
+  check:
+    runs-on: xenobox
+    needs: call
+    steps:
+      - run: echo "T caller got greeting=${{ needs.call.outputs.greeting }}"

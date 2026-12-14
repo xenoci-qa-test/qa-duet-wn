@@ -1,0 +1,21 @@
+name: xb-reusable-callee
+on:
+  workflow_call:
+    inputs:
+      who:
+        type: string
+        required: true
+    outputs:
+      greeting:
+        value: ${{ jobs.inner.outputs.greeting }}
+jobs:
+  inner:
+    runs-on: xenobox
+    outputs:
+      greeting: ${{ steps.g.outputs.greeting }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        uses: ./.github/actions/qa-greet
+        with:
+          who: ${{ inputs.who }}

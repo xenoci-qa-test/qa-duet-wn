@@ -1,0 +1,16 @@
+name: qa-greet
+description: QA composite action
+inputs:
+  who:
+    required: true
+outputs:
+  greeting:
+    value: ${{ steps.s.outputs.greeting }}
+runs:
+  using: composite
+  steps:
+    - id: s
+      shell: bash
+      run: |
+        echo "T composite on $(uname -m) runner=${RUNNER_NAME} who=${{ inputs.who }}"
+        echo "greeting=hello-${{ inputs.who }}" >> "$GITHUB_OUTPUT"
