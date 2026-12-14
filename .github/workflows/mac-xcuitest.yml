@@ -1,0 +1,17 @@
+name: mac-xcuitest
+on: workflow_dispatch
+jobs:
+  g:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: iOS UI test (XCUITest) on simulator
+        shell: bash {0}
+        run: |
+          mkdir -p /tmp/ui/App /tmp/ui/UITests && cd /tmp/ui
+          printf '%s\n' 'import SwiftUI' '@main struct UIApp: App { var body: some Scene { WindowGroup { ContentView() } } }' 'struct ContentView: View { @State var n = 0; var body: some View { VStack { Text("Count \(n)").accessibilityIdentifier("label"); Button("Tap") { n += 1 }.accessibilityIdentifier("tap") } } }' > App/App.swift
+          printf '%s\n' 'import XCTest' 'final class UITests: XCTestCase { func testTap() { let a = XCUIApplication(); a.launch(); a.buttons["tap"].tap(); a.buttons["tap"].tap(); XCTAssertEqual(a.staticTexts["label"].label, "Count 2"); let s = XCUIScreen.main.screenshot(); XCTAssertGreaterThan(s.pngRepresentation.count, 10000) } }' > UITests/UITests.swift
+          printf '%s\n' 'name: UIApp' 'options: {bundleIdPrefix: dev.xenobox.qa, deploymentTarget: {iOS: "17.0"}}' 'targets:' '  UIApp: {type: application, platform: iOS, sources: [App], settings: {base: {GENERATE_INFOPLIST_FILE: YES, INFOPLIST_KEY_UILaunchScreen_Generation: YES, CODE_SIGNING_ALLOWED: NO}}}' '  UIAppUITests: {type: bundle.ui-testing, platform: iOS, sources: [UITests], dependencies: [{target: UIApp}], settings: {base: {GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, TEST_TARGET_NAME: UIApp}}}' 'schemes:' '  UIApp: {build: {targets: {UIApp: all}}, test: {targets: [UIAppUITests]}}' > project.yml
+          xcodegen generate > g.log 2>&1; echo "T generate rc=$?"
+          t0=$(date +%s); xcodebuild test -project UIApp.xcodeproj -scheme UIApp -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath /tmp/dd -resultBundlePath /tmp/r.xcresult > t.log 2>&1; echo "T test rc=$? $(( $(date +%s)-t0 ))s"
+          grep -E "Executed|TEST (SUCCEEDED|FAILED)|error:|Failed to|failed" t.log | tail -4 | cut -c1-180
+          xcrun xcresulttool get test-results summary --path /tmp/r.xcresult 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print('T summary',d.get('result'),d.get('totalTestCount'),'passed',d.get('passedTests'));[print('T fail',str(f)[:200]) for f in d.get('testFailures',[])[:2]]" || echo "T summary n/a"
