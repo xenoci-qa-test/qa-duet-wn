@@ -1,0 +1,32 @@
+name: mac-sign-dmg
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 15
+    steps:
+      - shell: bash {0}
+        run: |
+          w=/tmp/sd; mkdir -p $w/S.app/Contents/MacOS && cd $w
+          printf '%s\n' 'print("signed ok")' > m.swift
+          swiftc -O m.swift -o S.app/Contents/MacOS/S; echo "T swiftc rc=$?"
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict><key>CFBundleExecutable</key><string>S</string><key>CFBundleIdentifier</key><string>dev.xenobox.qa.s</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' > S.app/Contents/Info.plist
+          echo "T identities: $(security find-identity -v -p codesigning 2>&1 | tail -1)"
+          codesign --force --deep -s - S.app; echo "T sign rc=$?"
+          codesign --verify --strict --verbose=1 S.app 2>&1 | tail -1; echo "T verify rc=${PIPESTATUS[0]}"
+          codesign -dv S.app 2>&1 | grep -E "Signature|Identifier|TeamIdentifier" 
+          spctl --assess --type execute S.app 2>&1 | tail -1; echo "T spctl rc=${PIPESTATUS[0]}"
+          echo "T run: $(./S.app/Contents/MacOS/S)"
+          t0=$(date +%s); hdiutil create -volname QA -srcfolder S.app -ov -format UDZO S.dmg > /tmp/h.log 2>&1; echo "T dmg rc=$? $(( $(date +%s)-t0 ))s size=$(stat -f %z S.dmg 2>/dev/null)"; tail -2 /tmp/h.log
+          hdiutil verify S.dmg > /dev/null 2>&1; echo "T dmg-verify rc=$?"
+          m=$(perl -e 'alarm 60; exec @ARGV' hdiutil attach -nobrowse -readonly S.dmg 2>&1); echo "T attach rc=$?"; echo "$m" | tail -1 | cut -c1-120
+          mp=$(echo "$m" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)
+          [ -n "$mp" ] && { echo "T from dmg: $("$mp/S.app/Contents/MacOS/S")"; hdiutil detach "$mp" >/dev/null; echo "T detach rc=$?"; }
+          codesign -s - S.dmg; echo "T sign-dmg rc=$?"
+          ditto -c -k --keepParent S.app S.zip; echo "T zip rc=$? size=$(stat -f %z S.zip)"
+          xcrun notarytool --version 2>&1 | head -1 | sed 's/^/T notarytool /'
+          xcrun stapler 2>&1 | head -1 | sed 's/^/T stapler /'
