@@ -1,0 +1,32 @@
+name: mac-render-hash
+on: workflow_dispatch
+jobs:
+  r:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {r: xenoci-macos-latest, n: 1}
+          - {r: xenoci-macos-latest, n: 2}
+          - {r: xenoci-macos-latest, n: 3}
+          - {r: macos-15, n: 4}
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 10
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "T hw $(sysctl -n machdep.cpu.brand_string) $(sysctl -n hw.ncpu)cpu macOS $(sw_vers -productVersion)"
+          mkdir -p /tmp/rh && cd /tmp/rh
+          printf '%s\n' 'import SwiftUI' 'import CryptoKit' \
+          'struct V: View { var body: some View { VStack(spacing: 8) { Text("Hello XenoBox 123").font(.system(size: 22, weight: .semibold)); Text("작은 글씨 테스트").font(.caption); RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [.blue, .pink], startPoint: .leading, endPoint: .trailing)).frame(width: 200, height: 40); Image(systemName: "star.fill").font(.largeTitle) }.padding().background(Color.white) } }' \
+          '@MainActor func go() { let r = ImageRenderer(content: V()); r.scale = 2' \
+          ' guard let cg = r.cgImage else { print("T no image"); return }' \
+          ' let cs = CGColorSpace(name: CGColorSpace.sRGB)!; let w = cg.width, h = cg.height' \
+          ' var buf = [UInt8](repeating: 0, count: w*h*4)' \
+          ' let ctx = CGContext(data: &buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w*4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!' \
+          ' ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))' \
+          ' let d = SHA256.hash(data: Data(buf)).map { String(format: "%02x", $0) }.joined().prefix(16)' \
+          ' print("T render \(w)x\(h) pixelhash \(d)") }' \
+          'MainActor.assumeIsolated { go() }' > r.swift
+          swiftc -O r.swift -o r 2>&1 | grep error | head -3; ./r; ./r | sed 's/T render/T render-again/'
