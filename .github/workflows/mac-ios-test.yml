@@ -14,12 +14,12 @@ jobs:
           mkdir -p /tmp/p/Sources/Lib /tmp/p/Tests/LibTests && cd /tmp/p
           printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", platforms: [.iOS(.v17)], products: [.library(name: "Lib", targets: ["Lib"])], targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])' > Package.swift
           printf '%s\n' 'public func add(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/Lib/Lib.swift
-          { echo 'import XCTest'; echo '@testable import Lib'; echo 'final class LibTests: XCTestCase {'; for i in $(seq 1 30); do echo "  func test$i() { XCTAssertEqual(add($i, 1), $((i+1))) }"; done; echo '  func testSlow() { Thread.sleep(forTimeInterval: 2); XCTAssertTrue(true) }'; echo '}'; } > Tests/LibTests/LibTests.swift
+          { echo 'import XCTest'; echo '@testable import Lib'; echo 'final class LibTests: XCTestCase {'; for i in $(seq 1 30); do echo "  func test$i() { XCTAssertEqual(Lib.add($i, 1), $((i+1))) }"; done; echo '  func testSlow() { Thread.sleep(forTimeInterval: 2); XCTAssertTrue(true) }'; echo '}'; } > Tests/LibTests/LibTests.swift
           NAME=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+ Pro' )
           UDID=$(xcrun simctl list devices available | grep -m1 -E "$NAME \(" | grep -oE '[0-9A-F-]{36}')
           echo "T name=$NAME"
           xcodebuild -showdestinations -scheme Lib 2>&1 | grep -c "name:$NAME }" | sed 's/^/T showdestinations count for name: /'
-          xcodebuild build -scheme Lib -destination "platform=iOS Simulator,name=$NAME" -quiet > n.log 2>&1; echo "T by-name build rc=$?"; grep -m2 -E "error|Available|\{ platform" n.log | sed 's/[0-9A-F-]\{36\}/UDID/' | cut -c1-200
+          xcodebuild build -scheme Lib -destination "platform=iOS Simulator,name=$NAME" -quiet > n.log 2>&1; echo "T by-name build rc=$?"; grep -A4 -E "Unable to find" n.log; xcodebuild -showdestinations -scheme Lib 2>&1 | grep "name:$NAME }" | sed "s/[0-9A-F-]\{36\}/UDID/"; grep -m2 -E "Available|\{ platform" n.log | sed 's/[0-9A-F-]\{36\}/UDID/' | cut -c1-200
           xcodebuild build -scheme Lib -destination "platform=iOS Simulator,name=$NAME,OS=latest" -quiet > n2.log 2>&1; echo "T by-name OS=latest build rc=$?"; grep -m1 error n2.log | cut -c1-200
           t0=$(date +%s); xcodebuild test -scheme Lib -destination "id=$UDID" -resultBundlePath /tmp/r.xcresult > t.log 2>&1; echo "T test rc=$? $(( $(date +%s)-t0 ))s"
           grep -E "Executed|TEST (SUCCEEDED|FAILED)|error:" t.log | tail -3 | cut -c1-200
