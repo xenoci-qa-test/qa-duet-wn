@@ -1,0 +1,25 @@
+name: mac-spm-binary
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: SPM binaryTarget from a GitHub release asset
+        shell: bash {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          U=$(curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/realm/SwiftLint/releases/latest | python3 -c "import json,sys;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name'].endswith('artifactbundle.zip')][0])")
+          echo "T asset $(basename "$U")"
+          t0=$(date +%s); curl -sL -o /tmp/a.zip "$U"; echo "T curl $(( $(date +%s)-t0 ))s size=$(stat -f %z /tmp/a.zip)"
+          mkdir -p /tmp/bp/Sources/App && cd /tmp/bp
+          C=$(swift package compute-checksum /tmp/a.zip)
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' "let package = Package(name: \"BP\", targets: [.binaryTarget(name: \"SwiftLintBinary\", url: \"$U\", checksum: \"$C\"), .executableTarget(name: \"App\")])" > Package.swift
+          echo 'print("ok")' > Sources/App/main.swift
+          t0=$(date +%s); swift package resolve > r.log 2>&1; echo "T resolve rc=$? $(( $(date +%s)-t0 ))s"; tail -2 r.log | cut -c1-160
+          find .build -name "*.artifactbundle" -maxdepth 4 | head -2 | sed 's/^/T found /'
+          ls ~/Library/Caches/org.swift.swiftpm/artifacts 2>/dev/null | head -3 | sed 's/^/T spm artifact cache /'
