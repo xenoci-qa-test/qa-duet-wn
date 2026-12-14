@@ -1,0 +1,20 @@
+name: mac-bundler
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: bundler through the gem mirror
+        shell: bash {0}
+        run: |
+          d=$(mktemp -d); cd "$d"
+          echo "bundle mirror settings: $(bundle config 2>/dev/null | grep -c -i mirror)"
+          env | grep -iE '^BUNDLE_MIRROR' | sed 's/=.*/=<set>/'
+          printf 'source "https://rubygems.org"\ngem "rake"\ngem "nokogiri"\ngem "rack"\ngem "thor"\ngem "json"\n' > Gemfile
+          t0=$(date +%s); bundle config set --local path vendor/b >/dev/null; bundle install --quiet > b.log 2>&1; echo "bundle rc=$? $(( $(date +%s)-t0 ))s gems=$(ls vendor/b/ruby/*/gems 2>/dev/null | wc -l | tr -d ' ')"
+          tail -3 b.log | cut -c1-150
+          t0=$(date +%s); gem fetch rails -v 7.2.2 >/dev/null 2>&1; echo "gem fetch rc=$? $(( $(date +%s)-t0 ))s"
