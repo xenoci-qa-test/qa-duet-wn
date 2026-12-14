@@ -1,0 +1,23 @@
+name: xb-reuse
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: xenobox
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Which machine am I on, and did my marker survive
+        shell: bash {0}
+        run: |
+          ID=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | shasum | cut -c1-8)
+          BOOT=$(sysctl -n kern.boottime | sed 's/.*sec = \([0-9]*\).*/\1/')
+          echo "T run ${GITHUB_RUN_ID} runner ${RUNNER_NAME} vm ${ID} booted $(( $(date +%s)-BOOT ))s ago mem $(( $(sysctl -n hw.memsize) / 1073741824 ))GB at $(date -u +%H:%M:%SZ)"
+          for f in "$HOME/.qa-duet-wn-reuse.txt" "$GITHUB_WORKSPACE/../qa-duet-wn-reuse.txt" "$GITHUB_WORKSPACE/qa-reuse/marker.txt"; do
+            if [ -f "$f" ]; then echo "T found $(basename "$(dirname "$f")")/$(basename "$f"): $(tail -1 "$f")"; else echo "T missing $(basename "$(dirname "$f")")/$(basename "$f")"; fi
+          done
+          V="run=${GITHUB_RUN_ID} vm=${ID} at=$(date -u +%H:%M:%SZ)"
+          mkdir -p "$GITHUB_WORKSPACE/qa-reuse"
+          for f in "$HOME/.qa-duet-wn-reuse.txt" "$GITHUB_WORKSPACE/../qa-duet-wn-reuse.txt" "$GITHUB_WORKSPACE/qa-reuse/marker.txt"; do echo "$V" >> "$f"; done
+          echo "T wrote $V"
