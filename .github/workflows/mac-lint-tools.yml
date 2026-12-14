@@ -1,0 +1,21 @@
+name: mac-lint-tools
+on: workflow_dispatch
+jobs:
+  l:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          for t in swiftlint mint carthage swiftformat xcbeautify; do printf 'T have %s=%s\n' $t "$(command -v $t >/dev/null && echo y || echo n)"; done
+          mkdir -p /tmp/lt/Sources && cd /tmp/lt
+          printf '%s\n' 'import Foundation' 'class foo_bar {' '    var x:Int=1' '  func Doit( )->Int{ return x  }' '}' > Sources/A.swift
+          if command -v swiftlint >/dev/null; then t0=$(date +%s); swiftlint lint --quiet Sources > /tmp/sl.log 2>&1; echo "T swiftlint rc=$? $(( $(date +%s)-t0 ))s warnings=$(grep -c warning /tmp/sl.log) errors=$(grep -c 'error:' /tmp/sl.log)"; echo "T swiftlint version $(swiftlint version)"; fi
+          if command -v mint >/dev/null; then t0=$(date +%s); mint run nicklockwood/SwiftFormat@0.55.3 --lint Sources > /tmp/mf.log 2>&1; echo "T mint-swiftformat rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error|warning: \(" /tmp/mf.log | head -2 | cut -c1-160; t0=$(date +%s); mint run nicklockwood/SwiftFormat@0.55.3 --version > /dev/null 2>&1; echo "T mint-rerun rc=$? $(( $(date +%s)-t0 ))s"; fi
+          if command -v carthage >/dev/null; then echo "T carthage $(carthage version 2>&1 | tail -1)"; fi
+          t0=$(date +%s); xcrun swift-format lint -r Sources > /tmp/xf.log 2>&1; echo "T apple swift-format rc=$? $(( $(date +%s)-t0 ))s lines=$(wc -l < /tmp/xf.log)"
+          printf 'build\n' | (command -v xcbeautify >/dev/null && xcbeautify >/dev/null && echo "T xcbeautify ok")
