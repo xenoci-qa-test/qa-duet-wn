@@ -1,0 +1,16 @@
+name: mac-ccache-optout
+on: workflow_dispatch
+jobs:
+  g:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: build with compile cache turned off by the user
+        shell: bash {0}
+        run: |
+          env | grep -oE '^(COMPILATION_CACHE|SWIFT_ENABLE_COMPILE_CACHE|CLANG_ENABLE_COMPILE_CACHE)[A-Z_]*' | sed 's/^/T env name /'
+          defaults read com.apple.dt.Xcode 2>/dev/null | grep -iE "cache" | sed 's/=.*//' | tr -s ' ' | sed 's/^/T xcode default key /'
+          mkdir -p /tmp/oo/Sources/OO && cd /tmp/oo
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "OO", platforms: [.macOS(.v14)], targets: [.executableTarget(name: "OO")])' > Package.swift
+          for i in $(seq 1 15); do echo "func g$i() -> Int { $i }" > Sources/OO/G$i.swift; done; echo 'print(g1())' > Sources/OO/main.swift
+          t0=$(date +%s); xcodebuild build -scheme OO -destination 'platform=macOS' -derivedDataPath /tmp/dd COMPILATION_CACHE_ENABLE_CACHING=NO SWIFT_ENABLE_COMPILE_CACHE=NO CLANG_ENABLE_COMPILE_CACHE=NO -quiet > b.log 2>&1; echo "T build rc=$? $(( $(date +%s)-t0 ))s"
+          grep -ciE "cas|compilation cache" b.log | sed 's/^/T cache mentions in build log /'
