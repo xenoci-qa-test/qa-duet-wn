@@ -1,0 +1,48 @@
+name: xb-shells
+on: workflow_dispatch
+jobs:
+  shells:
+    runs-on: xenobox
+    timeout-minutes: 10
+    outputs:
+      token: ${{ steps.make.outputs.token }}
+    steps:
+      - name: bash default
+        run: echo "T bash $BASH_VERSION shell=$0"
+      - name: zsh
+        shell: zsh {0}
+        run: echo "T zsh $ZSH_VERSION"
+      - name: sh
+        shell: sh
+        run: echo "T sh ok"
+      - name: python
+        shell: python
+        run: |
+          import sys, platform
+          print("T python", sys.version.split()[0], platform.machine())
+      - name: pwsh (may be missing)
+        continue-on-error: true
+        shell: pwsh
+        run: Write-Output "T pwsh $($PSVersionTable.PSVersion)"
+      - name: Step output, env file, path, summary
+        id: make
+        shell: bash {0}
+        run: |
+          echo "token=qa-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "QA_FROM_ENV=hello-env" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/qabin" && printf '#!/bin/sh\necho qa-tool-ok\n' > "$RUNNER_TEMP/qabin/qa-tool" && chmod +x "$RUNNER_TEMP/qabin/qa-tool"
+          echo "$RUNNER_TEMP/qabin" >> "$GITHUB_PATH"
+          echo "### xb-shells summary from run $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - name: Read them in the next step
+        shell: bash {0}
+        run: |
+          echo "T output=${{ steps.make.outputs.token }} env=$QA_FROM_ENV tool=$(qa-tool 2>&1)"
+          echo "::notice title=QA::notice annotation from xb-shells"
+          echo "::warning title=QA::warning annotation from xb-shells"
+  next:
+    needs: shells
+    runs-on: xenobox
+    timeout-minutes: 5
+    steps:
+      - name: Job output from the first job
+        run: echo "T job output=${{ needs.shells.outputs.token }}"
