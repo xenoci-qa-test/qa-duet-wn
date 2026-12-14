@@ -1,0 +1,21 @@
+name: mac-dest-os
+on: workflow_dispatch
+jobs:
+  g:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: destinations with explicit OS, and Xcode 26.6
+        shell: bash {0}
+        run: |
+          mkdir -p /tmp/p/Sources/Lib /tmp/p/Tests/LibTests && cd /tmp/p
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", platforms: [.iOS(.v17)], targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])' > Package.swift
+          echo 'public func two() -> Int { 2 }' > Sources/Lib/Lib.swift
+          printf '%s\n' 'import XCTest' '@testable import Lib' 'final class T: XCTestCase { func testTwo() { XCTAssertEqual(Lib.two(), 2) } }' > Tests/LibTests/T.swift
+          run() { t0=$(date +%s); "$@" > /tmp/l.log 2>&1; rc=$?; echo "T rc=$rc $(( $(date +%s)-t0 ))s :: $(grep -m1 -E 'TEST SUCCEEDED|TEST FAILED|error:' /tmp/l.log | cut -c1-120)"; }
+          echo "== Xcode $(xcodebuild -version | head -1)"
+          run xcodebuild test -scheme Lib -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' -derivedDataPath /tmp/d1
+          run xcodebuild test -scheme Lib -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath /tmp/d2
+          X=$(ls -d /Applications/Xcode_26.6*.app 2>/dev/null | head -1); echo "== DEVELOPER_DIR $X"
+          export DEVELOPER_DIR="$X/Contents/Developer"; echo "T $(xcodebuild -version | head -1)"
+          xcodebuild -showdestinations -scheme Lib 2>/dev/null | grep -c "platform:iOS Simulator, arch" | sed 's/^/T sim destinations seen by 26.6: /'
+          run xcodebuild test -scheme Lib -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath /tmp/d3
