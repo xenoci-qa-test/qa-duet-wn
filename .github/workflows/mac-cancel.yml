@@ -1,0 +1,22 @@
+name: mac-cancel
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: long sleep with TERM trap
+        shell: bash {0}
+        run: |
+          trap 'echo "T got TERM at $(date -u +%T)"; exit 143' TERM
+          trap 'echo "T got INT at $(date -u +%T)"; exit 130' INT
+          echo "T started $(date -u +%T)"
+          for i in $(seq 1 300); do sleep 1; done
+      - name: cleanup always
+        if: always()
+        shell: bash {0}
+        run: |
+          echo "T cleanup ran $(date -u +%T) cancelled=${{ cancelled() }}"
