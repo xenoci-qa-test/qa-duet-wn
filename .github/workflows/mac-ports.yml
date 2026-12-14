@@ -1,0 +1,20 @@
+name: mac-ports
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: outbound TCP to well-known public services (connect only)
+        shell: bash {0}
+        run: |
+          for hp in github.com:22 github.com:443 github.com:9418 smtp.gmail.com:25 smtp.gmail.com:587 smtp.gmail.com:465 time.apple.com:123; do
+            h=${hp%:*}; p=${hp#*:}
+            if nc -z -G 5 -w 5 "$h" "$p" >/dev/null 2>&1; then r=open; else r=blocked; fi
+            echo "PORT $hp $r"
+          done
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 -T git@github.com 2>&1 | head -1 | sed 's/^/ssh: /'
+          sntp -t 3 time.apple.com 2>&1 | tail -1 | cut -c1-80 | sed 's/^/ntp: /'
