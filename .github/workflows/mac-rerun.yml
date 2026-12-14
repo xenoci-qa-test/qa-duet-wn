@@ -1,0 +1,14 @@
+name: mac-rerun
+on: workflow_dispatch
+jobs:
+  g:
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: fail on first attempt only
+        shell: bash {0}
+        run: |
+          echo "T attempt=${{ github.run_attempt }} runner=$RUNNER_NAME uptime=$(uptime | sed 's/.*up //; s/,.*//')"
+          echo "T leftover marker: $(ls /tmp/qa-rerun-marker 2>/dev/null || echo none)"
+          touch /tmp/qa-rerun-marker
+          [ "${{ github.run_attempt }}" = "1" ] && { echo "T failing on purpose"; exit 1; }
+          echo "T passed on attempt ${{ github.run_attempt }}"
