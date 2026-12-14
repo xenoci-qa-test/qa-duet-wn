@@ -17,7 +17,7 @@ jobs:
           printf '%s\n' '@freestanding(expression) public macro stringify<T>(_ v: T) -> (T, String) = #externalMacro(module: "MacImpl", type: "StringifyMacro")' > Sources/Mac/Mac.swift
           printf '%s\n' 'import Mac' 'let (v, s) = #stringify(2 + 3)' 'print("macro", v, s)' > Sources/App/main.swift
           t0=$(date +%s); swift package resolve > /tmp/r.log 2>&1; echo "T resolve rc=$? $(( $(date +%s)-t0 ))s"; tail -2 /tmp/r.log
-          t0=$(date +%s); swift build -c release > /tmp/b.log 2>&1; echo "T swift-build rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:|prebuilt" /tmp/b.log | head -3
-          echo "T run: $(.build/release/App 2>&1)"
-          t0=$(date +%s); xcodebuild build -scheme App -destination 'platform=macOS' -derivedDataPath /tmp/dd > /tmp/x1.log 2>&1; echo "T xcodebuild-noskip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:|must be enabled|Macro" /tmp/x1.log | head -2 | cut -c1-200
-          t0=$(date +%s); xcodebuild build -scheme App -destination 'platform=macOS' -derivedDataPath /tmp/dd -skipMacroValidation > /tmp/x2.log 2>&1; echo "T xcodebuild-skip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:" /tmp/x2.log | head -2 | cut -c1-200
+          xcodebuild -list -json 2>/dev/null | python3 -c "import json,sys;print('T schemes',json.load(sys.stdin)['workspace']['schemes'])"
+          SC=$(xcodebuild -list -json 2>/dev/null | python3 -c "import json,sys;s=json.load(sys.stdin)['workspace']['schemes'];print('App' if 'App' in s else s[0])")
+          t0=$(date +%s); xcodebuild build -scheme "$SC" -destination 'platform=macOS' -derivedDataPath /tmp/dd > /tmp/x1.log 2>&1; echo "T xcodebuild-noskip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:|must be enabled|Macro" /tmp/x1.log | head -2 | cut -c1-200
+          t0=$(date +%s); xcodebuild build -scheme "$SC" -destination 'platform=macOS' -derivedDataPath /tmp/dd -skipMacroValidation > /tmp/x2.log 2>&1; echo "T xcodebuild-skip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:" /tmp/x2.log | head -2 | cut -c1-200
