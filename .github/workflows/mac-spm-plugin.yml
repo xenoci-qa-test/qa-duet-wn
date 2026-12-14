@@ -1,0 +1,25 @@
+name: mac-spm-plugin
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          mkdir -p /tmp/pl/Plugins/Gen /tmp/pl/Sources/App /tmp/pl/Sources/GenTool && cd /tmp/pl
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "PL", platforms: [.macOS(.v14)],' ' products: [.executable(name: "App", targets: ["App"])],' ' targets: [' '  .executableTarget(name: "GenTool"),' '  .plugin(name: "Gen", capability: .buildTool(), dependencies: ["GenTool"]),' '  .executableTarget(name: "App", plugins: ["Gen"])])' > Package.swift
+          printf '%s\n' 'import Foundation' 'let out = CommandLine.arguments[1]' 'try! "let generatedValue = \"from plugin\"\n".write(toFile: out, atomically: true, encoding: .utf8)' > Sources/GenTool/main.swift
+          printf '%s\n' 'import PackagePlugin' '@main struct Gen: BuildToolPlugin {' ' func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {' '  let out = context.pluginWorkDirectoryURL.appending(path: "Gen.swift")' '  return [.buildCommand(displayName: "Gen", executable: try context.tool(named: "GenTool").url, arguments: [out.path], outputFiles: [out])]' ' }' '}' > Plugins/Gen/Gen.swift
+          printf '%s\n' 'print(generatedValue)' > Sources/App/main.swift
+          t0=$(date +%s); swift build > /tmp/sb.log 2>&1; echo "T swift-build rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:" /tmp/sb.log | head -2 | cut -c1-200
+          echo "T run: $(.build/debug/App 2>&1)"
+          SC=$(xcodebuild -list -json 2>/dev/null | python3 -c "import json,sys;print(json.load(sys.stdin)['workspace']['schemes'][0])"); echo "T scheme $SC"
+          t0=$(date +%s); xcodebuild build -scheme "$SC" -destination 'platform=macOS' -derivedDataPath /tmp/dd > /tmp/x1.log 2>&1; echo "T xcodebuild-noskip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:|must be enabled|validation" /tmp/x1.log | head -2 | cut -c1-200
+          t0=$(date +%s); xcodebuild build -scheme "$SC" -destination 'platform=macOS' -derivedDataPath /tmp/dd -skipPackagePluginValidation > /tmp/x2.log 2>&1; echo "T xcodebuild-skip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:" /tmp/x2.log | head -2 | cut -c1-200
+          defaults read com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation 2>&1 | tail -1 | sed 's/^/T default-skipplugin /'
+          defaults read com.apple.dt.Xcode IDESkipMacroFingerprintValidation 2>&1 | tail -1 | sed 's/^/T default-skipmacro /'
