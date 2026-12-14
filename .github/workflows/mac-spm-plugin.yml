@@ -12,7 +12,7 @@ jobs:
       - shell: bash {0}
         run: |
           mkdir -p /tmp/pl/Plugins/Gen /tmp/pl/Sources/App /tmp/pl/Sources/GenTool && cd /tmp/pl
-          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "PL", platforms: [.macOS(.v14)],' ' products: [.executable(name: "App", targets: ["App"])],' ' targets: [' '  .executableTarget(name: "GenTool"),' '  .plugin(name: "Gen", capability: .buildTool(), dependencies: ["GenTool"]),' '  .executableTarget(name: "App", plugins: ["Gen"])])' > Package.swift
+          printf '%s\n' '// swift-tools-version:6.0' 'import PackageDescription' 'let package = Package(name: "PL", platforms: [.macOS(.v14)],' ' products: [.executable(name: "App", targets: ["App"])],' ' targets: [' '  .executableTarget(name: "GenTool"),' '  .plugin(name: "Gen", capability: .buildTool(), dependencies: ["GenTool"]),' '  .executableTarget(name: "App", plugins: ["Gen"])])' > Package.swift
           printf '%s\n' 'import Foundation' 'let out = CommandLine.arguments[1]' 'try! "let generatedValue = \"from plugin\"\n".write(toFile: out, atomically: true, encoding: .utf8)' > Sources/GenTool/main.swift
           printf '%s\n' 'import PackagePlugin' '@main struct Gen: BuildToolPlugin {' ' func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {' '  let out = context.pluginWorkDirectoryURL.appending(path: "Gen.swift")' '  return [.buildCommand(displayName: "Gen", executable: try context.tool(named: "GenTool").url, arguments: [out.path], outputFiles: [out])]' ' }' '}' > Plugins/Gen/Gen.swift
           printf '%s\n' 'print(generatedValue)' > Sources/App/main.swift
