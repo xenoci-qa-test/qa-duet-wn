@@ -1,0 +1,21 @@
+name: mac-gui-perms
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: desktop session, screenshot, accessibility
+        shell: bash {0}
+        run: |
+          echo "T console user: $(stat -f %Su /dev/console) whoami=$(whoami)"
+          echo "T WindowServer running: $(pgrep -x WindowServer >/dev/null && echo yes || echo no) Dock: $(pgrep -x Dock >/dev/null && echo yes || echo no)"
+          screencapture -x /tmp/s.png; echo "T screencapture rc=$? size=$(stat -f %z /tmp/s.png 2>/dev/null)"
+          sips -g pixelWidth -g pixelHeight /tmp/s.png 2>/dev/null | grep pixel | tr '\n' ' ' | sed 's/^/T dims /'; echo
+          timeout 20 osascript -e 'tell application "System Events" to get name of every process whose background only is false' > /tmp/o.txt 2>&1; echo "T System Events rc=$? $(head -c 150 /tmp/o.txt)"
+          timeout 20 osascript -e 'tell application "TextEdit" to activate' -e 'delay 2' -e 'tell application "System Events" to keystroke "hi"' > /tmp/k.txt 2>&1; echo "T keystroke rc=$? $(head -c 150 /tmp/k.txt)"
+          osascript -e 'tell application "TextEdit" to quit saving no' 2>/dev/null
+          echo "T display: $(system_profiler SPDisplaysDataType 2>/dev/null | grep -E 'Resolution|Display Type' | head -2 | tr -s ' ' | tr '\n' ' ')"
