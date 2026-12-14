@@ -1,0 +1,27 @@
+name: mac-sudo-xcode
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: sudo and xcode switching
+        shell: bash {0}
+        run: |
+          sudo -n true 2>/dev/null && echo "T sudo passwordless yes" || echo "T sudo passwordless no"
+          echo "T before: $(xcode-select -p) | $(xcodebuild -version | head -1)"
+          ls -d /Applications/Xcode*.app | tr '\n' ' ' | sed 's/^/T xcodes: /'; echo
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | head -1)
+          echo "T target $X"
+          sudo -n xcode-select -s "$X" ; echo "T sudo xcode-select rc=$?"
+          echo "T after select: $(xcode-select -p) | $(xcodebuild -version | head -1)"
+          DEVELOPER_DIR="$X/Contents/Developer" xcodebuild -version | head -1 | sed 's/^/T via DEVELOPER_DIR: /'
+          sudo -n xcodebuild -license check; echo "T license check rc=$?"
+          sudo -n xcodebuild -runFirstLaunch >/dev/null 2>&1; echo "T runFirstLaunch rc=$?"
+      - name: next step sees selection
+        shell: bash {0}
+        run: |
+          echo "T next step: $(xcode-select -p) | $(xcodebuild -version | head -1)"
