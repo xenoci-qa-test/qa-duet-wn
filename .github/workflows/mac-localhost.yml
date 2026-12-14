@@ -1,0 +1,23 @@
+name: mac-localhost
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: local servers and loopback
+        shell: bash {0}
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 & P1=$!
+          python3 -m http.server 8766 --bind 0.0.0.0 >/dev/null 2>&1 & P2=$!
+          python3 -m http.server 8767 --bind ::1 >/dev/null 2>&1 & P3=$!
+          sleep 2
+          for u in http://127.0.0.1:8765/ http://localhost:8765/ http://127.0.0.1:8766/ "http://[::1]:8767/"; do echo "T $u -> $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 5 "$u")"; done
+          echo "T via proxy env localhost -> $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:8765/ --proxy "${http_proxy:-${HTTP_PROXY:-}}")"
+          echo "T NO_PROXY set: $([ -n "${NO_PROXY:-$no_proxy}" ] && echo yes || echo no)"
+          echo "T hostname resolves: $(ping -c1 -t2 "$(hostname)" >/dev/null 2>&1 && echo yes || echo no)"
+          node -e "require('http').createServer((q,s)=>s.end('ok')).listen(8768,()=>require('http').get('http://localhost:8768',r=>{console.log('T node localhost',r.statusCode);process.exit(0)}))" 2>&1 | head -2
+          kill $P1 $P2 $P3 2>/dev/null
