@@ -1,0 +1,18 @@
+name: xb-rerun-trigger
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  trigger:
+    runs-on: xenobox
+    timeout-minutes: 5
+    steps:
+      - name: Re-run failed jobs of the earlier xb-rerun run
+        shell: bash {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=49397203476
+          curl -s -o /tmp/r.txt -w "T rerun-failed-jobs http %{http_code}\n" -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/rerun-failed-jobs"
+          head -c 300 /tmp/r.txt; echo
