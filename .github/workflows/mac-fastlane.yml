@@ -1,0 +1,24 @@
+name: mac-fastlane
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: gen-app }
+      - name: fastlane gym without signing
+        shell: bash {0}
+        working-directory: HelloApp
+        env:
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_HIDE_TIMESTAMP: "1"
+          FASTLANE_OPT_OUT_USAGE: "1"
+        run: |
+          echo "fastlane $(fastlane --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+          t0=$(date +%s); fastlane run gym project:HelloApp.xcodeproj scheme:HelloApp skip_codesigning:true skip_package_ipa:true output_directory:/tmp/out > g.log 2>&1; echo "gym rc=$? $(( $(date +%s)-t0 ))s"
+          grep -E "Successfully|error:|\[!\]|ERROR" g.log | head -4 | cut -c1-160
+          ls /tmp/out 2>/dev/null | head; ls ~/Library/Developer/Xcode/Archives/*/ 2>/dev/null | head -2
