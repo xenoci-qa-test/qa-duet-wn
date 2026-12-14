@@ -1,0 +1,20 @@
+name: mac-hosted-compat
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: env names that hosted-runner actions rely on
+        shell: bash {0}
+        run: |
+          echo "T runner.environment=${{ runner.environment }} os=${{ runner.os }} arch=${{ runner.arch }}"
+          for v in ImageOS ImageVersion RUNNER_TOOL_CACHE AGENT_TOOLSDIRECTORY ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME JAVA_HOME CHROMEWEBDRIVER EDGEWEBDRIVER GECKOWEBDRIVER HOMEBREW_PREFIX DOTNET_ROOT XCODE_26_DEVELOPER_DIR XCODE_27_DEVELOPER_DIR; do if [ -n "${!v+x}" ]; then echo "T set $v"; else echo "T unset $v"; fi; done
+          echo "T JAVA_HOME_* count $(env | grep -c '^JAVA_HOME_')  XCODE_*_DEVELOPER_DIR count $(env | grep -c '^XCODE_.*_DEVELOPER_DIR')"
+          echo "T toolcache dirs: $(ls "${RUNNER_TOOL_CACHE:-/nonexistent}" 2>/dev/null | tr '\n' ' ')"
+          for t in java kotlin gradle flutter dart adb sdkmanager emulator dotnet rustc cargo go python3 node ruby docker colima chromedriver google-chrome firefox xcpretty xcbeautify swiftformat ccache cmake ninja jq yq aws az gcloud; do command -v $t >/dev/null 2>&1 && echo -n "$t " ; done; echo " <- T present"
+          ls -d /Applications/*Chrome* /Applications/Firefox* /Applications/Android* 2>/dev/null | sed 's/^/T app /'
+          [ -n "$ANDROID_HOME" ] && ls "$ANDROID_HOME" 2>/dev/null | tr '\n' ' ' | sed 's/^/T android sdk: /'; echo
