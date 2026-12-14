@@ -1,0 +1,32 @@
+name: xb-setup
+on: workflow_dispatch
+jobs:
+  setup:
+    runs-on: xenobox
+    timeout-minutes: 10
+    steps:
+      - name: before
+        run: |
+          echo "T toolcache=${RUNNER_TOOL_CACHE:-unset} entries=$(ls "${RUNNER_TOOL_CACHE:-/nonexistent}" 2>/dev/null | wc -l | tr -d ' ')"
+          echo "T preinstalled node=$(node -v 2>/dev/null || echo none) java=$(java -version 2>&1 | head -1 || echo none)"
+          echo "T t0 $(date -u +%H:%M:%S)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: echo "T node $(node -v) at $(which node | sed "s|$HOME|~|") t=$(date -u +%H:%M:%S)"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: echo "T python $(python --version 2>&1) at $(which python | sed "s|$HOME|~|") t=$(date -u +%H:%M:%S)"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: echo "T java $(java -version 2>&1 | head -1) t=$(date -u +%H:%M:%S)"
+      - name: use them
+        run: |
+          node -e 'console.log("T node works", process.arch)'
+          python -c 'import sys,platform; print("T python works", platform.machine(), sys.version.split()[0])'
+          echo 'public class H{public static void main(String[] a){System.out.println("T java works");}}' > "$RUNNER_TEMP/H.java"
+          java "$RUNNER_TEMP/H.java"
+          echo "T toolcache entries after=$(ls "$RUNNER_TOOL_CACHE" 2>/dev/null | tr '\n' ' ')"
