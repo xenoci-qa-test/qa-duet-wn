@@ -1,0 +1,15 @@
+name: mac-ramdisk2
+on: workflow_dispatch
+jobs:
+  d:
+    runs-on: xenoci-macos-latest
+    timeout-minutes: 10
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "T hw $(sysctl -n machdep.cpu.brand_string)"
+          hdiutil attach -nomount ram://2097152 2>&1 | head -3 | sed 's/^/T attach: /'
+          sudo -n hdiutil attach -nomount ram://2097152 2>&1 | head -3 | sed 's/^/T sudo attach: /'
+          hdiutil create -size 1g -fs APFS -volname QAImg /tmp/q.dmg > /dev/null 2>&1; echo "T create-img rc=$?"
+          hdiutil attach -nobrowse /tmp/q.dmg 2>&1 | tail -1 | sed 's/^/T attach-img: /'
+          ls /Volumes | sed 's/^/T vol: /'
