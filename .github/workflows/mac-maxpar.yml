@@ -1,0 +1,26 @@
+name: mac-maxpar
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenoci-macos-latest
+    continue-on-error: ${{ matrix.n == 2 }}
+    steps:
+      - name: quick
+        shell: bash {0}
+        run: |
+          echo "T n=${{ matrix.n }} start $(date -u +%T) uptime=$(uptime | sed 's/.*up //; s/,.*//')"
+          [ "${{ matrix.n }}" = "2" ] && exit 1
+          exit 0
+  after:
+    needs: g
+    runs-on: xenoci-macos-latest
+    steps:
+      - name: sees result
+        shell: bash {0}
+        run: |
+          echo "T needs.g.result=${{ needs.g.result }}"
