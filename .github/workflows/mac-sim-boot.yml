@@ -18,4 +18,6 @@ jobs:
           t0=$(date +%s); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null 2>&1; echo "SIM boot rc=$? $(( $(date +%s)-t0 ))s"
           t0=$(date +%s); xcrun simctl io "$U" screenshot /tmp/s.png >/dev/null 2>&1; echo "SIM shot rc=$? $(( $(date +%s)-t0 ))s $(ls -l /tmp/s.png 2>/dev/null | awk '{print $5}')B"
           t0=$(date +%s); xcrun simctl openurl "$U" https://example.com >/dev/null 2>&1; echo "SIM openurl rc=$? $(( $(date +%s)-t0 ))s"
+          sleep 20; xcrun simctl io "$U" screenshot /tmp/s2.png >/dev/null 2>&1; echo "SIM shot2 $(ls -l /tmp/s2.png | awk '{print $5}')B $(sips -g pixelWidth -g pixelHeight /tmp/s2.png | awk '/pixel/{printf "%s ",$2}')"
+          sips -s format bmp /tmp/s2.png --out /tmp/s2.bmp >/dev/null 2>&1; python3 -c "d=open('/tmp/s2.bmp','rb').read()[54:];import collections;c=collections.Counter(d[i:i+3] for i in range(0,min(len(d),3000000),3*97));print('SIM colors~',len(c),'top share',round(c.most_common(1)[0][1]/sum(c.values()),2))"
           t0=$(date +%s); xcrun simctl shutdown "$U"; xcrun simctl delete "$U"; echo "SIM cleanup rc=$? $(( $(date +%s)-t0 ))s"
