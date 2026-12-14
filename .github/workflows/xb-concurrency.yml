@@ -1,0 +1,20 @@
+name: xb-concurrency
+on: workflow_dispatch
+concurrency:
+  group: xb-concurrency
+  cancel-in-progress: true
+jobs:
+  slow:
+    runs-on: xenobox
+    timeout-minutes: 10
+    steps:
+      - name: Run for 3 minutes unless a newer run replaces me
+        shell: bash {0}
+        run: |
+          echo "T start run=${GITHUB_RUN_ID} runner=${RUNNER_NAME} at $(date -u +%H:%M:%SZ)"
+          trap 'echo "T got signal $(date -u +%H:%M:%SZ)"' TERM INT
+          for i in $(seq 1 18); do sleep 10; echo "T still running ${i}0s"; done
+          echo "T finished normally $(date -u +%H:%M:%SZ)"
+      - name: Always step
+        if: always()
+        run: echo "T always status=${{ job.status }} at $(date -u +%H:%M:%SZ)"
