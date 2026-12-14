@@ -1,0 +1,21 @@
+name: mac-sim-boot
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    steps:
+      - name: simulator boot timing
+        shell: bash {0}
+        run: |
+          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys;r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']];print(r[-1]['identifier'] if r else '')")
+          DT=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys;d=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if 'iPhone' in x['name'] and 'Pro' in x['name']];print(d[-1] if d else '')")
+          echo "SIM runtime=${RT##*.} type=${DT##*.} existing=$(xcrun simctl list devices available | grep -c iPhone)"
+          U=$(xcrun simctl create qa-sim "$DT" "$RT"); echo "SIM create rc=$?"
+          t0=$(date +%s); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null 2>&1; echo "SIM boot rc=$? $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); xcrun simctl io "$U" screenshot /tmp/s.png >/dev/null 2>&1; echo "SIM shot rc=$? $(( $(date +%s)-t0 ))s $(ls -l /tmp/s.png 2>/dev/null | awk '{print $5}')B"
+          t0=$(date +%s); xcrun simctl openurl "$U" https://example.com >/dev/null 2>&1; echo "SIM openurl rc=$? $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); xcrun simctl shutdown "$U"; xcrun simctl delete "$U"; echo "SIM cleanup rc=$? $(( $(date +%s)-t0 ))s"
