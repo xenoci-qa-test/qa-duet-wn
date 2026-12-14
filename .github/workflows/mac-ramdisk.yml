@@ -1,0 +1,26 @@
+name: mac-ramdisk
+on: workflow_dispatch
+jobs:
+  d:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 15
+    steps:
+      - shell: bash {0}
+        run: |
+          echo "T mem $(( $(sysctl -n hw.memsize)/1073741824 ))GB free-disk $(df -g / | awk 'NR==2{print $4}')GB"
+          DEV=$(hdiutil attach -nomount ram://4194304 2>&1 | awk '{print $1}'); echo "T attach dev=${DEV:0:9}"
+          diskutil erasevolume APFS QARam $DEV > /tmp/e.log 2>&1; echo "T erase rc=$?"; tail -1 /tmp/e.log
+          echo "T mounted $(df -h /Volumes/QARam 2>/dev/null | awk 'NR==2{print $2}')"
+          for d in /Volumes/QARam /tmp; do
+            mkdir -p $d/b/Sources/S && cd $d/b
+            printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "S", targets: [.executableTarget(name: "S")])' > Package.swift
+            for i in $(seq 1 200); do printf 'struct T%d { func f() -> Int { %d * 2 } }\n' $i $i > Sources/S/F$i.swift; done; echo 'print("ok")' > Sources/S/main.swift
+            t0=$(date +%s); swift build -c release > /dev/null 2>&1; rc=$?; echo "T build-on $d rc=$rc $(( $(date +%s)-t0 ))s"
+            t0=$(date +%s); dd if=/dev/zero of=$d/big bs=1m count=1024 2>/dev/null; sync; echo "T write1GB $d $(( $(date +%s)-t0 ))s"; rm -f $d/big
+            cd /
+          done
+          hdiutil detach $DEV > /dev/null 2>&1; echo "T detach rc=$?"
