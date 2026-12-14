@@ -19,4 +19,4 @@ jobs:
         if: always()
         shell: bash {0}
         run: |
-          echo "T cleanup ran $(date -u +%T) cancelled=${{ cancelled() }}"
+          echo "T cleanup ran $(date -u +%T) job.status=${{ job.status }}"
