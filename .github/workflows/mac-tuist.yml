@@ -11,8 +11,10 @@ jobs:
           mkdir -p /tmp/tp/Sources && cd /tmp/tp
           printf '%s\n' 'import ProjectDescription' 'let project = Project(name: "TApp", targets: [' '  .target(name: "TApp", destinations: .macOS, product: .commandLineTool, bundleId: "dev.xenobox.qa.tapp", sources: ["Sources/**"])' '])' > Project.swift
           printf '%s\n' 'print("tuist ok")' > Sources/main.swift
-          t0=$(date +%s); tuist generate --no-open > /tmp/gen.log 2>&1; rc=$?; echo "T generate rc=$rc $(( $(date +%s)-t0 ))s"; tail -5 /tmp/gen.log
+          t0=$(date +%s); tuist generate --no-open > /tmp/gen.log 2>&1; rc=$?; echo "T generate rc=$rc $(( $(date +%s)-t0 ))s"; grep -v "▸" /tmp/gen.log | head -6; L=$(ls -t ~/.local/state/tuist/sessions/*/logs.txt | head -1); grep -iE "error|fatal" "$L" | cut -c1-220 | head -5
+          printf '%s\n' 'import ProjectDescription' 'let tuist = Tuist(project: .tuist())' > Tuist.swift
+          t0=$(date +%s); tuist generate --no-open > /tmp/gen.log 2>&1; rc=$?; echo "T generate2 rc=$rc $(( $(date +%s)-t0 ))s"; grep -v "▸" /tmp/gen.log | head -6
           ls -d *.xcodeproj *.xcworkspace 2>&1
           t0=$(date +%s); xcodebuild build -workspace TApp.xcworkspace -scheme TApp -derivedDataPath /tmp/dd -quiet > /tmp/b.log 2>&1; rc=$?; echo "T build rc=$rc $(( $(date +%s)-t0 ))s"; grep -E "error:" /tmp/b.log | head -5
-          b=$(find /tmp/dd -type f -perm -111 -name TApp | head -1); echo "T run: $("$b" 2>&1)"
+          b=$(find /tmp/dd -type f -perm -111 -name TApp | head -1); [ -n "$b" ] && echo "T run: $("$b" 2>&1)"
           t0=$(date +%s); tuist build TApp > /tmp/tb.log 2>&1; rc=$?; echo "T tuist-build rc=$rc $(( $(date +%s)-t0 ))s"; tail -4 /tmp/tb.log
