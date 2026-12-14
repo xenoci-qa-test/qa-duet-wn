@@ -1,0 +1,24 @@
+name: xb-build-test
+on: workflow_dispatch
+jobs:
+  build-test:
+    runs-on: xenobox
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Machine info
+        shell: bash {0}
+        run: |
+          echo "T os $(uname -s) $(uname -m)"
+          if [ "$(uname -s)" = Darwin ]; then echo "T mac $(sysctl -n machdep.cpu.brand_string) $(sysctl -n hw.ncpu)cpu macOS $(sw_vers -productVersion)"; echo "T xcode $(xcodebuild -version | head -1)"; else echo "T linux $(nproc)cpu $(grep PRETTY /etc/os-release | cut -d= -f2)"; fi
+          echo "T swift $(swift --version 2>&1 | head -1)"
+      - name: Build and test a Swift package
+        shell: bash {0}
+        run: |
+          mkdir -p /tmp/p/Sources/Lib /tmp/p/Tests/LibTests && cd /tmp/p
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", products: [.library(name: "Lib", targets: ["Lib"])], targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])' > Package.swift
+          printf '%s\n' 'public enum Lib { public static func add(_ a: Int, _ b: Int) -> Int { a + b } }' > Sources/Lib/Lib.swift
+          printf '%s\n' 'import XCTest' '@testable import Lib' 'final class LibTests: XCTestCase {' '  func testAdd() { XCTAssertEqual(Lib.add(2, 3), 5) }' '  func testMany() { for i in 0..<1000 { XCTAssertEqual(Lib.add(i, i), 2 * i) } }' '}' > Tests/LibTests/LibTests.swift
+          t0=$(date +%s); swift build -c release > /tmp/b.log 2>&1; echo "T build rc=$? $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); swift test > /tmp/t.log 2>&1; rc=$?; echo "T test rc=$rc $(( $(date +%s)-t0 ))s"; grep -E "Executed|error:" /tmp/t.log | tail -2
+          exit $rc
