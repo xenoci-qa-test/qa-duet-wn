@@ -1,0 +1,23 @@
+name: mac-macros
+on: workflow_dispatch
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 25
+    steps:
+      - shell: bash {0}
+        run: |
+          mkdir -p /tmp/m/Sources/Mac /tmp/m/Sources/MacImpl /tmp/m/Sources/App && cd /tmp/m
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'import CompilerPluginSupport' 'let package = Package(name: "Mac", platforms: [.macOS(.v14), .iOS(.v17)],' ' products: [.executable(name: "App", targets: ["App"])],' ' dependencies: [.package(url: "https://github.com/swiftlang/swift-syntax.git", from: "600.0.0")],' ' targets: [' '  .macro(name: "MacImpl", dependencies: [.product(name: "SwiftSyntaxMacros", package: "swift-syntax"), .product(name: "SwiftCompilerPlugin", package: "swift-syntax")]),' '  .target(name: "Mac", dependencies: ["MacImpl"]),' '  .executableTarget(name: "App", dependencies: ["Mac"])])' > Package.swift
+          printf '%s\n' 'import SwiftCompilerPlugin' 'import SwiftSyntax' 'import SwiftSyntaxMacros' 'public struct StringifyMacro: ExpressionMacro {' '  public static func expansion(of node: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) -> ExprSyntax {' '    let a = node.arguments.first!.expression' '    return "(\(a), \(literal: a.description))"' '  }' '}' '@main struct P: CompilerPlugin { let providingMacros: [Macro.Type] = [StringifyMacro.self] }' > Sources/MacImpl/M.swift
+          printf '%s\n' '@freestanding(expression) public macro stringify<T>(_ v: T) -> (T, String) = #externalMacro(module: "MacImpl", type: "StringifyMacro")' > Sources/Mac/Mac.swift
+          printf '%s\n' 'import Mac' 'let (v, s) = #stringify(2 + 3)' 'print("macro", v, s)' > Sources/App/main.swift
+          t0=$(date +%s); swift package resolve > /tmp/r.log 2>&1; echo "T resolve rc=$? $(( $(date +%s)-t0 ))s"; tail -2 /tmp/r.log
+          t0=$(date +%s); swift build -c release > /tmp/b.log 2>&1; echo "T swift-build rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:|prebuilt" /tmp/b.log | head -3
+          echo "T run: $(.build/release/App 2>&1)"
+          t0=$(date +%s); xcodebuild build -scheme App -destination 'platform=macOS' -derivedDataPath /tmp/dd > /tmp/x1.log 2>&1; echo "T xcodebuild-noskip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:|must be enabled|Macro" /tmp/x1.log | head -2 | cut -c1-200
+          t0=$(date +%s); xcodebuild build -scheme App -destination 'platform=macOS' -derivedDataPath /tmp/dd -skipMacroValidation > /tmp/x2.log 2>&1; echo "T xcodebuild-skip rc=$? $(( $(date +%s)-t0 ))s"; grep -E "error:" /tmp/x2.log | head -2 | cut -c1-200
