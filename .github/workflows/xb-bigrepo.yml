@@ -1,0 +1,29 @@
+name: xb-bigrepo
+on: workflow_dispatch
+jobs:
+  big:
+    runs-on: xenobox
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Make a large git repo locally (about 40k files, 1.5GB, 50 commits)
+        shell: bash {0}
+        run: |
+          echo "T free before $(df -h "$HOME" | tail -1 | awk '{print $4}')"
+          R="$RUNNER_TEMP/qa-duet-wn-big"; rm -rf "$R"; mkdir -p "$R" && cd "$R" && git init -q . && git config user.email qa@example.invalid && git config user.name qa
+          t0=$(date +%s)
+          for c in $(seq 1 50); do
+            mkdir -p "d$c"; for i in $(seq 1 800); do echo "file $c $i $RANDOM" > "d$c/f$i.txt"; done
+            head -c 30000000 /dev/urandom > "d$c/blob.bin"
+            git add -A >/dev/null && git commit -qm "c$c"
+          done
+          echo "T create+commit $(( $(date +%s)-t0 ))s, files $(git ls-files | wc -l), size $(du -sh .git | cut -f1)"
+          t0=$(date +%s); git status --porcelain | wc -l; echo "T git status $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); git clone -q --no-local "$R" "$R-clone"; echo "T full clone $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); git -C "$R-clone" gc -q; echo "T gc $(( $(date +%s)-t0 ))s"
+          t0=$(date +%s); git clone -q --depth 1 "file://$R" "$R-shallow"; echo "T shallow clone $(( $(date +%s)-t0 ))s"
+          echo "T free after $(df -h "$HOME" | tail -1 | awk '{print $4}')"
+          rm -rf "$R" "$R-clone" "$R-shallow"
+          echo "T free after cleanup $(df -h "$HOME" | tail -1 | awk '{print $4}')"
