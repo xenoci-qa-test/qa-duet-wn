@@ -1,0 +1,33 @@
+name: mac-ipad-watch
+on: workflow_dispatch
+jobs:
+  i:
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [xenoci-macos-latest, macos-15]
+    runs-on: ${{ matrix.r }}
+    timeout-minutes: 20
+    steps:
+      - shell: bash {0}
+        run: |
+          xcrun simctl list devices available -j > /tmp/d.json
+          python3 - <<'P'
+          import json
+          d=json.load(open('/tmp/d.json'))['devices']
+          for k in sorted(d):
+              v=d[k]; p=k.split('.')[-1]
+              ipads=[x['name'] for x in v if 'iPad' in x['name']]; w=[x['name'] for x in v if 'Watch' in x['name']]
+              if ipads or w: print('T', p, 'ipads', len(ipads), ipads[:3], 'watches', len(w), w[:2])
+          P
+          echo "T pairs $(xcrun simctl list pairs 2>/dev/null | grep -c 'Watch:')"
+          mkdir -p /tmp/p/Sources/Lib /tmp/p/Tests/LibTests && cd /tmp/p
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", platforms: [.iOS(.v17)], products: [.library(name: "Lib", targets: ["Lib"])], targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])' > Package.swift
+          printf '%s\n' 'import UIKit' 'public func idiom() -> String { UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone" }' > Sources/Lib/L.swift
+          printf '%s\n' 'import XCTest' 'import Lib' 'final class T: XCTestCase { func testIdiom() { print("T idiom", idiom()); XCTAssertEqual(idiom(), "pad") } }' > Tests/LibTests/T.swift
+          U=$(python3 -c "import json;d=json.load(open('/tmp/d.json'))['devices'];c=[(k,x) for k in sorted(d,reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPad Pro')];print(c[0][1]['udid'] if c else '')")
+          echo "T ipad udid found: $([ -n "$U" ] && echo yes || echo no)"
+          t0=$(date +%s); xcodebuild test -scheme Lib -destination "platform=iOS Simulator,id=$U" -derivedDataPath /tmp/dd > /tmp/x.log 2>&1; echo "T ipad-test rc=$? $(( $(date +%s)-t0 ))s"; grep -E "^T idiom|error:|Executed" /tmp/x.log | head -3
+          W=$(python3 -c "import json;d=json.load(open('/tmp/d.json'))['devices'];c=[(k,x) for k in sorted(d,reverse=True) if 'watchOS' in k for x in d[k]];print(c[0][1]['udid'] if c else '')")
+          P=$(python3 -c "import json;d=json.load(open('/tmp/d.json'))['devices'];c=[(k,x) for k in sorted(d,reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')];print(c[0][1]['udid'] if c else '')")
+          if [ -n "$W" ]; then pid=$(xcrun simctl pair "$W" "$P" 2>&1); echo "T pair rc=$? $(echo "$pid" | tail -1 | cut -c1-80 | tr -d '0-9A-F-' | head -c 40)"; xcrun simctl boot "$W" 2>&1 | tail -1; xcrun simctl bootstatus "$W" -b >/dev/null 2>&1; echo "T watch boot rc=$?"; else echo "T no watch runtime"; fi
