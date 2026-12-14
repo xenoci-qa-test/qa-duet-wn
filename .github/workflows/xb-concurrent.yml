@@ -1,0 +1,24 @@
+name: xb-concurrent
+on: workflow_dispatch
+jobs:
+  par:
+    runs-on: xenobox
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - name: Who am I and when did I start
+        shell: bash {0}
+        run: |
+          echo "T n=${{ matrix.n }} start $(date -u +%H:%M:%SZ) host $(hostname) runner ${RUNNER_NAME}"
+          if [ "$(uname -s)" = Darwin ]; then echo "T $(sysctl -n machdep.cpu.brand_string) $(sysctl -n hw.ncpu)cpu"; else echo "T linux $(nproc)cpu"; fi
+          M="$HOME/.qa-duet-wn-par.txt"
+          if [ -f "$M" ]; then echo "T found shared marker: $(cat "$M")"; else echo "T no shared marker"; fi
+          echo "n=${{ matrix.n }} run=${GITHUB_RUN_ID}" > "$M"
+      - name: Busy work for 60 seconds
+        shell: bash {0}
+        run: |
+          t0=$(date +%s); while [ $(( $(date +%s)-t0 )) -lt 60 ]; do :; done
+          echo "T n=${{ matrix.n }} end $(date -u +%H:%M:%SZ)"
