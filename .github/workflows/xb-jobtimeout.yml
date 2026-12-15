@@ -1,0 +1,15 @@
+name: xb-jobtimeout
+on: workflow_dispatch
+jobs:
+  slow:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 1
+    steps:
+      - name: too slow
+        run: |
+          echo "T start $(date -u +%H:%M:%S)"
+          sleep 150
+          echo "T should not reach"
+      - name: cleanup
+        if: always()
+        run: echo "T cleanup $(date -u +%H:%M:%S)"
