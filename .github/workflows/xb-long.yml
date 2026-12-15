@@ -1,0 +1,15 @@
+name: xb-long
+on: workflow_dispatch
+jobs:
+  l:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          S=$(date -u +%s)
+          echo "T start $(date -u +%H:%M:%S)"
+          end=$((S+480))
+          while [ $(date -u +%s) -lt $end ]; do
+            shasum -a 256 /dev/null > /dev/null
+          done
+          echo "T end $(date -u +%H:%M:%S) secs=$(( $(date -u +%s) - S ))"
