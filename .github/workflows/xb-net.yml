@@ -1,43 +1,24 @@
 name: xb-net
 on: workflow_dispatch
 jobs:
-  net:
-    runs-on: xenobox
-    timeout-minutes: 8
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
     steps:
-      - name: reachability
-        run: |
-          for u in \
-            https://registry.npmjs.org/left-pad \
-            https://pypi.org/simple/requests/ \
-            https://files.pythonhosted.org/ \
-            https://cdn.cocoapods.org/all_pods_versions_0_0_0.txt \
-            https://rubygems.org/api/v1/gems/rails.json \
-            https://repo1.maven.org/maven2/ \
-            https://dl.google.com/android/repository/repository2-3.xml \
-            https://swiftpackageindex.com/ \
-            https://codeload.github.com/apple/swift-argument-parser/zip/refs/heads/main \
-            https://objects.githubusercontent.com/ \
-            https://nodejs.org/dist/index.json \
-            https://speed.cloudflare.com/__down?bytes=1000 \
-            https://example.com/ ; do
-            curl -s -o /dev/null -m 20 -w "T reach %{http_code} %{time_total}s $(echo "$u" | cut -d/ -f3)\n" "$u" || echo "T reach fail $(echo "$u" | cut -d/ -f3)"
-          done
-      - name: big downloads
-        run: |
-          curl -sL -o /dev/null -m 120 -w 'T dl nodejs 45MB http=%{http_code} seconds=%{time_total} Bps=%{speed_download} size=%{size_download}\n' \
-            https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz || echo "T dl nodejs failed"
-          curl -sL -o /dev/null -m 120 -w 'T dl github codeload http=%{http_code} seconds=%{time_total} Bps=%{speed_download} size=%{size_download}\n' \
-            https://codeload.github.com/apple/swift/tar.gz/refs/tags/swift-5.10-RELEASE || echo "T dl codeload failed"
-      - name: swiftpm resolve
-        run: |
-          D="$RUNNER_TEMP/xbnet"; mkdir -p "$D/Sources/App"; cd "$D"
-          cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(name: "App",
-            dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0")],
-            targets: [.executableTarget(name: "App", dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")])])
-          EOF
-          echo 'print("ok")' > Sources/App/main.swift
-          S=$(date +%s); swift package resolve 2>&1 | tail -3; echo "T spm resolve seconds=$(( $(date +%s) - S )) rc=${PIPESTATUS[0]}"
+      - run: |
+          OUT="T n=${{ matrix.n }}"
+          m() {
+            R=$(curl -sL -o /dev/null --max-time 60 -w '%{http_code} %{size_download} %{time_total} %{speed_download}' "$2" || echo "ERR 0 0 0")
+            set -- "$1" $R
+            OUT="$OUT $1:$2/$(( ${3%.*} / 1048576 ))MB/${4}s/$(( ${5%.*} / 1048576 ))MBps"
+          }
+          m gh https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_macOS_arm64.zip
+          m npm https://registry.npmjs.org/typescript/-/typescript-5.7.2.tgz
+          m pypi https://files.pythonhosted.org/packages/source/n/numpy/numpy-2.2.0.tar.gz
+          m swift https://codeload.github.com/apple/swift-nio/tar.gz/refs/tags/2.77.0
+          echo "$OUT" > "$RUNNER_TEMP/l"
+      - run: cat "$RUNNER_TEMP/l"
