@@ -1,0 +1,37 @@
+name: xb-artifact
+on: workflow_dispatch
+jobs:
+  up:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      sum: ${{ steps.m.outputs.sum }}
+      secs: ${{ steps.u.outputs.secs }}
+    steps:
+      - id: m
+        run: |
+          mkdir out
+          head -c 209715200 /dev/urandom > out/blob.bin
+          echo "sum=$(shasum -a 256 out/blob.bin | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "s=$(date -u +%s)" > /tmp/s
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blob
+          path: out/blob.bin
+          compression-level: 0
+      - id: u
+        run: echo "secs=$(( $(date -u +%s) - $(cut -d= -f2 /tmp/s) ))" >> "$GITHUB_OUTPUT"
+  down:
+    needs: up
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: echo "s=$(date -u +%s)" > /tmp/s
+      - uses: actions/download-artifact@v4
+        with:
+          name: blob
+          path: got
+      - run: |
+          D=$(( $(date -u +%s) - $(cut -d= -f2 /tmp/s) ))
+          GOT=$(shasum -a 256 got/blob.bin | cut -c1-16)
+          echo "T up_secs=${{ needs.up.outputs.secs }} down_secs=$D up_sum=${{ needs.up.outputs.sum }} got_sum=$GOT match=$([ "$GOT" = "${{ needs.up.outputs.sum }}" ] && echo yes || echo no)"
