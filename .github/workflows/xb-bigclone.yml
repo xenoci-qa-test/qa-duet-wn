@@ -2,20 +2,17 @@ name: xb-bigclone
 on: workflow_dispatch
 jobs:
   clone:
-    runs-on: xenobox
+    runs-on: xenobox-macos-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         depth: [1, 0]
     steps:
-      - run: echo "T depth=${{ matrix.depth }} start=$(date -u +%H:%M:%S)"
-      - uses: actions/checkout@v4
-        with:
-          repository: flutter/flutter
-          fetch-depth: ${{ matrix.depth }}
-          path: big
-      - name: measure
+      - name: clone
         run: |
+          S=$(date -u +%s)
+          git clone --quiet $([ "${{ matrix.depth }}" = "1" ] && echo "--depth 1") https://github.com/flutter/flutter.git big
+          E=$(date -u +%s)
           cd big
-          echo "T depth=${{ matrix.depth }} end=$(date -u +%H:%M:%S) commits=$(git rev-list --count HEAD) size_mb=$(du -sm .git | cut -f1) files=$(git ls-files | wc -l | tr -d ' ')"
+          echo "T depth=${{ matrix.depth }} secs=$((E-S)) commits=$(git rev-list --count HEAD) size_mb=$(du -sm .git | cut -f1) files=$(git ls-files | wc -l | tr -d ' ')"
