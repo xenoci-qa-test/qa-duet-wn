@@ -1,0 +1,24 @@
+name: xb-xcguard
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - run: |
+          GOT=$(xcodebuild -version | head -1 | awk '{print $2}')
+          M=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+          echo "T n=${{ matrix.n }} mem=$M want=26.5 got=$GOT" > "$RUNNER_TEMP/l"
+      - run: cat "$RUNNER_TEMP/l"
+      - run: |
+          GOT=$(xcodebuild -version | head -1 | awk '{print $2}')
+          if [ "$GOT" != "26.5" ]; then
+            echo "::error::Xcode 26.5 requested but got $GOT"
+            exit 1
+          fi
