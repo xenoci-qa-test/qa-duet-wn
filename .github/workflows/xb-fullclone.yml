@@ -1,0 +1,21 @@
+name: xb-fullclone
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          set +e
+          cd "$RUNNER_TEMP"
+          T0=$(date +%s)
+          git clone -q --no-checkout https://github.com/apple/swift.git f 2> e.txt; R=$?
+          T1=$(date +%s)
+          S=$(du -sm f/.git 2>/dev/null | cut -f1)
+          PX=$(git config --get http.proxy || echo "${HTTPS_PROXY:+env}")
+          INS=$(git config --global --get-regexp 'url\..*insteadof' 2>/dev/null | head -1 | cut -c1-60)
+          rm -rf f
+          echo "FC rc=$R $((T1-T0))s pack=${S}MB rate=$(( ${S:-0} / ( T1-T0>0 ? T1-T0 : 1 ) ))MB/s proxy=[${PX:-none}] insteadof=[${INS:-none}] err=[$(tail -1 e.txt | head -c 60)]" > l
+          exit 0
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
