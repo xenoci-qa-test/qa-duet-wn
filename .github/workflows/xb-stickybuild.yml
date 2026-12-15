@@ -4,11 +4,14 @@ jobs:
   t:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
+    outputs:
+      line: ${{ steps.c.outputs.line }}
     steps:
       - uses: actions/checkout@v4
         with:
           clean: false
-      - run: |
+      - id: c
+        run: |
           PREV=$(cat .xb-mark 2>/dev/null || echo none)
           date -u +%H:%M:%S > .xb-mark
           BD=$( [ -d Crash/.build ] && du -sh Crash/.build | awk '{print $1}' || echo none )
@@ -18,6 +21,10 @@ jobs:
           swift build -q > "$RUNNER_TEMP/b.log" 2>&1; R=$?
           set -e
           B=$(( $(date +%s) - S ))
-          echo "T prev_mark=$PREV build_dir_before=$BD build=${B}s rc=$R mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))" > "$RUNNER_TEMP/l"
-      - if: always()
-        run: cat "$RUNNER_TEMP/l"
+          echo "line=T prev_mark=$PREV build_dir_before=$BD build=${B}s rc=$R mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))" >> "$GITHUB_OUTPUT"
+  r:
+    needs: t
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "${{ needs.t.outputs.line }}"
