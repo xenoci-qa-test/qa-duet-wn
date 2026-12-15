@@ -1,0 +1,23 @@
+name: xb-push
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'qa-push/**'
+      - '.github/workflows/xb-push.yml'
+jobs:
+  onpush:
+    runs-on: xenobox
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: check event
+        run: |
+          echo "T event=$GITHUB_EVENT_NAME ref=$GITHUB_REF actor_is_bot=$([[ "$GITHUB_ACTOR" == *bot* ]] && echo yes || echo no)"
+          echo "T sha_matches_head=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo yes || echo no) short=${GITHUB_SHA:0:7}"
+          echo "T changed: $(git diff --name-only HEAD~1 HEAD | tr '\n' ' ')"
+          echo "T note=$(cat qa-push/note.txt 2>/dev/null || echo none)"
+          python3 -c 'import json,os;e=json.load(open(os.environ["GITHUB_EVENT_PATH"]));print("T commits_in_event",len(e.get("commits",[])),"forced",e.get("forced"))'
+          echo "T queued_to_start: created=$(date -u +%H:%M:%S)"
