@@ -1,25 +1,15 @@
 name: xb-cancel
 on: workflow_dispatch
-permissions:
-  actions: write
-  contents: read
 jobs:
   long:
-    runs-on: xenobox
-    timeout-minutes: 15
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
     steps:
-      - name: Start and cancel my own run after 45 seconds
-        shell: bash {0}
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: long work
         run: |
-          echo "T start $(date -u +%H:%M:%SZ) host $(hostname) runner ${RUNNER_NAME}"
-          ( sleep 45; echo "T sending cancel $(date -u +%H:%M:%SZ)"; curl -s -o /dev/null -w "T cancel http %{http_code}\n" -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/cancel" ) &
-          trap 'echo "T got signal $(date -u +%H:%M:%SZ)"; echo "trap $(date -u +%H:%M:%SZ)" > "$HOME/.qa-duet-wn-cancel.txt"' TERM INT
-          for i in $(seq 1 60); do sleep 10; echo "T still running ${i}0s"; done
-      - name: Should not run after cancel
-        run: echo "T should not appear"
-      - name: Cleanup step (always)
-        if: always()
-        shell: bash {0}
-        run: echo "T always ran, status=${{ job.status }} at $(date -u +%H:%M:%SZ)"
+          echo "T start $(date -u +%H:%M:%S)"
+          for i in $(seq 1 30); do echo "T tick $i $(date -u +%H:%M:%S)"; sleep 10; done
+          echo "T finished (should not happen if cancelled)"
+      - name: cleanup on cancel
+        if: cancelled()
+        run: echo "T cleanup ran $(date -u +%H:%M:%S)"
