@@ -2,21 +2,22 @@ name: xb-oom
 on: workflow_dispatch
 jobs:
   oom:
-    runs-on: xenobox
+    runs-on: xenobox-macos-latest
     timeout-minutes: 6
     steps:
       - name: eat memory
-        timeout-minutes: 3
         run: |
           echo "T mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) start=$(date -u +%H:%M:%S)"
-          python3 - <<'EOF'
-          import os
-          blocks = []
+          python3 -c "
+          import time
+          chunks=[]
           for i in range(30):
-              blocks.append(os.urandom(1024**3))
-              print(f"T allocated {i+1} GB random", flush=True)
-          print("T survived 30 GB random", flush=True)
-          EOF
+              chunks.append(bytearray(1024*1024*1024))
+              for j in range(0, len(chunks[-1]), 4096):
+                  chunks[-1][j]=1
+              print('T allocated_gb', i+1, flush=True)
+          time.sleep(5)
+          "
       - name: after
         if: always()
-        run: echo "T after step $(date -u +%H:%M:%S)"
+        run: echo "T after $(date -u +%H:%M:%S) swap=$(sysctl -n vm.swapusage | tr -s ' ')"
