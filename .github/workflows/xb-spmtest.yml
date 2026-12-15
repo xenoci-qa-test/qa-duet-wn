@@ -1,0 +1,27 @@
+name: xb-spmtest
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - run: |
+          cd "$RUNNER_TEMP"
+          git clone -q --depth 1 --branch 1.2.0 https://github.com/apple/swift-algorithms.git sa
+          cd sa
+          XC=$(xcodebuild -version | head -1 | awk '{print $2}')
+          M=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+          S=$(date +%s)
+          swift build -q > "$RUNNER_TEMP/b.log" 2>&1; BR=$?
+          B=$(( $(date +%s) - S )); S=$(date +%s)
+          swift test > "$RUNNER_TEMP/t.log" 2>&1; TR=$?
+          T=$(( $(date +%s) - S ))
+          SUM=$(grep -Eo 'Executed [0-9]+ tests?, with [0-9]+ failures?' "$RUNNER_TEMP/t.log" | tail -1)
+          echo "T n=${{ matrix.n }} mem=$M xcode=$XC build=${B}s rc=$BR test=${T}s rc=$TR [$SUM]" > "$RUNNER_TEMP/l"
+          tail -5 "$RUNNER_TEMP/t.log"
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
