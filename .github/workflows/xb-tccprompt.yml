@@ -1,0 +1,28 @@
+name: xb-tccprompt
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          set +e
+          SIMAPP="$(xcode-select -p)/Applications/Simulator.app"
+          open "$SIMAPP"; ORC=$?
+          sleep 5
+          SIMRUN=$(pgrep -x Simulator > /dev/null && echo yes || echo no)
+          (osascript -e 'with timeout of 40 seconds' -e 'tell application "System Events" to count processes' -e 'end timeout' > "$RUNNER_TEMP/o.txt" 2>&1; echo "rc=$?" >> "$RUNNER_TEMP/o.txt") &
+          sleep 10
+          screencapture -x "$RUNNER_TEMP/during.png"
+          PROMPT=$(pgrep -fl 'UserNotificationCenter|tccd|SecurityAgent|universalAccessAuthWarn' | awk '{print $2}' | sort -u | tr '\n' ',' | head -c 80)
+          wait
+          OSA=$(tr '\n' ' ' < "$RUNNER_TEMP/o.txt" | grep -oE '\(-?[0-9]+\)|rc=[0-9]+|^[0-9]+' | tr '\n' ' ')
+          echo "P open_rc=$ORC simrun=$SIMRUN osa=[$OSA] procs=[${PROMPT:-none}]" > "$RUNNER_TEMP/l"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tcc-shot
+          path: ${{ runner.temp }}/during.png
+          if-no-files-found: warn
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
