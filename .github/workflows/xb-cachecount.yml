@@ -1,0 +1,32 @@
+name: xb-cachecount
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: xenobox
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        files: [5, 60, 300]
+    steps:
+      - name: make package
+        run: |
+          D="$RUNNER_TEMP/xcc"; mkdir -p "$D/Sources/Lib"; cd "$D"
+          SALT=$(LC_ALL=C tr -dc a-z </dev/urandom | head -c 8)
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Lib", platforms: [.macOS(.v14)],
+            products: [.library(name: "Lib", targets: ["Lib"])],
+            targets: [.target(name: "Lib")])
+          EOF
+          for i in $(seq 1 ${{ matrix.files }}); do
+            printf 'public struct S%s_%d { public var v = %d; public init() {}; public func f() -> Int { v &* %d &+ "%s".count } }\n' "$SALT" $i $i $i "$SALT" > Sources/Lib/F$i.swift
+          done
+          echo "T files=${{ matrix.files }} salt_len=${#SALT}"
+      - name: build
+        run: |
+          cd "$RUNNER_TEMP/xcc"
+          S=$(date +%s)
+          xcodebuild build -scheme Lib -destination 'platform=macOS' -quiet 2>&1 | tail -3
+          echo "T files=${{ matrix.files }} build seconds=$(( $(date +%s) - S )) rc=${PIPESTATUS[0]}"
