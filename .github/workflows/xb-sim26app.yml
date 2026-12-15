@@ -1,0 +1,29 @@
+name: xb-sim26app
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          set +e
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next((x["udid"] for r in sorted(d,reverse=True) for x in d[r] if x["name"].startswith("iPhone")),""))')
+          xcrun simctl boot "$UDID" > /dev/null 2>&1; xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
+          APP=/Applications/Xcode_26.6.app/Contents/Developer/Applications/Simulator.app
+          V=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>&1 | head -c 20)
+          OERR=$(open "$APP" --args -CurrentDeviceUDID "$UDID" 2>&1 | tr '\n' ' ' | head -c 80); ORC=$?
+          sleep 12
+          RUN=$(pgrep -x Simulator > /dev/null && echo yes || echo no)
+          screencapture -x "$RUNNER_TEMP/sim26desk.png"
+          DS=$(stat -f %z "$RUNNER_TEMP/sim26desk.png" 2>/dev/null || echo 0)
+          CRASH=$(ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i simulator | head -1)
+          echo "S26 ver=[$V] open=[$OERR] running=$RUN desk=${DS}B crash=[${CRASH:-none}]" > "$RUNNER_TEMP/l"
+          pkill -x Simulator > /dev/null 2>&1; xcrun simctl shutdown "$UDID" > /dev/null 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim26-desk
+          path: ${{ runner.temp }}/sim26desk.png
+          if-no-files-found: warn
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
