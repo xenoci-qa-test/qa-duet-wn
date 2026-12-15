@@ -1,0 +1,26 @@
+name: xb-xcreal
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - run: |
+          M=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+          OUT="T n=${{ matrix.n }} mem=$M"
+          for v in 26.0 26.2 26.3 26.4 26.4.1 26.5 27.0 27.1 27.2; do
+            A="/Applications/Xcode_$v.app"
+            if [ -e "$A" ]; then
+              L=$( [ -L "$A" ] && basename "$(readlink "$A")" | sed 's/Xcode_//;s/\.app//' || echo real )
+              X=$("$A/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | head -1 | awk '{print $2}')
+              OUT="$OUT $v:${L}>${X:-err}"
+            else
+              OUT="$OUT $v:none"
+            fi
+          done
+          echo "$OUT" > "$RUNNER_TEMP/l"
+      - run: cat "$RUNNER_TEMP/l"
