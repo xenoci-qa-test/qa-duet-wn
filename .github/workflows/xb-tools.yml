@@ -1,0 +1,14 @@
+name: xb-tools
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - run: |
+          v() { "$@" 2>/dev/null | head -1 | tr -d '\n' | cut -c1-40 || echo none; }
+          echo "T n=${{ matrix.n }} mem=$(( $(sysctl -n hw.memsize) / 1073741824 )) macos=$(sw_vers -productVersion) node=$(v node -v) python=$(v python3 -V) ruby=$(v ruby -v | cut -d' ' -f2) pod=$(v pod --version) fastlane=$(v fastlane --version | grep -o '[0-9.]*' | head -1) brew=$(v brew --version | cut -d' ' -f2) java=$(v java -version 2>&1) flutter=$(v flutter --version | cut -d' ' -f2)"
