@@ -1,27 +1,29 @@
 name: xb-bigcheckout
 on: workflow_dispatch
 jobs:
-  c:
+  t:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     outputs:
-      line: ${{ steps.t.outputs.line }}
+      res: ${{ steps.m.outputs.res }}
     steps:
-      - id: s
-        run: echo "s=$(date -u +%s)" >> "$GITHUB_OUTPUT"
+      - id: a
+        run: echo "t0=$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: flutter/flutter
+          repository: apple/swift
           fetch-depth: 0
           path: big
-      - id: t
+      - id: m
         run: |
-          E=$(date -u +%s)
-          cd big
-          echo "line=T checkout_secs=$((E-${{ steps.s.outputs.s }})) commits=$(git rev-list --count HEAD) git_mb=$(du -sm .git | cut -f1) mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))" >> "$GITHUB_OUTPUT"
+          T1=$(date +%s)
+          S=$(du -sm big | cut -f1)
+          C=$(git -C big rev-list --count HEAD)
+          F=$(df -g . | awk 'NR==2{print $4}')
+          echo "res=checkout $((T1-${{ steps.a.outputs.t0 }}))s ${S}MB commits=$C free=${F}G end=$(date -u +%H:%M:%S)" >> "$GITHUB_OUTPUT"
   r:
-    needs: c
+    needs: t
+    if: always()
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
     steps:
-      - run: echo "${{ needs.c.outputs.line }}"
+      - run: echo "BC ${{ needs.t.outputs.res }} t_result=${{ needs.t.result }}"
