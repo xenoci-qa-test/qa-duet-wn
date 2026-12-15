@@ -1,0 +1,16 @@
+name: xb-queue
+on: workflow_dispatch
+concurrency:
+  group: xb-queue
+  cancel-in-progress: false
+jobs:
+  q:
+    runs-on: xenobox
+    timeout-minutes: 4
+    steps:
+      - name: work
+        timeout-minutes: 2
+        run: |
+          echo "T run=$GITHUB_RUN_ID start=$(date -u +%H:%M:%S)"
+          sleep 40
+          echo "T run=$GITHUB_RUN_ID end=$(date -u +%H:%M:%S)"
