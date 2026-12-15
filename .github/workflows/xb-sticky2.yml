@@ -3,14 +3,21 @@ on: workflow_dispatch
 jobs:
   s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 4
+    timeout-minutes: 8
     steps:
-      - name: read and write
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: check and leave marks
         run: |
-          D=/Users/admin/.xenoci-disk
-          echo "T disk exists=$([ -d "$D" ] && echo yes || echo no)"
-          echo "T old label file a.txt: $(cat "$D/qa-duet-wn-par/a.txt" 2>/dev/null || echo missing)"
-          mkdir -p "$D/qa-duet-wn-s2"
-          echo "T previous marks: $(cat "$D/qa-duet-wn-s2/marks.txt" 2>/dev/null | tr '\n' ' ' || true)"
-          echo "$GITHUB_RUN_ID $(date -u +%H:%M:%S)" >> "$D/qa-duet-wn-s2/marks.txt"
-          echo "T now marks: $(wc -l < "$D/qa-duet-wn-s2/marks.txt" | tr -d ' ')"
+          UM=$(cat untracked-mark.txt 2>/dev/null || echo none)
+          BD=$( [ -d pkg2/.build ] && echo yes || echo no )
+          mkdir -p pkg2/Sources/P
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "P", targets: [.target(name: "P")])\n' > pkg2/Package.swift
+          echo 'public let p = 1' > pkg2/Sources/P/P.swift
+          S=$(date -u +%s)
+          (cd pkg2 && swift build > /dev/null 2>&1)
+          B=$(( $(date -u +%s) - S ))
+          NOW=$(date -u +%H:%M:%S)
+          echo "$NOW" > untracked-mark.txt
+          echo "T now=$NOW untracked_mark=$UM build_dir_before=$BD build_secs=$B files=$(ls -A | wc -l | tr -d ' ')"
