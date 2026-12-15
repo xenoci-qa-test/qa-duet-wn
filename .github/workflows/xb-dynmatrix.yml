@@ -1,0 +1,33 @@
+name: xb-dynmatrix
+on: workflow_dispatch
+jobs:
+  plan:
+    runs-on: xenobox
+    timeout-minutes: 3
+    outputs:
+      list: ${{ steps.p.outputs.list }}
+    steps:
+      - id: p
+        run: |
+          echo 'list=[{"name":"alpha","code":0},{"name":"beta","code":0},{"name":"gamma","code":3}]' >> "$GITHUB_OUTPUT"
+          echo "T plan at $(date -u +%H:%M:%S)"
+  run:
+    needs: plan
+    runs-on: xenobox
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJSON(needs.plan.outputs.list) }}
+    steps:
+      - name: do
+        run: |
+          echo "T item=${{ matrix.item.name }} code=${{ matrix.item.code }} start=$(date -u +%H:%M:%S)"
+          exit ${{ matrix.item.code }}
+  sum:
+    needs: run
+    if: always()
+    runs-on: xenobox
+    timeout-minutes: 3
+    steps:
+      - run: echo "T run_result=${{ needs.run.result }}"
