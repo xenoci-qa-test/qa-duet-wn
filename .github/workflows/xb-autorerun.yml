@@ -1,0 +1,21 @@
+name: xb-autorerun
+on:
+  workflow_run:
+    workflows: [xb-xcguard]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  t:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          RID=${{ github.event.workflow_run.id }}
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/$RID/rerun-failed-jobs")
+          echo "R rerun_failed run=$RID attempt=${{ github.event.workflow_run.run_attempt }} http=$CODE at $(date -u +%H:%M:%S)"
