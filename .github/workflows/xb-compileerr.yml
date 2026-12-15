@@ -12,7 +12,11 @@ jobs:
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "Broken", targets: [.target(name: "Broken")])
+          let package = Package(
+            name: "Broken",
+            products: [.library(name: "Broken", targets: ["Broken"])],
+            targets: [.target(name: "Broken")]
+          )
           EOF
           cat > Sources/Broken/Broken.swift <<'EOF'
           public func answer() -> Int {
