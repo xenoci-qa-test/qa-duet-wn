@@ -1,0 +1,23 @@
+name: xb-tsan
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          cd "$RUNNER_TEMP"
+          git -c advice.detachedHead=false clone -q --depth 1 --branch 1.2.0 https://github.com/apple/swift-algorithms.git sa
+          cd sa
+          S=$(date +%s)
+          set +e
+          swift test --sanitize=thread > "$RUNNER_TEMP/t.log" 2>&1; RC=$?
+          set -e
+          T=$(( $(date +%s) - S ))
+          echo "----- t.log tail -----"
+          tail -40 "$RUNNER_TEMP/t.log"
+          KEY=$(grep -Eo '(ThreadSanitizer: [a-z -]+|Fatal error[^.]*|error: [^\n]{0,60}|signal [0-9]+|Executed [0-9]+ tests?, with [0-9]+ failures?)' "$RUNNER_TEMP/t.log" | sort | uniq -c | sort -rn | head -3 | tr -s ' ' | tr '\n' ';')
+          echo "T mem=$(( $(sysctl -n hw.memsize) / 1073741824 )) time=${T}s rc=$RC key=[$KEY]" > "$RUNNER_TEMP/l"
+          exit $RC
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
