@@ -20,17 +20,20 @@ jobs:
           )
           EOF
           cat > pkg/Sources/Calc/Calc.swift <<'EOF'
-          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          public func plus(_ a: Int, _ b: Int) -> Int { a + b }
           EOF
           cat > pkg/Tests/CalcTests/CalcTests.swift <<'EOF'
           import XCTest
           @testable import Calc
           final class CalcTests: XCTestCase {
-            func testAddWorks() { XCTAssertEqual(add(2, 2), 4) }
-            func testAddOnPurposeWrong() { XCTAssertEqual(add(2, 2), 5, "on purpose") }
+            func testPlusWorks() { XCTAssertEqual(Calc.plus(2, 2), 4) }
+            func testPlusOnPurposeWrong() { XCTAssertEqual(Calc.plus(2, 2), 5, "on purpose") }
           }
           EOF
       - name: build
-        run: cd pkg && swift build 2>&1 | tail -5 && echo "T build done $(date -u +%H:%M:%S)"
+        run: |
+          cd pkg
+          swift build --build-tests
+          echo "T build done $(date -u +%H:%M:%S)"
       - name: test
         run: cd pkg && swift test
