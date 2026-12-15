@@ -1,0 +1,31 @@
+name: xb-openurl
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          set +e
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next((x["udid"] for r in sorted(d,reverse=True) for x in d[r] if x["name"].startswith("iPhone")),""))')
+          xcrun simctl boot "$UDID" > /dev/null 2>&1; xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
+          SAF=$(xcrun simctl listapps "$UDID" 2>/dev/null | grep -c 'com.apple.mobilesafari')
+          E1=$(xcrun simctl openurl "$UDID" https://example.com 2>&1 | grep -v '^$' | tail -2 | tr '\n' ' ' | head -c 140); R1=$?
+          E2=$(xcrun simctl openurl "$UDID" "prefs:root=General" 2>&1 | tail -1 | head -c 60)
+          xcrun simctl launch "$UDID" com.apple.mobilesafari > /dev/null 2>&1; R3=$?
+          sleep 3
+          E4=$(xcrun simctl openurl "$UDID" https://example.com 2>&1 | tail -1 | head -c 60)
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUNNER_TEMP/v.mp4" > /dev/null 2>&1 &
+          RP=$!; sleep 5; kill -INT $RP; wait $RP
+          cat > "$RUNNER_TEMP/m.swift" <<'EOF'
+          import AVFoundation
+          let a = AVURLAsset(url: URL(fileURLWithPath: CommandLine.arguments[1]))
+          let t = a.tracks(withMediaType: .video).first
+          print(String(format: "dur=%.1fs", CMTimeGetSeconds(a.duration)), "dim=\(Int(t?.naturalSize.width ?? 0))x\(Int(t?.naturalSize.height ?? 0))", "fps=\(t?.nominalFrameRate ?? 0)")
+          EOF
+          M=$(swift "$RUNNER_TEMP/m.swift" "$RUNNER_TEMP/v.mp4" 2>&1 | tail -1 | head -c 80)
+          echo "OU safari_app=$SAF url1=[$E1] prefs=[$E2] launch_safari=$R3 url_after=[${E4:-ok}] video=[$M]" > "$RUNNER_TEMP/l"
+          xcrun simctl shutdown "$UDID" > /dev/null 2>&1
+          exit 0
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
