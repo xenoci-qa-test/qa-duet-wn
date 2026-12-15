@@ -1,0 +1,44 @@
+name: xb-iostest
+on: workflow_dispatch
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: make package
+        run: |
+          mkdir -p pkg/Sources/Calc pkg/Tests/CalcTests
+          cat > pkg/Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "Calc",
+            platforms: [.iOS(.v17)],
+            targets: [
+              .target(name: "Calc"),
+              .testTarget(name: "CalcTests", dependencies: ["Calc"])
+            ]
+          )
+          EOF
+          cat > pkg/Sources/Calc/Calc.swift <<'EOF'
+          public func plus(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > pkg/Tests/CalcTests/CalcTests.swift <<'EOF'
+          import XCTest
+          @testable import Calc
+          final class CalcTests: XCTestCase {
+            func testPlusWorks() { XCTAssertEqual(Calc.plus(2, 2), 4) }
+            func testPlusOnPurposeWrong() { XCTAssertEqual(Calc.plus(2, 2), 5, "on purpose") }
+          }
+          EOF
+      - name: simulators named iPhone 17
+        run: xcrun simctl list devices available | grep -E "^-- |iPhone 17 \(" | head -20
+      - name: test on iPhone 17
+        run: |
+          cd pkg
+          S=$(date -u +%s)
+          set +e
+          xcodebuild test -scheme Calc -destination 'platform=iOS Simulator,name=iPhone 17' 2>&1 | grep -E "Testing started|Test Case|error:|\*\* TEST|Run destination|OS=" | head -30
+          RC=${PIPESTATUS[0]}
+          echo "T xcodebuild rc=$RC secs=$(( $(date -u +%s) - S ))"
+          exit $RC
