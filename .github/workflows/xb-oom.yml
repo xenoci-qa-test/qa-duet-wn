@@ -9,13 +9,12 @@ jobs:
         run: |
           echo "T mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) start=$(date -u +%H:%M:%S)"
           python3 -c "
-          import time
-          chunks=[]
+          import os, time
+          blob = os.urandom(1024*1024*1024)
+          chunks = []
           for i in range(30):
-              chunks.append(bytearray(1024*1024*1024))
-              for j in range(0, len(chunks[-1]), 4096):
-                  chunks[-1][j]=1
-              print('T allocated_gb', i+1, flush=True)
+              chunks.append(bytearray(blob))
+              print('T allocated_gb', i+1, time.strftime('%H:%M:%S'), flush=True)
           time.sleep(5)
           "
       - name: after
