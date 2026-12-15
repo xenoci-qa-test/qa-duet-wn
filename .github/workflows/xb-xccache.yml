@@ -1,0 +1,27 @@
+name: xb-xccache
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          cd "$RUNNER_TEMP"
+          git -c advice.detachedHead=false clone -q --depth 1 --branch 1.2.0 https://github.com/apple/swift-algorithms.git sa
+          cd sa
+          ENVC=$(env | grep -iE 'cache|cas|xenoci' | cut -d= -f1 | sort | tr '\n' ',')
+          DEF=$(defaults read com.apple.dt.Xcode 2>/dev/null | grep -iE 'cach' | tr -s ' ' | tr '\n' ';' | cut -c1-120)
+          SET=$(xcodebuild -scheme swift-algorithms -destination 'generic/platform=iOS Simulator' -showBuildSettings 2>/dev/null | grep -E 'COMPILATION_CACHE' | tr -s ' ' | tr '\n' ';' | cut -c1-160)
+          DD="$RUNNER_TEMP/dd"
+          b() {
+            rm -rf "$DD"
+            S=$(date +%s)
+            xcodebuild build -scheme swift-algorithms -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DD" > "$RUNNER_TEMP/b$1.log" 2>&1; R=$?
+            echo "$(( $(date +%s) - S ))s/rc$R/cachelines=$(grep -ciE 'compilation cache|cas ' "$RUNNER_TEMP/b$1.log")"
+          }
+          R1=$(b 1); R2=$(b 2)
+          echo "----- cache lines from build 2 -----"
+          grep -iE 'compilation cache|cache (hit|miss)' "$RUNNER_TEMP/b2.log" | head -10 || true
+          echo "T env=[$ENVC] defaults=[$DEF] settings=[$SET] build1=$R1 build2=$R2" > "$RUNNER_TEMP/l"
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
