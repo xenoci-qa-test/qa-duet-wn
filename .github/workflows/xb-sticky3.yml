@@ -8,12 +8,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           clean: false
-      - name: check marker
+      - name: write marker
         run: |
-          M="qa-sticky3/marker.txt"
           mkdir -p qa-sticky3
-          PREV=$(cat "$M" 2>/dev/null || echo none)
-          echo "run $GITHUB_RUN_ID at $(date -u +%H:%M:%S)" > "$M"
-          echo "::notice::sticky3 prev=$PREV"
-          if [ "$PREV" = "none" ]; then echo "T no marker from earlier run"; exit 7; fi
-          echo "T found marker: $PREV"
+          echo "run $GITHUB_RUN_ID at $(date -u +%H:%M:%S)" > qa-sticky3/marker.txt
+          echo "::notice::sticky3 wrote $(cat qa-sticky3/marker.txt)"

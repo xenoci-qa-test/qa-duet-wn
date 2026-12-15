@@ -1,0 +1,15 @@
+name: xb-sticky3-check
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenobox
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: check marker
+        run: |
+          PREV=$(cat qa-sticky3/marker.txt 2>/dev/null || echo none)
+          echo "::notice::sticky3 prev=$PREV"
+          if [ "$PREV" = "none" ]; then exit 7; fi
