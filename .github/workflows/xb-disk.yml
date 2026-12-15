@@ -5,18 +5,20 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 8
     steps:
-      - name: before
+      - name: check and write
         run: |
-          echo "T free_before=$(df -g . | awk 'NR==2{print $4}')GB mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))"
-          echo "T workspace_files=$(ls -A | wc -l | tr -d ' ') leftover=$(ls /tmp/xb-disk-mark 2>/dev/null || echo none)"
-          echo "T home_leftover=$(ls ~/xb-disk-mark 2>/dev/null || echo none)"
-      - name: write 5GB
-        run: |
+          FB=$(df -g . | awk 'NR==2{print $4}')
+          WS=$(ls -A | wc -l | tr -d ' ')
+          WSM=$(cat ws-mark 2>/dev/null || echo none)
+          TMPM=$(cat /tmp/xb-disk-mark 2>/dev/null || echo none)
+          HOMEM=$(cat ~/xb-disk-mark 2>/dev/null || echo none)
           S=$(date -u +%s)
           mkfile -n 5g big.bin
           dd if=/dev/zero of=big2.bin bs=1m count=1024 2>/dev/null
-          echo "T write_secs=$(( $(date -u +%s) - S )) free_mid=$(df -g . | awk 'NR==2{print $4}')GB"
-          date -u > /tmp/xb-disk-mark
-          date -u > ~/xb-disk-mark
+          W=$(( $(date -u +%s) - S ))
+          FM=$(df -g . | awk 'NR==2{print $4}')
+          NOW=$(date -u +%H:%M:%S)
+          echo "$NOW" > ws-mark; echo "$NOW" > /tmp/xb-disk-mark; echo "$NOW" > ~/xb-disk-mark
           rm -f big.bin big2.bin
-          echo "T free_after=$(df -g . | awk 'NR==2{print $4}')GB"
+          FA=$(df -g . | awk 'NR==2{print $4}')
+          echo "T now=$NOW free_before=${FB}G mid=${FM}G after=${FA}G write_secs=$W ws_files=$WS ws_mark=$WSM tmp_mark=$TMPM home_mark=$HOMEM"
