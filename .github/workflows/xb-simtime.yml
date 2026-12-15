@@ -1,0 +1,29 @@
+name: xb-simtime
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          t(){ date +%s; }
+          A=$(t)
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next((x["udid"] for r in sorted(d,reverse=True) for x in d[r] if x["name"].startswith("iPhone")),""))')
+          B=$(t)
+          xcrun simctl boot "$UDID" > /dev/null 2>&1
+          xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
+          C=$(t)
+          open -a Simulator --args -CurrentDeviceUDID "$UDID"
+          D=$(t)
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/s.png" > /dev/null 2>&1
+          E=$(t)
+          OE=$(osascript -e 'tell application "System Events" to count windows of process "Simulator"' 2>&1 | grep -oE '\(-?[0-9]+\)' | head -1)
+          F=$(t)
+          xcrun simctl shutdown "$UDID" > /dev/null 2>&1
+          G=$(t)
+          osascript -e 'quit app "Simulator"' > /dev/null 2>&1
+          H=$(t)
+          echo "ST list=$((B-A)) boot=$((C-B)) open=$((D-C)) shot=$((E-D)) osa=$((F-E))[${OE:-none}] shutdown=$((G-F)) quit=$((H-G)) total=$((H-A))" > "$RUNNER_TEMP/l"
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
