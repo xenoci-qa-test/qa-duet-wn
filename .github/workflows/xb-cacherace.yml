@@ -1,0 +1,24 @@
+name: xb-cacherace
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - run: |
+          cd "$RUNNER_TEMP"
+          git -c advice.detachedHead=false clone -q --depth 1 --branch 1.1.0 https://github.com/apple/swift-algorithms.git sa
+          cd sa
+          S=$(date +%s)
+          set +e
+          xcodebuild build -scheme swift-algorithms -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" > "$RUNNER_TEMP/b.log" 2>&1; R=$?
+          set -e
+          B=$(( $(date +%s) - S ))
+          MET=$(grep -Eo '[0-9]+ hits / [0-9]+ cacheable tasks \([0-9]+%\)' "$RUNNER_TEMP/b.log" | tail -1)
+          echo "T n=${{ matrix.n }} xcode=$(xcodebuild -version | head -1 | awk '{print $2}') build=${B}s rc=$R [${MET:-none}] start=$(date -u -r $S +%H:%M:%S)" > "$RUNNER_TEMP/l"
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
