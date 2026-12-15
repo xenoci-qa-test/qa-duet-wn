@@ -1,0 +1,14 @@
+name: xb-rerunfail
+on: workflow_dispatch
+jobs:
+  m:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - run: |
+          echo "T n=${{ matrix.n }} attempt=${{ github.run_attempt }} at=$(date -u +%H:%M:%S)"
+          if [ "${{ matrix.n }}" = "2" ] && [ "${{ github.run_attempt }}" = "1" ]; then echo "T failing on purpose"; exit 1; fi
