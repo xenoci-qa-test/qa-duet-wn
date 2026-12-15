@@ -1,0 +1,22 @@
+name: xb-session
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          set +e
+          MGR=$(launchctl managername 2>&1 | head -c 20)
+          CON=$(stat -f %Su /dev/console 2>&1)
+          ME=$(id -un)
+          GUI=$(launchctl print gui/$(id -u) > /dev/null 2>&1 && echo yes || echo no)
+          LOGIN=$(pgrep -x loginwindow > /dev/null && echo yes || echo no)
+          DOCK=$(pgrep -x Dock > /dev/null && echo yes || echo no)
+          OERR=$(open "$(xcode-select -p)/Applications/Simulator.app" 2>&1 | tr '\n' ' ' | head -c 120)
+          TERR=$(open -a TextEdit 2>&1 | tr '\n' ' ' | head -c 60); TRUN=$(sleep 3; pgrep -x TextEdit > /dev/null && echo yes || echo no)
+          AS=$(launchctl asuser $(id -u) open -a TextEdit 2>&1 | tr '\n' ' ' | head -c 60)
+          echo "SE mgr=$MGR console=$CON me=$ME gui=$GUI loginwindow=$LOGIN dock=$DOCK textedit=$TRUN openerr=[$OERR] teerr=[$TERR] asuser=[$AS]" > "$RUNNER_TEMP/l"
+          pkill -x TextEdit > /dev/null 2>&1
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
