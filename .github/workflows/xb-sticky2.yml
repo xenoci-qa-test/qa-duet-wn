@@ -1,28 +1,16 @@
 name: xb-sticky2
 on: workflow_dispatch
 jobs:
-  sticky:
-    runs-on: xenobox
-    timeout-minutes: 15
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - name: Check my markers inside the repo folder
-        shell: bash {0}
+      - name: read and write
         run: |
-          echo "T runner ${RUNNER_NAME} run ${GITHUB_RUN_ID} mem $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
-          for f in qa-sticky2/marker.txt qa-sticky2/.build/qa-marker.txt; do if [ -f "$f" ]; then echo "T found $f: $(cat "$f")"; else echo "T missing $f"; fi; done
-          if [ -d qa-sticky2/.build/debug ]; then echo "T previous .build/debug present"; else echo "T .build/debug missing"; fi
-      - name: Build inside the repo folder
-        shell: bash {0}
-        run: |
-          mkdir -p qa-sticky2/Sources/Lib && cd qa-sticky2
-          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", targets: [.target(name: "Lib")])' > Package.swift
-          printf '%s\n' 'public func f() -> Int { 1 }' > Sources/Lib/Lib.swift
-          t0=$(date +%s); swift build > /tmp/b.log 2>&1; echo "T build rc=$? $(( $(date +%s)-t0 ))s"
-      - name: Write markers
-        shell: bash {0}
-        run: |
-          V="run=${GITHUB_RUN_ID} runner=${RUNNER_NAME} at=$(date -u +%H:%M:%SZ)"
-          echo "$V" > qa-sticky2/marker.txt; echo "$V" > qa-sticky2/.build/qa-marker.txt; echo "T wrote $V"
+          D=/Users/admin/.xenoci-disk
+          echo "T disk exists=$([ -d "$D" ] && echo yes || echo no)"
+          echo "T old label file a.txt: $(cat "$D/qa-duet-wn-par/a.txt" 2>/dev/null || echo missing)"
+          mkdir -p "$D/qa-duet-wn-s2"
+          echo "T previous marks: $(cat "$D/qa-duet-wn-s2/marks.txt" 2>/dev/null | tr '\n' ' ' || true)"
+          echo "$GITHUB_RUN_ID $(date -u +%H:%M:%S)" >> "$D/qa-duet-wn-s2/marks.txt"
+          echo "T now marks: $(wc -l < "$D/qa-duet-wn-s2/marks.txt" | tr -d ' ')"
