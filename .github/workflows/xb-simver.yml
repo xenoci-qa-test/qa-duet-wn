@@ -1,0 +1,33 @@
+name: xb-simver
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          set +e
+          R=""
+          for X in /Applications/Xcode_2[67].*.app; do
+            N=$(basename "$X" .app | sed 's/Xcode_//')
+            XV=$(defaults read "$X/Contents/version" CFBundleShortVersionString 2>/dev/null)
+            SV=$(defaults read "$X/Contents/Developer/Applications/Simulator.app/Contents/Info" CFBundleShortVersionString 2>/dev/null)
+            R="$R $N=${XV:-?}/${SV:--}"
+          done
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next((x["udid"] for r in sorted(d,reverse=True) for x in d[r] if x["name"].startswith("iPhone")),""))')
+          xcrun simctl boot "$UDID" > /dev/null 2>&1; xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
+          open /Applications/Xcode_26.6.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID "$UDID"
+          sleep 12
+          cat > "$RUNNER_TEMP/w.swift" <<'EOF'
+          import CoreGraphics
+          let l = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
+          let s = l.filter { ($0["kCGWindowOwnerName"] as? String) == "Simulator" }
+          let b = s.compactMap { $0["kCGWindowBounds"] as? [String: Any] }.map { "\($0["Width"] ?? 0)x\($0["Height"] ?? 0)" }
+          print("all=\(l.count) sim=\(s.count) [\(b.joined(separator: ","))]")
+          EOF
+          W=$(swift "$RUNNER_TEMP/w.swift" 2>&1 | tail -1 | head -c 100)
+          echo "V$R | win $W" > "$RUNNER_TEMP/l"
+          pkill -x Simulator; xcrun simctl shutdown "$UDID"
+          exit 0
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
