@@ -1,0 +1,27 @@
+name: xb-bigcheckout
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    outputs:
+      line: ${{ steps.t.outputs.line }}
+    steps:
+      - id: s
+        run: echo "s=$(date -u +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: flutter/flutter
+          fetch-depth: 0
+          path: big
+      - id: t
+        run: |
+          E=$(date -u +%s)
+          cd big
+          echo "line=T checkout_secs=$((E-${{ steps.s.outputs.s }})) commits=$(git rev-list --count HEAD) git_mb=$(du -sm .git | cut -f1) mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))" >> "$GITHUB_OUTPUT"
+  r:
+    needs: c
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "${{ needs.c.outputs.line }}"
