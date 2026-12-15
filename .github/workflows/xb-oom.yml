@@ -1,0 +1,24 @@
+name: xb-oom
+on: workflow_dispatch
+jobs:
+  oom:
+    runs-on: xenobox
+    timeout-minutes: 6
+    steps:
+      - name: eat memory
+        timeout-minutes: 3
+        run: |
+          echo "T mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) start=$(date -u +%H:%M:%S)"
+          python3 - <<'EOF'
+          import time
+          blocks = []
+          for i in range(30):
+              blocks.append(bytearray(1024**3))
+              for j in range(0, len(blocks[-1]), 4096):
+                  blocks[-1][j] = 1
+              print(f"T allocated {i+1} GB", flush=True)
+          print("T survived 30 GB", flush=True)
+          EOF
+      - name: after
+        if: always()
+        run: echo "T after step, free pages $(vm_stat | awk '/free/{print $3}')"
