@@ -3,16 +3,17 @@ on: workflow_dispatch
 jobs:
   build:
     runs-on: xenobox
-    timeout-minutes: 12
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         files: [5, 60, 300]
     steps:
       - name: make package
+        timeout-minutes: 1
         run: |
           D="$RUNNER_TEMP/xcc"; mkdir -p "$D/Sources/Lib"; cd "$D"
-          SALT=$(LC_ALL=C tr -dc a-z </dev/urandom | head -c 8)
+          SALT=$(python3 -c 'import secrets,string;print("".join(secrets.choice(string.ascii_lowercase) for _ in range(8)))')
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
@@ -23,7 +24,7 @@ jobs:
           for i in $(seq 1 ${{ matrix.files }}); do
             printf 'public struct S%s_%d { public var v = %d; public init() {}; public func f() -> Int { v &* %d &+ "%s".count } }\n' "$SALT" $i $i $i "$SALT" > Sources/Lib/F$i.swift
           done
-          echo "T files=${{ matrix.files }} salt_len=${#SALT}"
+          echo "T files=${{ matrix.files }} made=$(ls Sources/Lib | wc -l | tr -d ' ')"
       - name: build
         run: |
           cd "$RUNNER_TEMP/xcc"
