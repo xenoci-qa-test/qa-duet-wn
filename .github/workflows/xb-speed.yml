@@ -1,0 +1,19 @@
+name: xb-speed
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: build
+        run: |
+          git clone --quiet --depth 1 https://github.com/apple/swift-collections.git sc
+          cd sc
+          S=$(date -u +%s)
+          swift build -c release > /tmp/build.log 2>&1 || { tail -20 /tmp/build.log; exit 1; }
+          E=$(date -u +%s)
+          echo "T n=${{ matrix.n }} mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) cpu=$(sysctl -n hw.ncpu) build_secs=$((E-S))"
