@@ -1,0 +1,22 @@
+name: xb-rt27
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - run: |
+          RT=$(xcrun simctl list runtimes available -j | python3 -c 'import json,sys;print(next((r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r.get("version","").startswith("27.0")),""))')
+          echo "R${{ matrix.n }} rt27=${RT:-missing}" > "$RUNNER_TEMP/l"
+          [ -n "$RT" ] || { echo "::error::iOS 27.0 runtime missing on this machine"; exit 1; }
+          DT=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys;print(next(d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if d["name"]=="iPhone 17"))')
+          U=$(xcrun simctl create rt27 "$DT" "$RT")
+          T0=$(date +%s); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null; T1=$(date +%s)
+          echo "R${{ matrix.n }} rt27=ok boot=$((T1-T0))s" > "$RUNNER_TEMP/l"
+          xcrun simctl delete "$U" || true
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
