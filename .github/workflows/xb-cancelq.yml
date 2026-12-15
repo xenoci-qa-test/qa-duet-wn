@@ -1,0 +1,27 @@
+name: xb-cancelq
+on: workflow_dispatch
+permissions:
+  actions: write
+jobs:
+  w:
+    runs-on: xenobox
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "T n=${{ matrix.n }} start=$(date -u +%H:%M:%S)"
+          trap 'echo "T n=${{ matrix.n }} TERM at $(date -u +%H:%M:%S)"; exit 143' TERM
+          if [ "${{ matrix.n }}" = "1" ]; then
+            sleep 20
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel")
+            echo "T n=1 cancel http=$CODE at $(date -u +%H:%M:%S)"
+          fi
+          for i in $(seq 1 60); do sleep 3; done
+          echo "T n=${{ matrix.n }} finished (should not happen)"
