@@ -1,0 +1,38 @@
+name: xb-clonevs
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    outputs:
+      res: ${{ steps.c.outputs.res }}
+    steps:
+      - id: a
+        run: echo "t0=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: apple/swift
+          fetch-depth: 0
+          path: swift-checkout
+      - id: b
+        run: |
+          T1=$(date +%s)
+          A=$(( T1 - ${{ steps.a.outputs.t0 }} ))
+          SA=$(du -sm swift-checkout/.git | cut -f1); TA=$(git -C swift-checkout tag | wc -l | tr -d ' '); BA=$(git -C swift-checkout branch -r | wc -l | tr -d ' ')
+          rm -rf swift-checkout
+          echo "a=checkout ${A}s git=${SA}MB tags=$TA rbr=$BA" >> "$GITHUB_OUTPUT"
+          echo "t1=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - id: c
+        run: |
+          set +e
+          git clone -q --no-checkout https://github.com/apple/swift.git "$RUNNER_TEMP/pl"
+          T2=$(date +%s)
+          SB=$(du -sm "$RUNNER_TEMP/pl/.git" | cut -f1); TB=$(git -C "$RUNNER_TEMP/pl" tag | wc -l | tr -d ' '); BB=$(git -C "$RUNNER_TEMP/pl" branch -r | wc -l | tr -d ' ')
+          rm -rf "$RUNNER_TEMP/pl"
+          echo "res=${{ steps.b.outputs.a }} | plain $(( T2 - ${{ steps.b.outputs.t1 }} ))s git=${SB}MB tags=$TB rbr=$BB" >> "$GITHUB_OUTPUT"
+  r:
+    needs: t
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "CV ${{ needs.t.outputs.res }} t_result=${{ needs.t.result }}"
