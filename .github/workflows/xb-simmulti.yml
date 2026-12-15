@@ -1,0 +1,25 @@
+name: xb-simmulti
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 12
+    steps:
+      - run: |
+          RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["platform"]=="iOS" and x["isAvailable"]]; print(r[-1]["identifier"] if r else "none")')
+          U=""
+          for i in 1 2 3; do U="$U $(xcrun simctl create qa$i "iPhone 17" "$RT")"; done
+          S=$(date +%s)
+          for u in $U; do xcrun simctl boot "$u" & done; wait
+          OK=0
+          for u in $U; do xcrun simctl bootstatus "$u" -b > /dev/null 2>&1 && OK=$((OK+1)); done
+          B=$(( $(date +%s) - S ))
+          sleep 10
+          PS=$(sysctl -n hw.pagesize)
+          FREE=$(( $(vm_stat | awk '/Pages free/ {gsub("\\.","",$3); print $3}') * PS / 1048576 ))
+          SWAP=$(sysctl -n vm.swapusage | awk '{print $6}')
+          LOAD=$(sysctl -n vm.loadavg | awk '{print $2}')
+          echo "T mem=$(( $(sysctl -n hw.memsize) / 1073741824 )) cpu=$(sysctl -n hw.ncpu) booted=$OK/3 boot_all=${B}s free=${FREE}MB swap_used=$SWAP load1=$LOAD" > "$RUNNER_TEMP/l"
+          for u in $U; do xcrun simctl shutdown "$u" > /dev/null 2>&1 || true; done
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
