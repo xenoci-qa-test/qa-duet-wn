@@ -1,0 +1,36 @@
+name: xb-crash
+on: workflow_dispatch
+jobs:
+  crash:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: make package
+        run: |
+          mkdir -p pkg/Sources/Boom pkg/Tests/BoomTests
+          cat > pkg/Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "Boom",
+            targets: [
+              .target(name: "Boom"),
+              .testTarget(name: "BoomTests", dependencies: ["Boom"])
+            ]
+          )
+          EOF
+          cat > pkg/Sources/Boom/Boom.swift <<'EOF'
+          public func explode(_ items: [Int]) -> Int {
+            return items[5]
+          }
+          EOF
+          cat > pkg/Tests/BoomTests/BoomTests.swift <<'EOF'
+          import XCTest
+          @testable import Boom
+          final class BoomTests: XCTestCase {
+            func testExplode() { XCTAssertEqual(Boom.explode([1, 2, 3]), 0) }
+          }
+          EOF
+      - name: test (crashes on purpose)
+        run: cd pkg && swift test 2>&1 | tail -25
+        shell: bash -o pipefail {0}
