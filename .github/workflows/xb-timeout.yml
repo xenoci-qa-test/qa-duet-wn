@@ -2,17 +2,15 @@ name: xb-timeout
 on: workflow_dispatch
 jobs:
   slow:
-    runs-on: xenobox
-    timeout-minutes: 2
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - name: Run past the 2 minute limit
-        shell: bash {0}
+      - name: too slow
+        timeout-minutes: 1
         run: |
-          echo "T start $(date -u +%H:%M:%SZ) runner ${RUNNER_NAME}"
-          trap 'echo "T got signal $(date -u +%H:%M:%SZ)"' TERM INT
-          for i in $(seq 1 30); do sleep 10; echo "T still running ${i}0s"; done
-      - name: Should not run after timeout
-        run: echo "T should not appear"
-      - name: Always step
+          echo "T start $(date -u +%H:%M:%S)"
+          sleep 120
+          echo "T should not reach"
+      - name: after
         if: always()
-        run: echo "T always status=${{ job.status }} at $(date -u +%H:%M:%SZ)"
+        run: echo "T after $(date -u +%H:%M:%S)"
