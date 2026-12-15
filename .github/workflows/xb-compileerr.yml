@@ -1,0 +1,26 @@
+name: xb-compileerr
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: make-broken-package
+        run: |
+          mkdir -p "$RUNNER_TEMP/bp/Sources/Broken"
+          cd "$RUNNER_TEMP/bp"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Broken", targets: [.target(name: "Broken")])
+          EOF
+          cat > Sources/Broken/Broken.swift <<'EOF'
+          public func answer() -> Int {
+              let s: String = 42
+              return s
+          }
+          EOF
+      - name: xcodebuild-broken
+        run: |
+          cd "$RUNNER_TEMP/bp"
+          xcodebuild build -scheme Broken -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd"
