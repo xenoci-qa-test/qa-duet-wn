@@ -1,0 +1,13 @@
+name: xb-caller
+on: workflow_dispatch
+jobs:
+  call:
+    uses: ./.github/workflows/xb-callee.yml
+    with:
+      who: dori
+  after:
+    needs: call
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "T after call ok"
