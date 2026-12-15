@@ -1,0 +1,23 @@
+name: xb-aevent
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          set +e
+          open -a TextEdit; sleep 3
+          T0=$(date +%s)
+          TE=$(osascript -e 'with timeout of 15 seconds' -e 'tell application "TextEdit" to count documents' -e 'end timeout' 2>&1 | grep -oE '\(-?[0-9]+\)|^[0-9]+$' | head -1)
+          T1=$(date +%s)
+          SE=$(osascript -e 'with timeout of 15 seconds' -e 'tell application "System Events" to count processes' -e 'end timeout' 2>&1 | grep -oE '\(-?[0-9]+\)|^[0-9]+$' | head -1)
+          T2=$(date +%s)
+          FI=$(osascript -e 'with timeout of 15 seconds' -e 'tell application "Finder" to name of startup disk' -e 'end timeout' 2>&1 | grep -oE '\(-?[0-9]+\)' | head -1)
+          T3=$(date +%s)
+          SIMS=$(ls -d /Applications/Xcode*.app/Contents/Developer/Applications/Simulator.app 2>/dev/null | sed 's#/Applications/##;s#\.app/.*##' | tr '\n' ',')
+          XCAPPS=$(ls /Applications/Xcode_27.2.app/Contents/Developer/Applications/ 2>/dev/null | tr '\n' ',' | head -c 80)
+          echo "AE textedit=[${TE:-none}]$((T1-T0))s sysevents=[${SE:-none}]$((T2-T1))s finder=[${FI:-ok}]$((T3-T2))s sim_in=[${SIMS:-none}] devapps=[${XCAPPS:-empty}]" > "$RUNNER_TEMP/l"
+          pkill -x TextEdit > /dev/null 2>&1
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
