@@ -1,0 +1,35 @@
+name: xb-simshot
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next((x["udid"] for r in sorted(d,reverse=True) for x in d[r] if x["name"].startswith("iPhone")),""))')
+          NAME=$(xcrun simctl list devices available | grep "$UDID" | sed 's/ (.*//;s/^ *//')
+          T0=$(date +%s)
+          xcrun simctl boot "$UDID" 2> "$RUNNER_TEMP/b.err"; BRC=$?
+          xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1
+          T1=$(date +%s)
+          open -a Simulator --args -CurrentDeviceUDID "$UDID"; sleep 8
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/sim.png" 2> "$RUNNER_TEMP/s.err"; SRC=$?
+          screencapture -x "$RUNNER_TEMP/desk2.png"; DRC=$?
+          SD=$(sips -g pixelWidth -g pixelHeight "$RUNNER_TEMP/sim.png" 2>/dev/null | awk '/pixel/{print $2}' | tr '\n' 'x' | sed 's/x$//')
+          SS=$(stat -f %z "$RUNNER_TEMP/sim.png" 2>/dev/null || echo 0)
+          DS=$(stat -f %z "$RUNNER_TEMP/desk2.png" 2>/dev/null || echo 0)
+          WIN=$(osascript -e 'tell application "System Events" to count windows of process "Simulator"' 2>&1 | head -c 60)
+          ERR=$(cat "$RUNNER_TEMP/b.err" "$RUNNER_TEMP/s.err" | head -c 80 | tr '\n' ' ')
+          echo "S dev=[${NAME:-none}] boot_rc=$BRC boot=$((T1-T0))s shot_rc=$SRC sim=${SD:-none}/${SS}B desk_rc=$DRC desk=${DS}B simwin=[$WIN] err=[$ERR]" > "$RUNNER_TEMP/l"
+          xcrun simctl shutdown "$UDID" > /dev/null 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-shots
+          path: |
+            ${{ runner.temp }}/sim.png
+            ${{ runner.temp }}/desk2.png
+          if-no-files-found: warn
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
