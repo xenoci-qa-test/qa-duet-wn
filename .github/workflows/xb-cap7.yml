@@ -1,0 +1,17 @@
+name: xb-cap7
+on: workflow_dispatch
+jobs:
+  w:
+    runs-on: xenobox
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - name: work
+        timeout-minutes: 2
+        run: |
+          echo "T n=${{ matrix.n }} start=$(date -u +%H:%M:%S) cpu=$(sysctl -n machdep.cpu.brand_string) mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))"
+          sleep 45
+          echo "T n=${{ matrix.n }} end=$(date -u +%H:%M:%S)"
