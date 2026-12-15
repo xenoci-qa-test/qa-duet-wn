@@ -1,0 +1,30 @@
+name: xb-spmvariants
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [parallel, tsan, nofilter]
+    steps:
+      - run: |
+          cd "$RUNNER_TEMP"
+          git clone -q --depth 1 --branch 1.2.0 https://github.com/apple/swift-algorithms.git sa
+          cd sa
+          case "${{ matrix.mode }}" in
+            parallel) ARGS="--parallel" ;;
+            tsan)     ARGS="--sanitize=thread" ;;
+            nofilter) ARGS="--filter ThisTestDoesNotExist" ;;
+          esac
+          S=$(date +%s)
+          set +e
+          swift test $ARGS > "$RUNNER_TEMP/t.log" 2>&1; RC=$?
+          set -e
+          T=$(( $(date +%s) - S ))
+          SUM=$(grep -Eo '(Executed [0-9]+ tests?, with [0-9]+ failures?|No matching test cases|[0-9]+ tests? (passed|failed))' "$RUNNER_TEMP/t.log" | tail -1)
+          echo "T mode=${{ matrix.mode }} mem=$(( $(sysctl -n hw.memsize) / 1073741824 )) time=${T}s rc=$RC [${SUM:-none}]" > "$RUNNER_TEMP/l"
+          exit $RC
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
