@@ -1,0 +1,18 @@
+name: xb-labels
+on: workflow_dispatch
+jobs:
+  as_list:
+    runs-on: [xenobox-macos-latest]
+    timeout-minutes: 3
+    steps:
+      - run: echo "T as_list ok $(sw_vers -productVersion)"
+  with_self_hosted:
+    runs-on: [self-hosted, macOS, xenobox-macos-latest]
+    timeout-minutes: 3
+    steps:
+      - run: echo "T with_self_hosted ok $(sw_vers -productVersion)"
+  typo:
+    runs-on: xenobox-macos-lates
+    timeout-minutes: 3
+    steps:
+      - run: echo "T typo should not run"
