@@ -1,0 +1,15 @@
+name: xb-conc6
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - run: |
+          echo "T n=${{ matrix.n }} start=$(date -u +%H:%M:%S) runner=$RUNNER_NAME"
+          sleep 30
+          echo "T n=${{ matrix.n }} end=$(date -u +%H:%M:%S)"
