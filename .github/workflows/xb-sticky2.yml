@@ -4,11 +4,14 @@ jobs:
   s:
     runs-on: xenobox-macos-latest
     timeout-minutes: 8
+    outputs:
+      line: ${{ steps.c.outputs.line }}
     steps:
       - uses: actions/checkout@v4
         with:
           clean: false
       - name: check and leave marks
+        id: c
         run: |
           UM=$(cat untracked-mark.txt 2>/dev/null || echo none)
           BD=$( [ -d pkg2/.build ] && echo yes || echo no )
@@ -20,4 +23,10 @@ jobs:
           B=$(( $(date -u +%s) - S ))
           NOW=$(date -u +%H:%M:%S)
           echo "$NOW" > untracked-mark.txt
-          echo "T now=$NOW untracked_mark=$UM build_dir_before=$BD build_secs=$B files=$(ls -A | wc -l | tr -d ' ')"
+          echo "line=T now=$NOW untracked_mark=$UM build_dir_before=$BD build_secs=$B files=$(ls -A | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+  r:
+    needs: s
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "${{ needs.s.outputs.line }}"
