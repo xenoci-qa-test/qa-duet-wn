@@ -1,0 +1,14 @@
+name: xb-concur
+on: workflow_dispatch
+concurrency:
+  group: xb-concur
+  cancel-in-progress: true
+jobs:
+  long:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "T start $(date -u +%H:%M:%S)"
+          sleep 90
+          echo "T end $(date -u +%H:%M:%S)"
