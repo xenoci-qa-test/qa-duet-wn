@@ -1,16 +1,20 @@
 name: xb-queue
 on: workflow_dispatch
-concurrency:
-  group: xb-queue
-  cancel-in-progress: false
 jobs:
   q:
     runs-on: xenobox
     timeout-minutes: 4
+    concurrency:
+      group: xb-queue-job
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
     steps:
       - name: work
         timeout-minutes: 2
         run: |
-          echo "T run=$GITHUB_RUN_ID start=$(date -u +%H:%M:%S)"
+          echo "T n=${{ matrix.n }} start=$(date -u +%H:%M:%S)"
           sleep 40
-          echo "T run=$GITHUB_RUN_ID end=$(date -u +%H:%M:%S)"
+          echo "T n=${{ matrix.n }} end=$(date -u +%H:%M:%S)"
