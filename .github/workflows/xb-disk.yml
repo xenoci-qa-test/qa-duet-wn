@@ -1,0 +1,22 @@
+name: xb-disk
+on: workflow_dispatch
+jobs:
+  disk:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: before
+        run: |
+          echo "T free_before=$(df -g . | awk 'NR==2{print $4}')GB mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))"
+          echo "T workspace_files=$(ls -A | wc -l | tr -d ' ') leftover=$(ls /tmp/xb-disk-mark 2>/dev/null || echo none)"
+          echo "T home_leftover=$(ls ~/xb-disk-mark 2>/dev/null || echo none)"
+      - name: write 5GB
+        run: |
+          S=$(date -u +%s)
+          mkfile -n 5g big.bin
+          dd if=/dev/zero of=big2.bin bs=1m count=1024 2>/dev/null
+          echo "T write_secs=$(( $(date -u +%s) - S )) free_mid=$(df -g . | awk 'NR==2{print $4}')GB"
+          date -u > /tmp/xb-disk-mark
+          date -u > ~/xb-disk-mark
+          rm -f big.bin big2.bin
+          echo "T free_after=$(df -g . | awk 'NR==2{print $4}')GB"
