@@ -1,0 +1,13 @@
+name: xb-label
+on: workflow_dispatch
+jobs:
+  new:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    steps:
+      - run: echo "T new label ok $(sw_vers -productVersion) $(uname -m) xcode=$(xcodebuild -version | head -1) runner=$RUNNER_NAME"
+  old:
+    runs-on: xenobox
+    timeout-minutes: 4
+    steps:
+      - run: echo "T old label ok $(sw_vers -productVersion) runner=$RUNNER_NAME"
