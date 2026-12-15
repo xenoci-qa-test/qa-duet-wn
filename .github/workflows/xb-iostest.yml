@@ -31,14 +31,14 @@ jobs:
             func testPlusOnPurposeWrong() { XCTAssertEqual(Calc.plus(2, 2), 5, "on purpose") }
           }
           EOF
-      - name: simulators named iPhone 17
-        run: xcrun simctl list devices available | grep -E "^-- |iPhone 17 \(" | head -20
+      - name: schemes
+        run: cd pkg && xcodebuild -list
       - name: test on iPhone 17
         run: |
           cd pkg
           S=$(date -u +%s)
           set +e
-          xcodebuild test -scheme Calc -destination 'platform=iOS Simulator,name=iPhone 17' 2>&1 | grep -E "Testing started|Test Case|error:|\*\* TEST|Run destination|OS=" | head -30
+          xcodebuild test -scheme Calc-Package -destination 'platform=iOS Simulator,name=iPhone 17' 2>&1 | grep -E "Testing started|Test Case|error:|\*\* TEST|Run destination|OS=" | head -30
           RC=${PIPESTATUS[0]}
           echo "T xcodebuild rc=$RC secs=$(( $(date -u +%s) - S ))"
           exit $RC
