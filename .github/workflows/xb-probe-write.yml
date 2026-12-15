@@ -1,0 +1,20 @@
+name: xb-probe-write
+on: workflow_dispatch
+jobs:
+  w:
+    runs-on: xenobox
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: write everywhere
+        run: |
+          M="probe $GITHUB_RUN_ID"
+          mkdir -p qa-probe && echo "$M" > qa-probe/m.txt
+          echo "$M" > "$HOME/.qa-duet-wn-probe.txt"
+          mount | grep -v ' on / ' | grep -E 'hfs|apfs' | awk '{print $3}' | while read p; do
+            [ -w "$p" ] && echo "$M" > "$p/.qa-duet-wn-probe.txt" 2>/dev/null && echo "T wrote $p"
+          done
+          echo "T pwd=$PWD"
+          mount | grep -E 'hfs|apfs' | awk '{print "T mount", $1, $3}'
