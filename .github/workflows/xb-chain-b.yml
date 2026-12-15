@@ -1,0 +1,22 @@
+name: xb-chain-b
+on:
+  workflow_run:
+    workflows: [xb-chain-a]
+    types: [completed]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  b:
+    runs-on: xenobox
+    timeout-minutes: 4
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: chain
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: check
+        run: |
+          echo "T event=$GITHUB_EVENT_NAME upstream=${{ github.event.workflow_run.conclusion }} start=$(date -u +%H:%M:%S)"
+          echo "T got: $(cat chain.txt)"
