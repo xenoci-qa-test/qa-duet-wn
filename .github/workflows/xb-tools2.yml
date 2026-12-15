@@ -1,0 +1,21 @@
+name: xb-tools2
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - run: |
+          v() { "$@" 2>/dev/null | head -1 | tr -d '\n' | cut -c1-20 || echo none; }
+          M=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+          FL=$(v fastlane --version | grep -o '[0-9][0-9.]*' | head -1)
+          BR=$(v brew --version | cut -d' ' -f2)
+          JV=$(java -version 2>&1 | head -1 | grep -o '"[^"]*"' | tr -d '"' || echo none)
+          FT=$(v flutter --version | cut -d' ' -f2)
+          XC=$(ls /Applications | grep -o 'Xcode[_0-9.]*' | sed 's/Xcode_\{0,1\}//' | tr '\n' ',' )
+          echo "T n=${{ matrix.n }} mem=$M fl=${FL:-none} brew=${BR:-none} java=${JV:-none} flutter=${FT:-none} xc=$XC" > "$RUNNER_TEMP/l"
+      - run: cat "$RUNNER_TEMP/l"
