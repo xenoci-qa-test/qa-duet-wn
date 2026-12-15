@@ -1,0 +1,51 @@
+name: xb-junit
+on: workflow_dispatch
+jobs:
+  junit:
+    runs-on: xenobox
+    timeout-minutes: 10
+    steps:
+      - name: make package
+        run: |
+          D="$GITHUB_WORKSPACE/qa-junit"; mkdir -p "$D/Sources/Lib" "$D/Tests/LibTests"; cd "$D"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Lib", platforms: [.macOS(.v14)],
+            products: [.library(name: "Lib", targets: ["Lib"])],
+            targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])
+          EOF
+          printf 'public func plus(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Lib/Plus.swift
+          cat > Tests/LibTests/T.swift <<'EOF'
+          import XCTest
+          @testable import Lib
+          final class T: XCTestCase {
+            func testA() { XCTAssertEqual(plus(1, 1), 2) }
+            func testB() { XCTAssertEqual(plus(2, 3), 5) }
+            func testWrong() { XCTAssertEqual(plus(2, 2), 5, "QA intentional") }
+          }
+          EOF
+      - name: swift test xunit
+        continue-on-error: true
+        run: |
+          cd "$GITHUB_WORKSPACE/qa-junit"
+          mkdir -p test-results
+          swift test --xunit-output test-results/swift-junit.xml 2>&1 | tail -4
+          echo "T xunit file=$(ls test-results/ | tr '\n' ' ') testcases=$(grep -c '<testcase' test-results/swift-junit.xml 2>/dev/null) failures=$(grep -c '<failure' test-results/swift-junit.xml 2>/dev/null)"
+      - name: xcodebuild test with result bundle
+        run: |
+          cd "$GITHUB_WORKSPACE/qa-junit"
+          set +e
+          xcodebuild test -scheme Lib -destination 'platform=macOS' -resultBundlePath "$GITHUB_WORKSPACE/qa-junit/test-results/Run.xcresult" 2>&1 | grep -E 'Executed|TEST' | tail -3
+          RC=${PIPESTATUS[0]}
+          echo "T xcresult exists=$([ -d test-results/Run.xcresult ] && echo yes || echo no) size=$(du -sh test-results/Run.xcresult 2>/dev/null | cut -f1)"
+          python3 - <<'EOF'
+          import xml.etree.ElementTree as ET
+          r=ET.Element("testsuites"); s=ET.SubElement(r,"testsuite",name="LibTests",tests="3",failures="1")
+          for n in ("testA","testB"): ET.SubElement(s,"testcase",classname="LibTests.T",name=n)
+          c=ET.SubElement(s,"testcase",classname="LibTests.T",name="testWrong",file="Tests/LibTests/T.swift",line="6")
+          ET.SubElement(c,"failure",message="XCTAssertEqual failed: (4) is not equal to (5) - QA intentional").text="T.swift:6"
+          ET.ElementTree(r).write("test-results/junit.xml")
+          EOF
+          echo "T wrote test-results/junit.xml"
+          exit $RC
