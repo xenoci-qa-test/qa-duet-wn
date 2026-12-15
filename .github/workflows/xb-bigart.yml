@@ -1,0 +1,36 @@
+name: xb-bigart
+on: workflow_dispatch
+jobs:
+  up:
+    runs-on: xenobox
+    timeout-minutes: 8
+    outputs:
+      sum: ${{ steps.m.outputs.sum }}
+    steps:
+      - id: m
+        name: make 200MB
+        run: |
+          mkdir -p big
+          python3 -c 'import os;open("big/blob.bin","wb").write(os.urandom(200*1024*1024))'
+          echo "sum=$(shasum -a 256 big/blob.bin | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "T up_start=$(date -u +%H:%M:%S)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: big
+          path: big/blob.bin
+          compression-level: 0
+      - run: echo "T up_end=$(date -u +%H:%M:%S)"
+  down:
+    needs: up
+    runs-on: xenobox
+    timeout-minutes: 8
+    steps:
+      - run: echo "T down_start=$(date -u +%H:%M:%S)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: big
+      - name: verify
+        run: |
+          S=$(shasum -a 256 blob.bin | cut -c1-16)
+          echo "T down_end=$(date -u +%H:%M:%S) size=$(stat -f %z blob.bin) match=$([ "$S" = "${{ needs.up.outputs.sum }}" ] && echo yes || echo no)"
+          [ "$S" = "${{ needs.up.outputs.sum }}" ]
