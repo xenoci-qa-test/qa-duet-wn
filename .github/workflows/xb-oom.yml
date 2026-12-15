@@ -10,15 +10,13 @@ jobs:
         run: |
           echo "T mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) start=$(date -u +%H:%M:%S)"
           python3 - <<'EOF'
-          import time
+          import os
           blocks = []
           for i in range(30):
-              blocks.append(bytearray(1024**3))
-              for j in range(0, len(blocks[-1]), 4096):
-                  blocks[-1][j] = 1
-              print(f"T allocated {i+1} GB", flush=True)
-          print("T survived 30 GB", flush=True)
+              blocks.append(os.urandom(1024**3))
+              print(f"T allocated {i+1} GB random", flush=True)
+          print("T survived 30 GB random", flush=True)
           EOF
       - name: after
         if: always()
-        run: echo "T after step, free pages $(vm_stat | awk '/free/{print $3}')"
+        run: echo "T after step $(date -u +%H:%M:%S)"
