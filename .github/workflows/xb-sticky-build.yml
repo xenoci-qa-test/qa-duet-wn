@@ -1,0 +1,30 @@
+name: xb-sticky-build
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: xenobox
+    timeout-minutes: 8
+    steps:
+      - name: make package
+        timeout-minutes: 1
+        run: |
+          D="$RUNNER_TEMP/sb"; mkdir -p "$D/Sources/Lib"; cd "$D"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Lib", platforms: [.macOS(.v14)],
+            products: [.library(name: "Lib", targets: ["Lib"])],
+            targets: [.target(name: "Lib")])
+          EOF
+          for i in $(seq 1 200); do
+            printf 'public struct S%d { public var v = %d; public init() {}; public func f() -> Int { v &* %d } }\n' $i $i $i > Sources/Lib/F$i.swift
+          done
+      - name: build on sticky disk
+        timeout-minutes: 5
+        run: |
+          cd "$RUNNER_TEMP/sb"
+          SP=/Users/admin/.xenoci-disk/qa-duet-wn-build
+          echo "T had_previous=$([ -d "$SP" ] && echo yes || echo no)"
+          S=$(date +%s)
+          swift build --scratch-path "$SP" 2>&1 | tail -2
+          echo "T build_seconds=$(( $(date +%s) - S ))"
