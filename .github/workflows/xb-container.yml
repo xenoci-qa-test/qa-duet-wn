@@ -1,16 +1,9 @@
 name: xb-container
 on: workflow_dispatch
 jobs:
-  in-container:
-    runs-on: xenobox
-    timeout-minutes: 5
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
     container: alpine:3.20
     steps:
-      - run: echo "T inside container $(cat /etc/os-release | head -1)"
-  docker-check:
-    runs-on: xenobox
-    timeout-minutes: 5
-    steps:
-      - run: |
-          echo "T docker=$(command -v docker || echo none) podman=$(command -v podman || echo none) colima=$(command -v colima || echo none)"
-          docker version --format '{{.Server.Version}}' 2>&1 | head -2 | sed 's/^/T docker server: /' || true
+      - run: echo "T should not run"
