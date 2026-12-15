@@ -1,0 +1,12 @@
+name: xb-spec
+on: workflow_dispatch
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - run: echo "T n=${{ matrix.n }} mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) cpu=$(sysctl -n hw.ncpu) xcodes=$(ls -d /Applications/Xcode_*.app | sed 's|.*/Xcode_||;s|.app||' | tr '\n' ',')"
