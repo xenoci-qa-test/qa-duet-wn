@@ -1,0 +1,15 @@
+name: xb-stickypar-check
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenobox
+    timeout-minutes: 4
+    steps:
+      - name: look
+        run: |
+          D=/Users/admin/.xenoci-disk/qa-duet-wn-par
+          B=0
+          [ -f "$D/a.txt" ] && B=$((B+1))
+          [ -f "$D/b.txt" ] && B=$((B+2))
+          echo "T bits=$B a=$(cat "$D/a.txt" 2>/dev/null) b=$(cat "$D/b.txt" 2>/dev/null)"
+          exit $((100+B))

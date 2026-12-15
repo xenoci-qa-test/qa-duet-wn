@@ -1,0 +1,17 @@
+name: xb-stickypar
+on: workflow_dispatch
+jobs:
+  w:
+    runs-on: xenobox
+    timeout-minutes: 4
+    strategy:
+      matrix:
+        who: [a, b]
+    steps:
+      - name: write
+        run: |
+          D=/Users/admin/.xenoci-disk/qa-duet-wn-par
+          mkdir -p "$D"
+          echo "${{ matrix.who }} $GITHUB_RUN_ID $(date -u +%H:%M:%S)" > "$D/${{ matrix.who }}.txt"
+          sleep 20
+          echo "T ${{ matrix.who }} wrote, dir has: $(ls "$D" | tr '\n' ' ')"
