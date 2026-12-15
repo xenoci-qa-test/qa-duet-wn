@@ -1,0 +1,36 @@
+name: xb-swifttest
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: make package
+        run: |
+          mkdir -p pkg/Sources/Calc pkg/Tests/CalcTests
+          cat > pkg/Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "Calc",
+            targets: [
+              .target(name: "Calc"),
+              .testTarget(name: "CalcTests", dependencies: ["Calc"])
+            ]
+          )
+          EOF
+          cat > pkg/Sources/Calc/Calc.swift <<'EOF'
+          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > pkg/Tests/CalcTests/CalcTests.swift <<'EOF'
+          import XCTest
+          @testable import Calc
+          final class CalcTests: XCTestCase {
+            func testAddWorks() { XCTAssertEqual(add(2, 2), 4) }
+            func testAddOnPurposeWrong() { XCTAssertEqual(add(2, 2), 5, "on purpose") }
+          }
+          EOF
+      - name: build
+        run: cd pkg && swift build 2>&1 | tail -5 && echo "T build done $(date -u +%H:%M:%S)"
+      - name: test
+        run: cd pkg && swift test
