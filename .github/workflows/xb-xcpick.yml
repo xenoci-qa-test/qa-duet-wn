@@ -1,0 +1,33 @@
+name: xb-xcpick
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - run: |
+          PICK=none
+          for A in /Applications/Xcode*.app; do
+            V=$("$A/Contents/Developer/usr/bin/xcodebuild" -version 2>/dev/null | head -1 | awk '{print $2}')
+            if [ "$V" = "26.5" ]; then PICK="$A"; break; fi
+          done
+          echo "PICK=$PICK" >> "$GITHUB_ENV"
+          echo "picked=$(basename "$PICK")" > "$RUNNER_TEMP/l"
+      - run: |
+          if [ "$PICK" = "none" ]; then
+            echo "T n=${{ matrix.n }} $(cat "$RUNNER_TEMP/l") result=no-real-26.5" > "$RUNNER_TEMP/l"
+            exit 0
+          fi
+          export DEVELOPER_DIR="$PICK/Contents/Developer"
+          printf 'print("hello from", 26.5)\n' > "$RUNNER_TEMP/m.swift"
+          S=$(date +%s)
+          xcrun swiftc "$RUNNER_TEMP/m.swift" -o "$RUNNER_TEMP/m"
+          OUT=$("$RUNNER_TEMP/m")
+          echo "T n=${{ matrix.n }} $(cat "$RUNNER_TEMP/l") swift=$(xcrun swift --version 2>&1 | grep -o 'version [0-9.]*' | head -1) compile=$(( $(date +%s) - S ))s out=$OUT" > "$RUNNER_TEMP/l"
+      - run: cat "$RUNNER_TEMP/l"
+      - run: |
+          grep -q 'no-real-26.5' "$RUNNER_TEMP/l" && { echo "::error::no real Xcode 26.5 on this Mac"; exit 1; } || true
