@@ -1,0 +1,18 @@
+name: xb-xccache2
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          cd "$RUNNER_TEMP"
+          git -c advice.detachedHead=false clone -q --depth 1 --branch 1.2.0 https://github.com/apple/swift-algorithms.git sa
+          cd sa
+          S=$(date +%s)
+          xcodebuild build -scheme swift-algorithms -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" > "$RUNNER_TEMP/b.log" 2>&1; R=$?
+          B=$(( $(date +%s) - S ))
+          H=$(grep -ci 'cache hit' "$RUNNER_TEMP/b.log"); M=$(grep -ci 'cache miss' "$RUNNER_TEMP/b.log")
+          echo "T other_workflow build1=${B}s rc=$R hitlines=$H misslines=$M mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))" > "$RUNNER_TEMP/l"
+      - if: always()
+        run: cat "$RUNNER_TEMP/l"
