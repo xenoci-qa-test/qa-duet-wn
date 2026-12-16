@@ -1,0 +1,39 @@
+name: xb-wipe2
+on: workflow_dispatch
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          echo seed > ~/Library/Caches/org.swift.swiftpm/xbseed-${{ github.run_id }}
+          mkdir -p ~/Library/Developer/Xcode/DerivedData/xbseed && echo seed > ~/Library/Developer/Xcode/DerivedData/xbseed/f
+  k:
+    needs: s
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.c.outputs.r }}
+    steps:
+      - id: c
+        run: echo "r=seed=$([ -f ~/Library/Caches/org.swift.swiftpm/xbseed-${{ github.run_id }} ] && echo yes || echo no) used=$(du -sm ~/.xenoci-disk | cut -f1)MB" >> "$GITHUB_OUTPUT"
+  a:
+    needs: k
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          d=~/Library/Developer/Xcode/DerivedData/xbwipe2
+          mkdir -p "$d"
+          for i in 1 2 3 4 5 6 7; do dd if=/dev/urandom of="$d/f$i" bs=1m count=512 2>/dev/null; done
+          echo "WA wrote $(du -sm "$d" | cut -f1)MB"
+  b:
+    needs: [k, a]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          K: ${{ needs.k.outputs.r }}
+        run: |
+          sd=$([ -f ~/Library/Caches/org.swift.swiftpm/xbseed-${{ github.run_id }} ] && echo yes || echo no)
+          dd=$([ -f ~/Library/Developer/Xcode/DerivedData/xbseed/f ] && echo yes || echo no)
+          big=$(du -sm ~/Library/Developer/Xcode/DerivedData/xbwipe2 2>/dev/null | cut -f1 || true)
+          rm -rf ~/Library/Developer/Xcode/DerivedData/xbwipe2
+          echo "WB before-big: $K | after-big: seed=$sd ddseed=$dd big=${big:-none} used=$(du -sm ~/.xenoci-disk | cut -f1)MB"
