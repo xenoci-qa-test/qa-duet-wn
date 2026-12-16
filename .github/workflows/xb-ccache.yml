@@ -1,0 +1,17 @@
+name: xb-ccache
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    steps:
+      - run: |
+          set +e
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 -q https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          b() { t0=$(date +%s); xcodebuild build -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath "$RUNNER_TEMP/dd$1" COMPILATION_CACHE_ENABLE_CACHING=YES > "$RUNNER_TEMP/c$1.log" 2>&1; echo "rc=$? $(( $(date +%s)-t0 ))s hits=$(grep -c -i 'cache hit' "$RUNNER_TEMP/c$1.log") miss=$(grep -c -i 'cache miss' "$RUNNER_TEMP/c$1.log")"; }
+          r1=$(b 1); r2=$(b 2)
+          env | grep -i -E 'COMPILATION_CACHE|CAS' | cut -d= -f1 | tr '\n' ',' > "$RUNNER_TEMP/n"
+          echo "CC first[$r1] second[$r2] envnames=$(cat "$RUNNER_TEMP/n")"
+          exit 0
