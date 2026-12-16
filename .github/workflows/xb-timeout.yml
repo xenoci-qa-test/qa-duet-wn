@@ -1,16 +1,17 @@
 name: xb-timeout
 on: workflow_dispatch
 jobs:
-  slow:
+  t:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 1
     steps:
-      - name: too slow
-        timeout-minutes: 1
-        run: |
-          echo "T start $(date -u +%H:%M:%S)"
-          sleep 120
-          echo "T should not reach"
-      - name: after
-        if: always()
-        run: echo "T after $(date -u +%H:%M:%S)"
+      - run: |
+          echo "TO start $(date -u +%H%M%S)"
+          sleep 180
+          echo "TO not-stopped $(date -u +%H%M%S)"
+  c:
+    needs: t
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "TO-C t=${{ needs.t.result }} at $(date -u +%H%M%S)"
