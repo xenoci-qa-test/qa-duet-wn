@@ -1,0 +1,11 @@
+name: xb-tinyto
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          echo "TINYTO start $(date -u +%H%M%S)"
+          sleep 150
+          echo "TINYTO not reached"
