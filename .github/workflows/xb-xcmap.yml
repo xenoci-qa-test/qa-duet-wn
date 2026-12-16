@@ -1,0 +1,27 @@
+name: xb-xcmap
+on: workflow_dispatch
+jobs:
+  x:
+    runs-on: xenobox-macos-latest
+    outputs:
+      m: ${{ steps.s.outputs.m }}
+    steps:
+      - id: s
+        run: |
+          m=""
+          for a in /Applications/Xcode*.app; do
+            n=$(basename "$a" .app | sed 's/Xcode_//')
+            pl=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$a/Contents/Info.plist" 2>/dev/null || echo ?)
+            xb=$(DEVELOPER_DIR="$a/Contents/Developer" xcodebuild -version 2>/dev/null | head -1 | sed 's/Xcode //' || echo ?)
+            lk=$([ -L "$a" ] && echo L || echo D)
+            m="$m $n=$pl/$xb/$lk"
+          done
+          echo "m=$m" >> "$GITHUB_OUTPUT"
+  p:
+    needs: x
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          M: ${{ needs.x.outputs.m }}
+        run: echo "XM$M"
