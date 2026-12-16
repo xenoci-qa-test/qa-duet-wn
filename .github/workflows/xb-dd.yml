@@ -1,19 +1,48 @@
 name: xb-dd
 on: workflow_dispatch
 jobs:
-  t:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 30
+    outputs:
+      r: ${{ steps.b.outputs.r }}
     steps:
-      - run: |
-          set +e
-          D=/Users/admin/.xenoci-disk/dd-countries
-          had=$( [ -d "$D/Build" ] && echo yes || echo no )
-          cd "$RUNNER_TEMP"
-          git clone --depth 1 -q https://github.com/nalexn/clean-architecture-swiftui app
-          cd app
-          t0=$(date +%s)
-          xcodebuild build-for-testing -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath "$D" > "$RUNNER_TEMP/b.log" 2>&1
-          rc=$?
-          echo "DD had=$had rc=$rc build=$(( $(date +%s)-t0 ))s size=$(du -sm "$D" 2>/dev/null | cut -f1)MB free=$(df -h /Users/admin/.xenoci-disk | tail -1 | awk '{print $4}')"
-          exit 0
+      - uses: actions/checkout@v4
+      - id: b
+        working-directory: swift-hello
+        run: |
+          dd=~/Library/Developer/Xcode/DerivedData
+          rm -rf "$dd"/swift-hello-*
+          sch=$(xcodebuild -list -json 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);w=d.get("workspace") or d.get("project");print(w["schemes"][0])' || echo none)
+          rc=0; s=$SECONDS
+          xcodebuild -scheme "$sch" -destination 'platform=macOS' build > /tmp/b.log 2>&1 || rc=$?
+          t=$((SECONDS-s))
+          echo "r=sch=$sch rc=$rc t=${t}s xc=$(xcodebuild -version | head -1) dd=$(ls -d "$dd"/swift-hello-* 2>/dev/null | wc -l | tr -d ' ') err=$(grep -m1 'error:' /tmp/b.log | tr '\n`' ' _' | cut -c1-150)" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.b.outputs.r }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        working-directory: swift-hello
+        run: |
+          dd=~/Library/Developer/Xcode/DerivedData
+          had=$(ls -d "$dd"/swift-hello-* 2>/dev/null | wc -l | tr -d ' ')
+          sch=$(xcodebuild -list -json 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);w=d.get("workspace") or d.get("project");print(w["schemes"][0])' || echo none)
+          rc=0; s=$SECONDS
+          xcodebuild -scheme "$sch" -destination 'platform=macOS' build > /tmp/b.log 2>&1 || rc=$?
+          t=$((SECONDS-s))
+          echo "r=had=$had rc=$rc t=${t}s xc=$(xcodebuild -version | head -1) err=$(grep -m1 'error:' /tmp/b.log | tr '\n`' ' _' | cut -c1-150)" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "DD-A $A"
+          echo "DD-B $B"
