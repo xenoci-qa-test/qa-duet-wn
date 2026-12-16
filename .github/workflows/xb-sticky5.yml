@@ -1,0 +1,51 @@
+name: xb-sticky5
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          set +e
+          D=/Users/admin/.xenoci-disk
+          prev=$(cat "$D/.xb-mark" 2>/dev/null || echo none)
+          echo "a$GITHUB_RUN_NUMBER" > "$D/.xb-mark"; sync
+          names=$(env | grep -i -E 'sticky|xenoci_disk' | cut -d= -f1 | tr '\n' ',')
+          echo "res=prev=$prev names=$names" >> "$GITHUB_OUTPUT"
+          exit 0
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          set +e
+          D=/Users/admin/.xenoci-disk
+          got=$(cat "$D/.xb-mark" 2>/dev/null || echo none)
+          echo "${got}+b" > "$D/.xb-mark"; sync
+          echo "res=got=$got t=$(date -u +%H%M%S)" >> "$GITHUB_OUTPUT"
+          exit 0
+  c:
+    needs: b
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          set +e
+          echo "res=got=$(cat /Users/admin/.xenoci-disk/.xb-mark 2>/dev/null || echo none) t=$(date -u +%H%M%S)" >> "$GITHUB_OUTPUT"
+          exit 0
+  r:
+    needs: [a, b, c]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "STK5 A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}] C[${{ needs.c.outputs.res }}]"
