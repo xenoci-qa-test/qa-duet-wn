@@ -1,0 +1,27 @@
+name: xb-ghcache3
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/c3
+          key: xb-gc3-${{ github.run_id }}
+      - run: |
+          mkdir -p "$RUNNER_TEMP/c3"
+          dd if=/dev/urandom of="$RUNNER_TEMP/c3/x.bin" bs=1m count=1 2>/dev/null
+          echo "GC3-A hit=[${{ steps.c.outputs.cache-hit }}]"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/c3
+          key: xb-gc3-${{ github.run_id }}
+      - run: echo "GC3-B hit=[${{ steps.c.outputs.cache-hit }}] size=$(du -sk "$RUNNER_TEMP/c3" 2>/dev/null | cut -f1)KB"
