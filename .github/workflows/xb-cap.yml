@@ -1,0 +1,37 @@
+name: xb-cap
+on: workflow_dispatch
+env:
+  DD: /Users/admin/Library/Developer/Xcode/DerivedData
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    outputs:
+      r: ${{ steps.p.outputs.r }}
+    steps:
+      - id: w
+        timeout-minutes: 4
+        run: |
+          d="$DD/xbcap"; rm -rf "$d"; mkdir -p "$d"; : > /tmp/prog
+          echo "start $(date -u +%H%M%S) free=$(df -m "$d" | tail -1 | awk '{print $4}')" >> /tmp/prog
+          for i in $(seq 1 16); do
+            rc=0; dd if=/dev/urandom of="$d/f$i" bs=1m count=512 2>/dev/null || rc=$?
+            echo "$i@$(date -u +%H%M%S) rc=$rc" >> /tmp/prog
+            [ "$rc" = 0 ] || break
+          done
+      - id: p
+        if: always()
+        run: echo "r=$(tr '\n' ' ' < /tmp/prog | tail -c 900)" >> "$GITHUB_OUTPUT"
+  c:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          RES: ${{ needs.a.result }}
+        run: |
+          sz=$(du -sm "$DD/xbcap" 2>/dev/null | cut -f1 || true)
+          echo "CAP a($RES): $A"
+          echo "CAP c: kept=${sz:-none}MB"
+          rm -rf "$DD/xbcap" "$DD"/xbq1 "$DD"/xbrace
