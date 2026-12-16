@@ -1,0 +1,35 @@
+name: xb-art
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    outputs:
+      sum: ${{ steps.m.outputs.sum }}
+    steps:
+      - id: m
+        run: |
+          mkdir -p "$RUNNER_TEMP/big"
+          dd if=/dev/urandom of="$RUNNER_TEMP/big/blob.bin" bs=1m count=300 2>/dev/null
+          echo "sum=$(shasum -a 256 "$RUNNER_TEMP/big/blob.bin" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: big
+          path: ${{ runner.temp }}/big/blob.bin
+          compression-level: 0
+          retention-days: 1
+      - run: echo "ART-UP t=$(( $(date +%s) - T0 ))s"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: big
+          path: ${{ runner.temp }}/dl
+      - run: |
+          s=$(shasum -a 256 "$RUNNER_TEMP/dl/blob.bin" | cut -c1-16)
+          echo "ART-DOWN t=$(( $(date +%s) - T0 ))s match=$([ "$s" = "${{ needs.a.outputs.sum }}" ] && echo yes || echo no)"
