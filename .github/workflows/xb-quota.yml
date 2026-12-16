@@ -1,0 +1,60 @@
+name: xb-quota
+on: workflow_dispatch
+env:
+  DD: /Users/admin/Library/Developer/Xcode/DerivedData
+  SP: /Users/admin/Library/Caches/org.swift.swiftpm
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo seed > "$SP/xbq-seed-${{ github.run_id }}"
+  q1:
+    needs: s
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.w.outputs.r }}
+    steps:
+      - id: w
+        run: |
+          seen="seed=$([ -f "$SP/xbq-seed-${{ github.run_id }}" ] && echo y || echo n)"
+          mkdir -p "$DD/xbq1"; for i in 1 2 3 4 5 6; do dd if=/dev/urandom of="$DD/xbq1/f$i" bs=1m count=512 2>/dev/null; done
+          echo "r=$seen" >> "$GITHUB_OUTPUT"
+  q2:
+    needs: q1
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.w.outputs.r }}
+    steps:
+      - id: w
+        run: |
+          seen="seed=$([ -f "$SP/xbq-seed-${{ github.run_id }}" ] && echo y || echo n) q1=$(du -sm "$DD/xbq1" 2>/dev/null | cut -f1 || echo 0)"
+          mkdir -p "$DD/xbq2"; for i in 1 2 3 4 5 6; do dd if=/dev/urandom of="$DD/xbq2/f$i" bs=1m count=512 2>/dev/null; done
+          echo "r=$seen" >> "$GITHUB_OUTPUT"
+  q3:
+    needs: q2
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.w.outputs.r }}
+    steps:
+      - id: w
+        run: |
+          seen="seed=$([ -f "$SP/xbq-seed-${{ github.run_id }}" ] && echo y || echo n) q1=$(du -sm "$DD/xbq1" 2>/dev/null | cut -f1 || echo 0) q2=$(du -sm "$DD/xbq2" 2>/dev/null | cut -f1 || echo 0)"
+          mkdir -p "$DD/xbq3"; for i in 1 2 3 4 5 6; do dd if=/dev/urandom of="$DD/xbq3/f$i" bs=1m count=512 2>/dev/null; done
+          echo "r=$seen" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [q1, q2, q3]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          R1: ${{ needs.q1.outputs.r }}
+          R2: ${{ needs.q2.outputs.r }}
+          R3: ${{ needs.q3.outputs.r }}
+        run: |
+          fin="seed=$([ -f "$SP/xbq-seed-${{ github.run_id }}" ] && echo y || echo n)"
+          for n in 1 2 3; do fin="$fin q$n=$(du -sm "$DD/xbq$n" 2>/dev/null | cut -f1 || echo 0)"; done
+          rm -rf "$DD"/xbq1 "$DD"/xbq2 "$DD"/xbq3
+          echo "QT q1-saw: $R1"
+          echo "QT q2-saw: $R2"
+          echo "QT q3-saw: $R3"
+          echo "QT end: $fin"
