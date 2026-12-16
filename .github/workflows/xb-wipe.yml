@@ -1,0 +1,26 @@
+name: xb-wipe
+on: workflow_dispatch
+jobs:
+  w:
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.s.outputs.r }}
+    steps:
+      - id: s
+        run: |
+          sp=~/Library/Caches/org.swift.swiftpm
+          dd=~/Library/Developer/Xcode/DerivedData
+          spm=$(ls "$sp" 2>/dev/null | grep -c '^xb' || true)
+          ddl=$(ls "$dd" 2>/dev/null | tr '\n' ' ' | cut -c1-200)
+          ws=$(ls -A "$GITHUB_WORKSPACE" 2>/dev/null | tr '\n' ' ' | cut -c1-200)
+          used=$(du -sm ~/.xenoci-disk 2>/dev/null | cut -f1)
+          free=$(df -m ~/.xenoci-disk | tail -1 | awk '{print $4}')
+          echo "r=spmxb=$spm used=${used}MB free=${free}MB dd=[$ddl] ws=[$ws]" >> "$GITHUB_OUTPUT"
+  p:
+    needs: w
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          R: ${{ needs.w.outputs.r }}
+        run: echo "WP $R"
