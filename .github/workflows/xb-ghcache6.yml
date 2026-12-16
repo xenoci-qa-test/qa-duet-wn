@@ -1,0 +1,38 @@
+name: xb-ghcache6
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          rm -rf ~/xb6tilde ~/xb6full; mkdir -p ~/xb6tilde ~/xb6full
+          dd if=/dev/urandom of=$HOME/xb6tilde/x.bin bs=1m count=1 2>/dev/null
+          dd if=/dev/urandom of=$HOME/xb6full/x.bin bs=1m count=1 2>/dev/null
+      - uses: actions/cache/save@v4
+        with:
+          path: ~/xb6tilde
+          key: xb-gc6-tilde-${{ github.run_id }}
+      - uses: actions/cache/save@v4
+        with:
+          path: /Users/admin/xb6full
+          key: xb-gc6-full-${{ github.run_id }}
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: rm -rf ~/xb6tilde ~/xb6full
+      - id: t
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/xb6tilde
+          key: xb-gc6-tilde-${{ github.run_id }}
+      - id: f
+        uses: actions/cache/restore@v4
+        with:
+          path: /Users/admin/xb6full
+          key: xb-gc6-full-${{ github.run_id }}
+      - run: |
+          W="$GITHUB_WORKSPACE"
+          echo "GC6-B tilde=[${{ steps.t.outputs.cache-hit }}] full=[${{ steps.f.outputs.cache-hit }}] ws=$W wslink=$(readlink "$W" || echo none) uplink=$(readlink "$(dirname "$W")" || echo none) real=$(cd "$W" && pwd -P)"
