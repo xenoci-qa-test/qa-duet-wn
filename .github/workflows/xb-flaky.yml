@@ -1,0 +1,20 @@
+name: xb-flaky
+on: workflow_dispatch
+env:
+  SP: /Users/admin/Library/Caches/org.swift.swiftpm
+jobs:
+  f:
+    runs-on: xenobox-macos-latest
+    steps:
+      - name: attempt
+        env:
+          ATT: ${{ github.run_attempt }}
+        run: |
+          prev=$(ls "$SP"/xbflaky-* 2>/dev/null | tr '\n' ' ' || true)
+          echo "FLAKY attempt=$ATT prev=[${prev}]"
+          echo "$ATT" > "$SP/xbflaky-${{ github.run_id }}-$ATT"
+          if [ "$ATT" = "1" ]; then
+            echo "error: intentional failure on first attempt (QA)" >&2
+            exit 7
+          fi
+          echo "FLAKY passed on attempt $ATT"
