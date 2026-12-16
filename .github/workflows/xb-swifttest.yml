@@ -1,39 +1,45 @@
 name: xb-swifttest
 on: workflow_dispatch
 jobs:
-  t:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    outputs:
+      r: ${{ steps.t.outputs.r }}
     steps:
-      - name: make package
+      - id: t
         run: |
-          mkdir -p pkg/Sources/Calc pkg/Tests/CalcTests
-          cat > pkg/Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(
-            name: "Calc",
-            targets: [
-              .target(name: "Calc"),
-              .testTarget(name: "CalcTests", dependencies: ["Calc"])
-            ]
-          )
-          EOF
-          cat > pkg/Sources/Calc/Calc.swift <<'EOF'
-          public func plus(_ a: Int, _ b: Int) -> Int { a + b }
-          EOF
-          cat > pkg/Tests/CalcTests/CalcTests.swift <<'EOF'
-          import XCTest
-          @testable import Calc
-          final class CalcTests: XCTestCase {
-            func testPlusWorks() { XCTAssertEqual(Calc.plus(2, 2), 4) }
-            func testPlusOnPurposeWrong() { XCTAssertEqual(Calc.plus(2, 2), 5, "on purpose") }
-          }
-          EOF
-      - name: build
+          cd "$GITHUB_WORKSPACE"
+          had=$([ -d sa ] && echo yes || echo no)
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa; s=$(date +%s); rc=0
+          swift test > /tmp/t.log 2>&1 || rc=$?
+          e=$(date +%s)
+          sz=$(du -sm .build 2>/dev/null | cut -f1 || true)
+          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB last=$(tail -1 /tmp/t.log | tr -cd '[:alnum:] .:')" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.t.outputs.r }}
+    steps:
+      - id: t
         run: |
-          cd pkg
-          swift build --build-tests
-          echo "T build done $(date -u +%H:%M:%S)"
-      - name: test
-        run: cd pkg && swift test
+          cd "$GITHUB_WORKSPACE"
+          had=$([ -d sa ] && echo yes || echo no)
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa; s=$(date +%s); rc=0
+          swift test > /tmp/t.log 2>&1 || rc=$?
+          e=$(date +%s)
+          sz=$(du -sm .build 2>/dev/null | cut -f1 || true)
+          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB last=$(tail -1 /tmp/t.log | tr -cd '[:alnum:] .:')" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "ST a: $A"
+          echo "ST b: $B"
