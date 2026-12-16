@@ -1,0 +1,37 @@
+name: xb-ws
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          W="$GITHUB_WORKSPACE"
+          pre=$(ls -A "$W" | tr '\n' ',' | cut -c1-200)
+          mk=$(cat "$W/.xbmark" 2>/dev/null || echo none)
+          real=$(cd "$W/.." && pwd -P)
+          echo "${{ github.run_id }}-a" > "$W/.xbmark"
+          echo "res=pre=[$pre] mk=$mk real=$real" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          W="$GITHUB_WORKSPACE"
+          pre=$(ls -A "$W" | tr '\n' ',' | cut -c1-200)
+          mk=$(cat "$W/.xbmark" 2>/dev/null || echo none)
+          echo "${{ github.run_id }}-b" > "$W/.xbmark"
+          echo "res=pre=[$pre] mk=$mk" >> "$GITHUB_OUTPUT"
+  r:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "WS A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}]"
