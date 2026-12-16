@@ -1,0 +1,24 @@
+name: xb-ddpar2
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        k: [x1, x2]
+    steps:
+      - run: |
+          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui "${{ matrix.k }}" && cd "${{ matrix.k }}"
+          P=$(ls -d *.xcodeproj | head -1); S=$(xcodebuild -list -project "$P" -json | jq -r '.project.schemes[0]')
+          xcodebuild build -project "$P" -scheme "$S" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet >/dev/null 2>&1; rc=$?
+          B=$(xcodebuild -project "$P" -scheme "$S" -showBuildSettings 2>/dev/null | awk -F' = ' '/ BUILD_DIR = /{print $2; exit}')
+          d=$(echo "$B" | sed 's#.*/DerivedData/##; s#/.*##')
+          echo "DDPAR2 k=${{ matrix.k }} rc=$rc dir=$d"
+  c:
+    needs: p
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          D=/Users/admin/Library/Developer/Xcode/DerivedData
+          echo "DDPAR2-C n=$(ls "$D/" | grep -c Countries) dirs=$(ls "$D/" | grep Countries | sed 's/CountriesSwiftUI-//' | cut -c1-6 | tr '\n' ',')"
