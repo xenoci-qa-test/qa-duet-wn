@@ -1,0 +1,19 @@
+name: xb-dd
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    steps:
+      - run: |
+          set +e
+          D=/Users/admin/.xenoci-disk/dd-countries
+          had=$( [ -d "$D/Build" ] && echo yes || echo no )
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 -q https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          t0=$(date +%s)
+          xcodebuild build-for-testing -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath "$D" > "$RUNNER_TEMP/b.log" 2>&1
+          rc=$?
+          echo "DD had=$had rc=$rc build=$(( $(date +%s)-t0 ))s size=$(du -sm "$D" 2>/dev/null | cut -f1)MB free=$(df -h /Users/admin/.xenoci-disk | tail -1 | awk '{print $4}')"
+          exit 0
