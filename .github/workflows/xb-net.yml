@@ -1,24 +1,12 @@
 name: xb-net
 on: workflow_dispatch
 jobs:
-  t:
+  n:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 6
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2]
+    timeout-minutes: 10
     steps:
       - run: |
-          OUT="T n=${{ matrix.n }}"
-          m() {
-            R=$(curl -sL -o /dev/null --max-time 60 -w '%{http_code} %{size_download} %{time_total} %{speed_download}' "$2" || echo "ERR 0 0 0")
-            set -- "$1" $R
-            OUT="$OUT $1:$2/$(( ${3%.*} / 1048576 ))MB/${4}s/$(( ${5%.*} / 1048576 ))MBps"
-          }
-          m gh https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_macOS_arm64.zip
-          m npm https://registry.npmjs.org/typescript/-/typescript-5.7.2.tgz
-          m pypi https://files.pythonhosted.org/packages/source/n/numpy/numpy-2.2.0.tar.gz
-          m swift https://codeload.github.com/apple/swift-nio/tar.gz/refs/tags/2.77.0
-          echo "$OUT" > "$RUNNER_TEMP/l"
-      - run: cat "$RUNNER_TEMP/l"
+          U="https://speed.cloudflare.com/__down?bytes=104857600"
+          via=$(curl -s -o /dev/null -w "%{http_code} %{speed_download} %{time_total}" --max-time 180 "$U" || echo fail)
+          direct=$(curl -s -o /dev/null -w "%{http_code} %{speed_download} %{time_total}" --max-time 180 --noproxy '*' "$U" || echo fail)
+          echo "NET via=[$via] direct=[$direct] proxy=${HTTPS_PROXY%%@*}"
