@@ -1,0 +1,30 @@
+name: xb-buildtest2
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          set +e
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 -q https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          P=$(ls -d *.xcodeproj | head -1); S=$(basename "$P" .xcodeproj)
+          schemes=$(xcodebuild -list -project "$P" 2>/dev/null | sed -n '/Schemes:/,$p' | tail -n +2 | tr -s ' \n' ',' | head -c 120)
+          xcodebuild test -project "$P" -scheme "$S" -destination 'platform=iOS Simulator,name=iPhone 17' -resultBundlePath "$RUNNER_TEMP/r.xcresult" > "$RUNNER_TEMP/b.log" 2>&1
+          rc=$?
+          tests=$(xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/r.xcresult" 2>/dev/null | jq -c '{p:.passedTests,f:.failedTests,s:.skippedTests}' 2>/dev/null)
+          failed=$(xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/r.xcresult" 2>/dev/null | jq -r '[..|objects|select(.result?=="Failed" and .nodeType?=="Test Case")|.name]|unique|.[:5]|join(";")' 2>/dev/null)
+          err=$(grep -E 'error:|failed \(' "$RUNNER_TEMP/b.log" | head -3 | cut -c1-160 | tr '\n' '|')
+          echo "res=rc=$rc schemes=$schemes tests=$tests failed=$failed err=$err" >> "$GITHUB_OUTPUT"
+          exit $rc
+  r:
+    needs: t
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "BT2 ${{ needs.t.outputs.res }}"
