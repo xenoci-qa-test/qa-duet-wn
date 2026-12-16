@@ -1,0 +1,18 @@
+name: xb-xcver
+on: workflow_dispatch
+jobs:
+  x:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "XCV apps=$(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ',') default=$(xcodebuild -version 2>&1 | head -1)"
+          rc=0; sudo xcode-select -s /Applications/Xcode_26.2.app 2>&1 | head -1 || rc=$?
+          echo "XCV select rc=$rc path=$(xcode-select -p) ver=$(xcodebuild -version 2>&1 | head -1)"
+          echo "XCV devdir ver=$(DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer xcodebuild -version 2>&1 | head -1)"
+      - id: sx
+        continue-on-error: true
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.2'
+      - run: echo "XCV setupxcode outcome=${{ steps.sx.outcome }} path=$(xcode-select -p) ver=$(xcodebuild -version 2>&1 | head -1)"
