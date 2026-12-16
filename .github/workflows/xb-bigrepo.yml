@@ -1,26 +1,48 @@
 name: xb-bigrepo
 on: workflow_dispatch
 jobs:
-  t:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    outputs:
+      r: ${{ steps.g.outputs.r }}
     steps:
-      - run: |
-          set +e
-          cd "$RUNNER_TEMP"
-          F0=$(df -g . | awk 'NR==2{print $4}')
-          T0=$(date +%s)
-          git clone -q --depth 1 https://github.com/apple/swift.git s1 2> e1.txt; R1=$?
-          T1=$(date +%s)
-          S1=$(du -sm s1 2>/dev/null | cut -f1); N1=$(git -C s1 ls-files 2>/dev/null | wc -l | tr -d ' ')
-          rm -rf s1
-          git clone -q --filter=blob:none --no-checkout https://github.com/apple/swift.git s2 2> e2.txt; R2=$?
-          T2=$(date +%s)
-          S2=$(du -sm s2 2>/dev/null | cut -f1); C2=$(git -C s2 rev-list --count HEAD 2>/dev/null)
-          F1=$(df -g . | awk 'NR==2{print $4}')
-          rm -rf s2
-          E=$(cat e1.txt e2.txt | tail -2 | tr '\n' ' ' | head -c 80)
-          echo "BIG free=${F0}G shallow rc=$R1 $((T1-T0))s ${S1}MB files=$N1 | blobless rc=$R2 $((T2-T1))s ${S2}MB commits=$C2 | free_after=${F1}G err=[$E]" > l
-          exit 0
-      - if: always()
-        run: cat "$RUNNER_TEMP/l"
+      - id: g
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          had=$([ -d wp/.git ] && echo yes || echo no)
+          s=$(date +%s); rc=0
+          [ -d wp/.git ] || git clone -q https://github.com/wikimedia/wikipedia-ios wp || rc=$?
+          c=$(date +%s)
+          sz=$(du -sm wp 2>/dev/null | cut -f1 || true)
+          n=$(find wp -type f 2>/dev/null | wc -l | tr -d ' ')
+          l0=$(date +%s); lrc=0
+          (cd wp && xcodebuild -list -project Wikipedia.xcodeproj > /tmp/l.log 2>&1) || lrc=$?
+          l1=$(date +%s)
+          echo "r=had=$had clone_rc=$rc clone=$((c-s))s size=${sz}MB files=$n list_rc=$lrc list=$((l1-l0))s" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.g.outputs.r }}
+    steps:
+      - id: g
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          had=$([ -d wp/.git ] && echo yes || echo no)
+          s=$(date +%s); rc=0
+          [ -d wp/.git ] || git clone -q https://github.com/wikimedia/wikipedia-ios wp || rc=$?
+          (cd wp && git fetch -q origin) || true
+          c=$(date +%s)
+          sz=$(du -sm wp 2>/dev/null | cut -f1 || true)
+          echo "r=had=$had clone_rc=$rc clone_or_fetch=$((c-s))s size=${sz}MB" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "BR a: $A"
+          echo "BR b: $B"
