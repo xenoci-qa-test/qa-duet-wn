@@ -1,0 +1,29 @@
+name: xb-ddpar
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        k: [1, 2]
+    steps:
+      - run: |
+          D=/Users/admin/Library/Developer/Xcode/DerivedData
+          ls -ld "$D"
+          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app && cd app
+          P=$(ls -d *.xcodeproj | head -1); S=$(xcodebuild -list -project "$P" -json | jq -r '.project.schemes[0]')
+          t0=$(date +%s); xcodebuild build -project "$P" -scheme "$S" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet >/dev/null 2>&1; rc=$?; t1=$(date +%s)
+          echo "DDPAR k=${{ matrix.k }} rc=$rc t=$((t1-t0))s"
+  c:
+    needs: p
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          D=/Users/admin/Library/Developer/Xcode/DerivedData
+          link=$(readlink "$D" || echo none)
+          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app && cd app
+          P=$(ls -d *.xcodeproj | head -1); S=$(xcodebuild -list -project "$P" -json | jq -r '.project.schemes[0]')
+          t0=$(date +%s); xcodebuild build -project "$P" -scheme "$S" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet >/dev/null 2>&1; rc=$?; t1=$(date +%s)
+          echo "DDPAR-C link=$link n=$(ls "$D/" | grep -c Countries) rc=$rc t=$((t1-t0))s"
