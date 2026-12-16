@@ -1,0 +1,48 @@
+name: xb-xcver2
+on: workflow_dispatch
+jobs:
+  x:
+    runs-on: xenobox-macos-latest
+    outputs:
+      apps: ${{ steps.l.outputs.apps }}
+      def: ${{ steps.d.outputs.r }}
+      sel: ${{ steps.s.outputs.r }}
+      dev: ${{ steps.e.outputs.r }}
+      sx: ${{ steps.x.outputs.r }}
+    steps:
+      - id: l
+        run: echo "apps=$(ls -d /Applications/Xcode*.app | xargs -n1 basename | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - id: d
+        run: echo "r=$(xcode-select -p) | $(xcodebuild -version | head -1)" >> "$GITHUB_OUTPUT"
+      - id: s
+        run: |
+          rc=0; sudo xcode-select -s /Applications/Xcode_26.2.app 2>&1 || rc=$?
+          echo "r=rc=$rc $(xcode-select -p) | $(xcodebuild -version | head -1)" >> "$GITHUB_OUTPUT"
+      - id: e
+        run: |
+          v=$(DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer xcodebuild -version | head -1)
+          p=$(readlink -f /Applications/Xcode_26.2.app || echo none)
+          echo "r=$v | real=$p" >> "$GITHUB_OUTPUT"
+      - uses: maxim-lobanov/setup-xcode@v1
+        continue-on-error: true
+        with:
+          xcode-version: '26.2'
+      - id: x
+        run: echo "r=$(xcode-select -p) | $(xcodebuild -version | head -1)" >> "$GITHUB_OUTPUT"
+  p:
+    needs: x
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          APPS: ${{ needs.x.outputs.apps }}
+          DEF: ${{ needs.x.outputs.def }}
+          SEL: ${{ needs.x.outputs.sel }}
+          DEV: ${{ needs.x.outputs.dev }}
+          SX: ${{ needs.x.outputs.sx }}
+        run: |
+          echo "XV apps=[$APPS]"
+          echo "XV default: $DEF"
+          echo "XV xcode-select: $SEL"
+          echo "XV DEVELOPER_DIR: $DEV"
+          echo "XV setup-xcode: $SX"
