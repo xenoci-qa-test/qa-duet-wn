@@ -1,15 +1,36 @@
 name: xb-sticky3
 on: workflow_dispatch
 jobs:
-  s:
-    runs-on: xenobox
-    timeout-minutes: 4
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - name: write marker
+      - id: s
         run: |
-          mkdir -p qa-sticky3
-          echo "run $GITHUB_RUN_ID at $(date -u +%H:%M:%S)" > qa-sticky3/marker.txt
-          echo "::notice::sticky3 wrote $(cat qa-sticky3/marker.txt)"
+          set +e
+          M=$(mount | grep -v -E ' on /(System|dev|private/var/vm)|devfs|autofs' | awk '{print $3}' | tr '\n' ',')
+          R=$(ls -la /Users/admin/.xenoci-repo-disk 2>&1 | awk '{print $NF}' | tr '\n' ',' | head -c 300)
+          P=""; for d in $(mount | awk '{print $3}' | grep -E -i 'sticky|xeno|Volumes'); do echo "a-$GITHUB_RUN_ID" > "$d/.xb-mark" 2>/dev/null && P="$P$d,"; done
+          echo "res=mounts=$M repodisk=$R wrote=$P uuid=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | tail -c 7)" >> "$GITHUB_OUTPUT"
+          exit 0
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          set +e
+          F=""; for d in $(mount | awk '{print $3}' | grep -E -i 'sticky|xeno|Volumes'); do F="$F$d=$(cat "$d/.xb-mark" 2>/dev/null || echo none),"; done
+          echo "res=found=$F uuid=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | tail -c 7)" >> "$GITHUB_OUTPUT"
+          exit 0
+  r:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "STK3 A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}]"
