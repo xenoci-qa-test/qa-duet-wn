@@ -1,0 +1,39 @@
+name: xb-pods
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          cd "$RUNNER_TEMP"
+          v=$(pod --version 2>/dev/null || echo none)
+          l1=$(readlink ~/Library/Caches/CocoaPods || echo dir); l2=$(readlink ~/.cocoapods || echo dir)
+          had=$(ls ~/.cocoapods/repos/trunk 2>/dev/null | wc -l | tr -d ' ')
+          t0=$(date +%s); rc=0; pod spec which Alamofire >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
+          after=$(ls ~/.cocoapods/repos/trunk 2>/dev/null | wc -l | tr -d ' ')
+          echo "res=v=$v l1=${l1##*/.xenoci-disk/} l2=${l2##*/.xenoci-disk/} had=$had after=$after rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          cd "$RUNNER_TEMP"
+          l2=$(readlink ~/.cocoapods || echo dir)
+          had=$(ls ~/.cocoapods/repos/trunk 2>/dev/null | wc -l | tr -d ' ')
+          t0=$(date +%s); rc=0; pod spec which Alamofire >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
+          echo "res=l2=${l2##*/.xenoci-disk/} had=$had rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
+  r:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "PODS A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}]"
