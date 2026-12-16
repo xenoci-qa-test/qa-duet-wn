@@ -8,13 +8,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - run: |
+          set +e
           t(){ local a=$(python3 -c 'import time;print(time.time())'); "$@" >/dev/null 2>&1; local b=$(python3 -c 'import time;print(time.time())'); echo "T $b $a $*" | awk '{printf "T %.2f", $2-$3; $1=$2=$3=""; print $0}'; }
-          env | grep -i -E '^(https?_proxy|no_proxy|all_proxy|DEVELOPER_DIR)=' | sed 's/=.*@/=***@/'
+          echo "PATH=$PATH"; ulimit -u; sysctl -n kern.maxprocperuid
+          command -v xcrun xcodebuild
           t xcodebuild -version
-          t env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY xcodebuild -version
-          t env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY xcrun simctl list devices -j
-          t env -i HOME=$HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -version
-          t env -i HOME=$HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin xcrun simctl list devices -j
-          t /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -version
-          t plutil -p /Applications/Xcode.app/Contents/version.plist
-          ( xcodebuild -version >/dev/null & P=$!; sleep 4; sample $P 1 -file /tmp/xs.txt >/dev/null 2>&1; wait $P ); grep -E 'Thread_|^ +[0-9]+ ' /tmp/xs.txt | head -50
+          t /usr/bin/xcodebuild -version
+          t /usr/bin/xcrun simctl list devices -j
+          t xcrun simctl list devices -j
+          P2=$(printf %s "$PATH" | tr : '\n' | grep -v xenoci-xcode-cache | paste -sd: -)
+          t env PATH="$P2" xcodebuild -version
+          t env PATH="$P2" xcrun simctl list devices -j
+          ( xcrun --find xcrun >/dev/null 2>&1 & ); sleep 2; echo "BASH_WRAPPERS $(pgrep -f xenoci-xcode-cache/bin/xcrun | wc -l)"; sleep 12
+          cat "$HOME/.xenoci-xcode-cache/bin/xcrun"
