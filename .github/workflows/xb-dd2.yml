@@ -1,0 +1,55 @@
+name: xb-dd2
+on: workflow_dispatch
+env:
+  P: /Users/admin/xbdd2/Big
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.b.outputs.r }}
+    steps:
+      - id: b
+        run: |
+          rm -rf ~/Library/Developer/Xcode/DerivedData/Big-* "$P"
+          mkdir -p "$P/Sources/Big"
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Big", platforms: [.macOS(.v13)], products: [.library(name: "Big", targets: ["Big"])], targets: [.target(name: "Big")])\n' > "$P/Package.swift"
+          for i in $(seq 1 300); do
+            f="$P/Sources/Big/F$i.swift"
+            echo "public struct S$i<T: Comparable> { public var v: [T]; public init(_ v: [T]) { self.v = v }" > "$f"
+            for j in $(seq 1 15); do
+              echo "  public func m$j(_ x: T) -> [T] { v.filter { \$0 > x }.sorted().map { \$0 }.reversed().compactMap { Optional(\$0) } }" >> "$f"
+            done
+            echo "}" >> "$f"
+          done
+          find "$P" -exec touch -t 202601010000 {} +
+          cd "$P"
+          rc=0; s=$SECONDS
+          xcodebuild -scheme Big -destination 'platform=macOS' build > /tmp/b.log 2>&1 || rc=$?
+          echo "r=rc=$rc t=$((SECONDS-s))s dd=$(ls -d ~/Library/Developer/Xcode/DerivedData/Big-* 2>/dev/null | wc -l | tr -d ' ') err=$(grep -m1 'error:' /tmp/b.log | tr '\n`' ' _' | cut -c1-150)" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.b.outputs.r }}
+    steps:
+      - id: b
+        run: |
+          had=$(ls -d ~/Library/Developer/Xcode/DerivedData/Big-* 2>/dev/null | wc -l | tr -d ' ')
+          src=$(ls "$P/Sources/Big" 2>/dev/null | wc -l | tr -d ' ')
+          cd "$P" 2>/dev/null || { echo "r=had=$had src=$src nopkg" >> "$GITHUB_OUTPUT"; exit 0; }
+          rc=0; s=$SECONDS
+          xcodebuild -scheme Big -destination 'platform=macOS' build > /tmp/b.log 2>&1 || rc=$?
+          comp=$(grep -c 'SwiftCompile\|CompileSwift ' /tmp/b.log || true)
+          echo "r=had=$had src=$src rc=$rc t=$((SECONDS-s))s compiles=$comp" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "DD2-A $A"
+          echo "DD2-B $B"
