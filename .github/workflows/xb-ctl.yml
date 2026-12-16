@@ -1,0 +1,28 @@
+name: xb-ctl
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: ${{ github.repository }}
+    steps:
+      - run: |
+          set +e
+          st() { gh run view "$1" -R "$R" --json status,conclusion,attempt -q '"\(.status)/\(.conclusion)/a\(.attempt)"' 2>&1 | head -c 80; }
+          before=$(gh run list -R "$R" -w xb-cancel -L 1 --json databaseId -q '.[0].databaseId')
+          gh workflow run xb-cancel.yml -R "$R" --ref main; d=$?
+          for i in $(seq 1 12); do sleep 5; id=$(gh run list -R "$R" -w xb-cancel -L 1 --json databaseId -q '.[0].databaseId'); [ "$id" != "$before" ] && break; done
+          sleep 60; s1=$(st "$id")
+          gh run cancel "$id" -R "$R"; c=$?
+          for i in $(seq 1 24); do sleep 5; s2=$(st "$id"); case "$s2" in completed*) break;; esac; done
+          t2=$i
+          gh run rerun "$id" -R "$R"; rr=$?
+          sleep 40; s3=$(st "$id")
+          gh run cancel "$id" -R "$R"; sleep 30; s4=$(st "$id")
+          echo "CTL dispatch=$d id=$id at60=$s1 cancel=$c after=$s2 waited=$((t2*5))s rerun=$rr at40=$s3 end=$s4"
+          exit 0
