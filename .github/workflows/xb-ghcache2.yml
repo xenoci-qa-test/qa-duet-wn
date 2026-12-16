@@ -1,0 +1,38 @@
+name: xb-ghcache2
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          mkdir -p "$RUNNER_TEMP/small" "$RUNNER_TEMP/big"
+          dd if=/dev/urandom of="$RUNNER_TEMP/small/s.bin" bs=1m count=1 2>/dev/null
+          dd if=/dev/urandom of="$RUNNER_TEMP/big/b.bin" bs=1m count=300 2>/dev/null
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/small
+          key: xb-gc2-small-${{ github.run_id }}
+      - run: echo "T1=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/big
+          key: xb-gc2-big-${{ github.run_id }}
+      - run: echo "GC2-SAVE small=$((T1-T0))s big=$(( $(date +%s) - T1 ))s"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - id: s
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/small
+          key: xb-gc2-small-${{ github.run_id }}
+      - id: g
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/big
+          key: xb-gc2-big-${{ github.run_id }}
+      - run: echo "GC2-RESTORE small=[${{ steps.s.outputs.cache-hit }} $(du -sk "$RUNNER_TEMP/small" 2>/dev/null | cut -f1)KB] big=[${{ steps.g.outputs.cache-hit }} $(du -sm "$RUNNER_TEMP/big" 2>/dev/null | cut -f1)MB]"
