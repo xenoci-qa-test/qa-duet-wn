@@ -1,32 +1,41 @@
 name: xb-sticky2
 on: workflow_dispatch
 jobs:
-  s:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     outputs:
-      line: ${{ steps.c.outputs.line }}
+      res: ${{ steps.s.outputs.res }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          clean: false
-      - name: check and leave marks
-        id: c
+      - id: s
         run: |
-          UM=$(cat untracked-mark.txt 2>/dev/null || echo none)
-          BD=$( [ -d pkg2/.build ] && echo yes || echo no )
-          mkdir -p pkg2/Sources/P
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "P", targets: [.target(name: "P")])\n' > pkg2/Package.swift
-          echo 'public let p = 1' > pkg2/Sources/P/P.swift
-          S=$(date -u +%s)
-          (cd pkg2 && swift build > /dev/null 2>&1)
-          B=$(( $(date -u +%s) - S ))
-          NOW=$(date -u +%H:%M:%S)
-          echo "$NOW" > untracked-mark.txt
-          echo "line=T now=$NOW untracked_mark=$UM build_dir_before=$BD build_secs=$B files=$(ls -A | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
-  r:
-    needs: s
+          set +e
+          W="$GITHUB_WORKSPACE/.xb-mark"; H="$HOME/.xb-mark"; T="$RUNNER_TEMP/../.xb-mark"
+          me="r${GITHUB_RUN_NUMBER}a-$(hostname -s | tail -c 9)-$(date -u +%H%M%S)"
+          echo "res=me=$me ws=$(cat "$W" 2>/dev/null || echo none) home=$(cat "$H" 2>/dev/null || echo none) tmp=$(cat "$T" 2>/dev/null || echo none) ws_path=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
+          echo "$me" > "$W"; echo "$me" > "$H"; echo "$me" > "$T"
+          exit 0
+  b:
+    needs: a
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
     steps:
-      - run: echo "${{ needs.s.outputs.line }}"
+      - uses: actions/checkout@v4
+        with: {clean: false}
+      - id: s
+        run: |
+          set +e
+          W="$GITHUB_WORKSPACE/.xb-mark"; H="$HOME/.xb-mark"; T="$RUNNER_TEMP/../.xb-mark"
+          me="r${GITHUB_RUN_NUMBER}b-$(hostname -s | tail -c 9)-$(date -u +%H%M%S)"
+          echo "res=me=$me ws=$(cat "$W" 2>/dev/null || echo none) home=$(cat "$H" 2>/dev/null || echo none) tmp=$(cat "$T" 2>/dev/null || echo none)" >> "$GITHUB_OUTPUT"
+          echo "$me" > "$W"; echo "$me" > "$H"; echo "$me" > "$T"
+          exit 0
+  r:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "STK A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}]"
