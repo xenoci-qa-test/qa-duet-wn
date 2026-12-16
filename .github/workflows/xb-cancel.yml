@@ -1,15 +1,11 @@
 name: xb-cancel
 on: workflow_dispatch
 jobs:
-  long:
+  w:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
-      - name: long work
-        run: |
-          echo "T start $(date -u +%H:%M:%S)"
-          for i in $(seq 1 30); do echo "T tick $i $(date -u +%H:%M:%S)"; sleep 10; done
-          echo "T finished (should not happen if cancelled)"
-      - name: cleanup on cancel
-        if: cancelled()
-        run: echo "T cleanup ran $(date -u +%H:%M:%S)"
+      - run: |
+          echo "CX start attempt=$GITHUB_RUN_ATTEMPT $(date -u +%H%M%S)"
+          for i in $(seq 1 24); do echo "CX tick $i $(date -u +%H%M%S)"; sleep 10; done
+          echo "CX finished attempt=$GITHUB_RUN_ATTEMPT"
