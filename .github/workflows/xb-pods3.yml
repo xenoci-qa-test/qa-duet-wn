@@ -1,0 +1,30 @@
+name: xb-pods3
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          C=~/Library/Caches/CocoaPods
+          pre=$(find "$C/" -maxdepth 3 2>/dev/null | sed "s#^$HOME/Library/Caches/CocoaPods/##" | head -8 | tr '\n' ',' || true)
+          px=$(env | grep -i proxy | cut -d= -f1 | tr '\n' ',' || true)
+          cd "$RUNNER_TEMP"; rm -rf app
+          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app && cd app
+          P=$(ls -d *.xcodeproj | head -1); T=$(xcodebuild -list -project "$P" -json | jq -r '.project.targets[0]')
+          printf "platform :ios, '15.0'\nproject '%s'\ntarget '%s' do\n  pod 'Alamofire', '5.9.1'\nend\n" "$P" "$T" > Podfile
+          t0=$(date +%s); rc=0; pod install > ../pod.log 2>&1 || rc=$?; t1=$(date +%s)
+          err=$(grep -A4 'Error installing' ../pod.log | tr '\n`' ' _' | cut -c1-300 || true)
+          post=$(find "$C/" -maxdepth 3 2>/dev/null | sed "s#^$HOME/Library/Caches/CocoaPods/##" | head -8 | tr '\n' ',' || true)
+          echo "res=rc=$rc t=$((t1-t0))s px=[$px] pre=[$pre] post=[$post] err=[$err]" | tr '`' '_' >> "$GITHUB_OUTPUT"
+  r:
+    needs: p
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          R: ${{ needs.p.outputs.res }}
+        run: echo "PODS3 $R"
