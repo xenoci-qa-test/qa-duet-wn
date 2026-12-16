@@ -10,7 +10,7 @@ jobs:
       - id: s
         run: |
           C=/Users/admin/Library/Caches/org.swift.swiftpm
-          link=$(readlink "$C" || echo dir); had=$(ls "$C/repositories" 2>/dev/null | grep -ci argument)
+          link=$(readlink "$C" || echo dir); had=$(ls "$C/repositories" 2>/dev/null | grep -ci argument || true)
           mkdir pk && cd pk
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
@@ -18,10 +18,12 @@ jobs:
           let package = Package(name: "pk", dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0")], targets: [.executableTarget(name: "pk", dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")])])
           EOF
           mkdir -p Sources/pk && echo 'print("hi")' > Sources/pk/main.swift
-          t0=$(date +%s); swift package resolve >/dev/null 2>&1; rc=$?; t1=$(date +%s)
-          echo "res=link=${link##*/.xenoci-disk/} had=$had rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
+          t0=$(date +%s); rc=0; swift package resolve >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
+          after=$(ls "$C/repositories" 2>/dev/null | grep -ci argument || true)
+          echo "res=link=${link##*/.xenoci-disk/} had=$had after=$after rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
   b:
     needs: a
+    if: always()
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     outputs:
@@ -30,7 +32,7 @@ jobs:
       - id: s
         run: |
           C=/Users/admin/Library/Caches/org.swift.swiftpm
-          link=$(readlink "$C" || echo dir); had=$(ls "$C/repositories" 2>/dev/null | grep -ci argument)
+          link=$(readlink "$C" || echo dir); had=$(ls "$C/repositories" 2>/dev/null | grep -ci argument || true)
           mkdir pk && cd pk
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
@@ -38,7 +40,7 @@ jobs:
           let package = Package(name: "pk", dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0")], targets: [.executableTarget(name: "pk", dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")])])
           EOF
           mkdir -p Sources/pk && echo 'print("hi")' > Sources/pk/main.swift
-          t0=$(date +%s); swift package resolve >/dev/null 2>&1; rc=$?; t1=$(date +%s)
+          t0=$(date +%s); rc=0; swift package resolve >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
           echo "res=link=${link##*/.xenoci-disk/} had=$had rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
   r:
     needs: [a, b]
