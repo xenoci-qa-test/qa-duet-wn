@@ -1,0 +1,26 @@
+name: xb-matrix
+on: workflow_dispatch
+env:
+  DD: /Users/admin/Library/Developer/Xcode/DerivedData
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          s=$(date -u +%H%M%S)
+          prev=$(cd "$DD" 2>/dev/null && ls -d xbm-* 2>/dev/null | tr '\n' ' ' || true)
+          rc=0; touch "$DD/xbm-${{ matrix.n }}" 2>/dev/null || rc=$?
+          echo "MX n=${{ matrix.n }} start=$s prev=[$prev] write_rc=$rc host=$(hostname -s)"
+  c:
+    needs: m
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          kept=$(cd "$DD" 2>/dev/null && ls -d xbm-* 2>/dev/null | tr '\n' ' ' || true)
+          echo "MX c: kept=[$kept]"
+          rm -f "$DD"/xbm-*
