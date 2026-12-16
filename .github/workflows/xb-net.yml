@@ -6,7 +6,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - run: |
-          U="https://speed.cloudflare.com/__down?bytes=104857600"
-          via=$(curl -s -o /dev/null -w "%{http_code} %{speed_download} %{time_total}" --max-time 180 "$U" || echo fail)
-          direct=$(curl -s -o /dev/null -w "%{http_code} %{speed_download} %{time_total}" --max-time 180 --noproxy '*' "$U" || echo fail)
-          echo "NET via=[$via] direct=[$direct] proxy=${HTTPS_PROXY%%@*}"
+          U="https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz"
+          F='%{http_code} %{size_download} %{speed_download} %{time_total}'
+          via1=$(curl -sL -o /dev/null -w "$F" --max-time 180 "$U" || echo fail)
+          dir1=$(curl -sL -o /dev/null -w "$F" --max-time 180 --noproxy '*' "$U" || echo fail)
+          via2=$(curl -sL -o /dev/null -w "$F" --max-time 180 "$U" || echo fail)
+          dir2=$(curl -sL -o /dev/null -w "$F" --max-time 180 --noproxy '*' "$U" || echo fail)
+          echo "NET via=[$via1 | $via2] direct=[$dir1 | $dir2]"
