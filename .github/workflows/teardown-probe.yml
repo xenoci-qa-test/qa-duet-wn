@@ -1,0 +1,23 @@
+name: teardown-probe
+on:
+  push:
+    branches: [opt1000-teardown-probe]
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          ts(){ python3 -c 'import time;print("%.2f"%time.time())'; }
+          J=$HOME/.xenoci-junit; ls -la $J
+          a=$(ts); python3 $J/upload.py $J/start "${GITHUB_WORKSPACE:-}" "$HOME/actions-runner/_work"; b=$(ts); echo "UPLOAD_PY $(python3 -c "print($b-$a)")"
+          a=$(ts); python3 -X importtime -c 'import urllib.request' 2>/dev/null; b=$(ts); echo "PY_IMPORT $(python3 -c "print($b-$a)")"
+          a=$(ts); python3 -v -c 'pass' 2>/dev/null; b=$(ts); echo "PY_BARE $(python3 -c "print($b-$a)")"
+          a=$(ts); python3 $J/xcode_env.py; b=$(ts); echo "XCODE_ENV_PY $(python3 -c "print($b-$a)")"
+          a=$(ts); xcrun simctl list devices -j >/dev/null; b=$(ts); echo "SIMCTL $(python3 -c "print($b-$a)")"
+          P=$( [ "$(uname)" = Darwin ] && printf /var/run/xenoci-report/token || printf /run/xenoci-report/token )
+          a=$(ts); R=$(sudo -n cat "$P" 2>&1); b=$(ts); echo "SUDO_CAT rc=$? $(python3 -c "print($b-$a)")"
+          U=${R#*$'\n'}; K=${R%%$'\n'*}
+          a=$(ts); curl -sS -m 30 -o /dev/null -w "AM http=%{http_code} t=%{time_total}\n" -X POST -H "authorization: Bearer $K" "$U/auto-managed" ; b=$(ts); echo "AM_CURL $(python3 -c "print($b-$a)")"
+          a=$(ts); curl -sS -m 30 -o /dev/null -w "AM2 http=%{http_code} t=%{time_total} conn=%{time_connect} start=%{time_starttransfer}\n" -X POST -H "authorization: Bearer $K" "$U/auto-managed" ; b=$(ts)
+          echo "URL_HOST ${U%%/api*}"
