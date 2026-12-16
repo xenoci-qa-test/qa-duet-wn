@@ -1,0 +1,11 @@
+name: xb-probe5
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "PROBE5 host=$(hostname) date=$(date -u +%FT%TZ) xcode=$(xcode-select -p)"
+          ls -d /Users/admin/.xenoci-repo-disk/* 2>&1 | head -5
+          exit 0
