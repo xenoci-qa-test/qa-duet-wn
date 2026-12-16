@@ -1,0 +1,49 @@
+name: xb-swifttest2
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.t.outputs.r }}
+    steps:
+      - id: t
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          had=$([ -d sa/.build ] && echo yes || echo no)
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa; s=$(date +%s); rc=0
+          swift test > /tmp/t.log 2>&1 || rc=$?
+          e=$(date +%s)
+          link=$([ -L .build ] && readlink .build | tr -cd '[:alnum:]/._-' || echo no)
+          sz=$(du -sm .build/ 2>/dev/null | cut -f1 || true)
+          xc=$(grep -E 'Executed [0-9]+ tests' /tmp/t.log | tail -1 | tr -cd '[:alnum:] .,()')
+          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB link=$link xctest=$xc" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.t.outputs.r }}
+    steps:
+      - id: t
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          had=$([ -d sa/.build ] && echo yes || echo no)
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa; s=$(date +%s); rc=0
+          swift test > /tmp/t.log 2>&1 || rc=$?
+          e=$(date +%s)
+          link=$([ -L .build ] && readlink .build | tr -cd '[:alnum:]/._-' || echo no)
+          sz=$(du -sm .build/ 2>/dev/null | cut -f1 || true)
+          xc=$(grep -E 'Executed [0-9]+ tests' /tmp/t.log | tail -1 | tr -cd '[:alnum:] .,()')
+          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB link=$link xctest=$xc" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "ST2 a: $A"
+          echo "ST2 b: $B"
