@@ -1,0 +1,28 @@
+name: xb-conc3
+on: workflow_dispatch
+jobs:
+  w:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          n=${{ matrix.n }}
+          echo "$n" > ~/Library/Caches/org.swift.swiftpm/xbconc3-$n-${{ github.run_id }}
+          echo "$n" > "$GITHUB_WORKSPACE/.xbconc3-$n"
+          echo "C3-$n start=$(date -u +%H%M%S)"
+          if [ "$n" = 1 ]; then sleep 5; echo "C3-1 fail at $(date -u +%H%M%S)"; exit 1; fi
+          sleep 30
+          echo "C3-2 ok at $(date -u +%H%M%S)"
+  c:
+    needs: w
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          sp=~/Library/Caches/org.swift.swiftpm
+          left=$(ls "$sp" 2>/dev/null | grep "xbconc3-.*-${{ github.run_id }}" | tr '\n' ' ')
+          wsl=$(ls -A "$GITHUB_WORKSPACE" | grep '^.xbconc3-' | tr '\n' ' ')
+          echo "C3-C w=${{ needs.w.result }} spm=[$left] ws=[$wsl]"
