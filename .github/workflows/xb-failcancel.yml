@@ -1,0 +1,35 @@
+name: xb-failcancel
+on: workflow_dispatch
+jobs:
+  f:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "FC f about to fail $(date -u +%H%M%S)"
+          echo "this line is the reason: config missing" >&2
+          exit 3
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          echo "FC t sleeping $(date -u +%H%M%S)"
+          sleep 150
+          echo "FC t should not reach here"
+  m:
+    strategy:
+      fail-fast: true
+      matrix: {n: [1, 2]}
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          if [ "${{ matrix.n }}" = "1" ]; then sleep 20; echo "FC m1 failing"; exit 1; fi
+          echo "FC m2 long work $(date -u +%H%M%S)"; sleep 120; echo "FC m2 done"
+  r:
+    needs: [f, t, m]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "FC R f=${{ needs.f.result }} t=${{ needs.t.result }} m=${{ needs.m.result }}"
