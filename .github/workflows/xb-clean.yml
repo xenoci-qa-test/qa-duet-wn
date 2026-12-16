@@ -1,0 +1,22 @@
+name: xb-clean
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "CL-A before=$(ls -A "$GITHUB_WORKSPACE" 2>/dev/null | tr '\n' ' ')"
+      - uses: actions/checkout@v4
+      - run: |
+          echo "CL-A after=$(ls -A | tr '\n' ' ')"
+          echo a > .xbclean
+          mkdir -p xbjunk && echo j > xbjunk/f
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "CL-B before=$(ls -A "$GITHUB_WORKSPACE" 2>/dev/null | tr '\n' ' ')"
+      - uses: actions/checkout@v4
+      - run: |
+          echo "CL-B after=$(ls -A | tr '\n' ' ')"
+          echo "CL-B mark=$([ -f .xbclean ] && echo yes || echo no) junk=$([ -d xbjunk ] && echo yes || echo no)"
