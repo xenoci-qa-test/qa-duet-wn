@@ -1,0 +1,19 @@
+name: xb-ddwhere
+on: workflow_dispatch
+jobs:
+  w:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          P=$(ls -d *.xcodeproj | head -1)
+          S=$(xcodebuild -list -project "$P" -json | jq -r '.project.schemes[0]')
+          echo "PREF $(defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation 2>&1 | head -1)"
+          echo "PREF2 $(defaults read com.apple.dt.Xcode IDEDerivedDataPathOverride 2>&1 | head -1)"
+          env | grep -iE 'derived|xcode|xenoci' | cut -d= -f1 | sort | tr '\n' ' '; echo
+          xcodebuild -project "$P" -scheme "$S" -destination 'generic/platform=iOS Simulator' -showBuildSettings 2>/dev/null | grep -E ' (BUILD_DIR|OBJROOT|SYMROOT) = ' | head -3
+          xcodebuild build -project "$P" -scheme "$S" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet > ../b.log 2>&1; rc=$?
+          B=$(xcodebuild -project "$P" -scheme "$S" -destination 'generic/platform=iOS Simulator' -showBuildSettings 2>/dev/null | awk -F' = ' '/ BUILD_DIR = /{print $2; exit}')
+          echo "DDWHERE rc=$rc builddir=$B size=$(du -sm "$B/.." 2>/dev/null | cut -f1)MB"
