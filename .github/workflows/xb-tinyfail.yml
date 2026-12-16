@@ -1,0 +1,10 @@
+name: xb-tinyfail
+on: workflow_dispatch
+jobs:
+  f:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          echo "TINYFAIL $(date -u +%H%M%S)"
+          exit 1
