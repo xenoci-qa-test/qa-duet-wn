@@ -1,0 +1,49 @@
+name: xb-ghcache5
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - id: p
+        run: |
+          rm -rf c5rel c5abs c5real; mkdir -p c5rel c5abs c5real
+          for d in c5rel c5abs c5real; do dd if=/dev/urandom of=$d/x.bin bs=1m count=1 2>/dev/null; done
+          echo "real=$(pwd -P)" >> "$GITHUB_OUTPUT"
+          echo "GC5-A ws=$GITHUB_WORKSPACE link=$(readlink "$GITHUB_WORKSPACE" || echo none) up=$(readlink "$(dirname "$GITHUB_WORKSPACE")" || echo none) real=$(pwd -P)"
+      - uses: actions/cache/save@v4
+        with:
+          path: c5rel
+          key: xb-gc5-rel-${{ github.run_id }}
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/c5abs
+          key: xb-gc5-abs-${{ github.run_id }}
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.p.outputs.real }}/c5real
+          key: xb-gc5-real-${{ github.run_id }}
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: rm -rf c5rel c5abs c5real
+      - id: r1
+        uses: actions/cache/restore@v4
+        with:
+          path: c5rel
+          key: xb-gc5-rel-${{ github.run_id }}
+      - id: r2
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/c5abs
+          key: xb-gc5-abs-${{ github.run_id }}
+      - id: r3
+        run: echo "real=$(pwd -P)" >> "$GITHUB_OUTPUT"
+      - id: r4
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.r3.outputs.real }}/c5real
+          key: xb-gc5-real-${{ github.run_id }}
+      - run: echo "GC5-B rel=[${{ steps.r1.outputs.cache-hit }}] abs=[${{ steps.r2.outputs.cache-hit }}] real=[${{ steps.r4.outputs.cache-hit }}] files=$(ls -d c5* 2>/dev/null | tr '\n' ',')"
