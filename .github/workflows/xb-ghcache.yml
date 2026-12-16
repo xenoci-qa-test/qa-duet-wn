@@ -1,0 +1,28 @@
+name: xb-ghcache
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          mkdir -p "$RUNNER_TEMP/gc"
+          dd if=/dev/urandom of="$RUNNER_TEMP/gc/blob.bin" bs=1m count=300 2>/dev/null
+          echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/gc
+          key: xb-ghcache-${{ github.run_id }}
+      - run: echo "GHC-SAVE t=$(( $(date +%s) - T0 ))s"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/gc
+          key: xb-ghcache-${{ github.run_id }}
+      - run: echo "GHC-RESTORE t=$(( $(date +%s) - T0 ))s hit=${{ steps.r.outputs.cache-hit }} size=$(du -sm "$RUNNER_TEMP/gc" 2>/dev/null | cut -f1)MB"
