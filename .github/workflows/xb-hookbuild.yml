@@ -1,0 +1,17 @@
+name: xb-hookbuild
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          P=$(ls -d *.xcodeproj | head -1)
+          S=$(xcodebuild -list -project "$P" -json | jq -r '.project.schemes[0]')
+          t0=$(date +%s)
+          xcodebuild build -project "$P" -scheme "$S" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet > ../b.log 2>&1; rc=$?
+          t1=$(date +%s)
+          dd=$(du -sm ~/Library/Developer/Xcode/DerivedData 2>/dev/null | cut -f1)
+          echo "HOOKBUILD rc=$rc build=$((t1-t0))s dd=${dd}MB end=$(date -u +%H%M%S)"
