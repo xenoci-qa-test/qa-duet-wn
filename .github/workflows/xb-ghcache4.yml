@@ -1,0 +1,37 @@
+name: xb-ghcache4
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: c4ws
+          key: xb-gc4-ws-${{ github.run_id }}
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/c4tmp
+          key: xb-gc4-tmp-${{ github.run_id }}
+      - run: |
+          rm -rf c4ws; mkdir -p c4ws "$RUNNER_TEMP/c4tmp"
+          dd if=/dev/urandom of=c4ws/x.bin bs=1m count=1 2>/dev/null
+          dd if=/dev/urandom of="$RUNNER_TEMP/c4tmp/x.bin" bs=1m count=1 2>/dev/null
+          echo "GC4-A pwd=$(pwd) temp=$RUNNER_TEMP"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: rm -rf c4ws
+      - id: w
+        uses: actions/cache/restore@v4
+        with:
+          path: c4ws
+          key: xb-gc4-ws-${{ github.run_id }}
+      - id: t
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/c4tmp
+          key: xb-gc4-tmp-${{ github.run_id }}
+      - run: echo "GC4-B ws=[${{ steps.w.outputs.cache-hit }} $(du -sk c4ws 2>/dev/null | cut -f1)KB] tmp=[${{ steps.t.outputs.cache-hit }} $(du -sk "$RUNNER_TEMP/c4tmp" 2>/dev/null | cut -f1)KB]"
