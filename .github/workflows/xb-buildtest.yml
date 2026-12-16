@@ -1,0 +1,30 @@
+name: xb-buildtest
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        run: |
+          set +e
+          cd "$RUNNER_TEMP"
+          t0=$(date +%s)
+          git clone --depth 1 -q https://github.com/nalexn/clean-architecture-swiftui app
+          t1=$(date +%s)
+          cd app
+          P=$(ls -d *.xcodeproj | head -1)
+          xcodebuild test -project "$P" -scheme "$(basename "$P" .xcodeproj)" -destination 'platform=iOS Simulator,name=iPhone 17' -resultBundlePath "$RUNNER_TEMP/r.xcresult" > "$RUNNER_TEMP/b.log" 2>&1
+          rc=$?
+          t2=$(date +%s)
+          sum=$(grep -E 'Executed [0-9]+ tests|TEST (SUCCEEDED|FAILED)|error:' "$RUNNER_TEMP/b.log" | tail -3 | tr '\n' ' ' | head -c 300)
+          echo "res=proj=$P rc=$rc clone=$((t1-t0))s test=$((t2-t1))s xcode=$(xcodebuild -version | head -1) sum=$sum" >> "$GITHUB_OUTPUT"
+          exit $rc
+  r:
+    needs: t
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: echo "BT ${{ needs.t.outputs.res }} t_result=${{ needs.t.result }}"
