@@ -1,33 +1,34 @@
 name: xb-sticky
 on: workflow_dispatch
 jobs:
-  sticky:
-    runs-on: xenobox
-    timeout-minutes: 15
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    outputs:
+      res: ${{ steps.s.outputs.res }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check my own markers from the previous run
-        shell: bash {0}
+      - id: s
         run: |
-          echo "T host $(hostname) runner ${RUNNER_NAME} run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT}"
-          echo "T workspace ${GITHUB_WORKSPACE}"
-          for f in "$GITHUB_WORKSPACE/../qa-duet-wn-sticky.txt" "$HOME/.qa-duet-wn-sticky.txt" "$GITHUB_WORKSPACE/qa-duet-wn-inrepo.txt"; do
-            if [ -f "$f" ]; then echo "T found $(basename "$f"): $(cat "$f")"; else echo "T missing $(basename "$f")"; fi
-          done
-          if [ -d "$GITHUB_WORKSPACE/../qa-duet-wn-build/.build" ]; then echo "T previous .build present ($(du -sh "$GITHUB_WORKSPACE/../qa-duet-wn-build/.build" | cut -f1))"; else echo "T previous .build missing"; fi
-      - name: Build into a folder next to the checkout (warm check)
-        shell: bash {0}
-        run: |
-          D="$GITHUB_WORKSPACE/../qa-duet-wn-build"; mkdir -p "$D/Sources/Lib" && cd "$D"
-          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", targets: [.target(name: "Lib")])' > Package.swift
-          printf '%s\n' 'public func f() -> Int { 1 }' > Sources/Lib/Lib.swift
-          t0=$(date +%s); swift build > /tmp/b.log 2>&1; echo "T build rc=$? $(( $(date +%s)-t0 ))s"
-      - name: Write markers for the next run
-        shell: bash {0}
-        run: |
-          V="run=${GITHUB_RUN_ID} host=$(hostname) at=$(date -u +%H:%M:%SZ)"
-          echo "$V" > "$GITHUB_WORKSPACE/../qa-duet-wn-sticky.txt"
-          echo "$V" > "$HOME/.qa-duet-wn-sticky.txt"
-          echo "$V" > "$GITHUB_WORKSPACE/qa-duet-wn-inrepo.txt"
-          echo "T wrote $V"
-          cd "$GITHUB_WORKSPACE" && echo "T git status lines: $(git status --porcelain | wc -l)"
+          set +e
+          W="$GITHUB_WORKSPACE/.xb-mark"; H="$HOME/.xb-mark"; T="$RUNNER_TEMP/../.xb-mark"
+          pw=$(cat "$W" 2>/dev/null || echo none); ph=$(cat "$H" 2>/dev/null || echo none); pt=$(cat "$T" 2>/dev/null || echo none)
+          me="run${GITHUB_RUN_NUMBER}-a-$(hostname -s)-$(date -u +%H%M%S)"
+          echo "$me" > "$W"; echo "$me" > "$H"; echo "$me" > "$T"
+          echo "res=me=$me ws=$pw home=$ph tmp=$pt sticky=$(mount | grep -c -i sticky)" >> "$GITHUB_OUTPUT"
+          exit 0
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {clean: false}
+      - run: |
+          set +e
+          W="$GITHUB_WORKSPACE/.xb-mark"; H="$HOME/.xb-mark"; T="$RUNNER_TEMP/../.xb-mark"
+          me="run${GITHUB_RUN_NUMBER}-b-$(hostname -s)-$(date -u +%H%M%S)"
+          echo "ST A: ${{ needs.a.outputs.res }}"
+          echo "ST B: me=$me ws=$(cat "$W" 2>/dev/null || echo none) home=$(cat "$H" 2>/dev/null || echo none) tmp=$(cat "$T" 2>/dev/null || echo none) sticky=$(mount | grep -c -i sticky)"
+          echo "$me" > "$W"; echo "$me" > "$H"; echo "$me" > "$T"
+          exit 0
