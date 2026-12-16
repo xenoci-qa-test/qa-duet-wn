@@ -8,19 +8,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - run: |
-          J=$HOME/.xenoci-junit
-          t(){ local a=$(python3 -c 'import time;print(time.time())'); "$@" >/dev/null 2>&1; local b=$(python3 -c 'import time;print(time.time())'); python3 -c "print('T %-45s %.2f' % ('''$*'''[:45], $b-$a))"; }
+          t(){ local a=$(python3 -c 'import time;print(time.time())'); "$@" >/dev/null 2>&1; local b=$(python3 -c 'import time;print(time.time())'); echo "T $b $a $*" | awk '{printf "T %.2f", $2-$3; $1=$2=$3=""; print $0}'; }
+          env | grep -i -E '^(https?_proxy|no_proxy|all_proxy|DEVELOPER_DIR)=' | sed 's/=.*@/=***@/'
           t xcodebuild -version
-          t xcodebuild -version
-          t xcode-select -p
-          t sw_vers -productVersion
-          t xcrun simctl list runtimes -j
-          t xcrun simctl list devices -j
-          t xcrun simctl list devices -j
-          t /usr/bin/git --version
-          ls -la $HOME/Library/Developer/CoreSimulator/Devices 2>&1 | head -5
-          whoami; launchctl managername 2>&1; ps -o ppid= -p $$
-          python3 -c "import cProfile,sys;sys.argv=['u','$J/start','${GITHUB_WORKSPACE:-}','$HOME/actions-runner/_work'];cProfile.run(open('$J/upload.py').read(),sort='cumtime')" 2>&1 | head -25
-          P=/var/run/xenoci-report/token; R=$(sudo -n cat "$P"); U=${R#*$'\n'}; K=${R%%$'\n'*}
-          curl -sS -o /dev/null -w "RUNNER_PART t=%{time_total}\n" -X POST -H "authorization: Bearer $K" "$U/auto-managed?part=runner"
-          curl -sS -o /dev/null -w "AM t=%{time_total}\n" -X POST -H "authorization: Bearer $K" "$U/auto-managed"
+          t env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY xcodebuild -version
+          t env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u no_proxy -u NO_PROXY xcrun simctl list devices -j
+          t env -i HOME=$HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin xcodebuild -version
+          t env -i HOME=$HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin xcrun simctl list devices -j
+          t /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -version
+          t plutil -p /Applications/Xcode.app/Contents/version.plist
+          ( xcodebuild -version >/dev/null & P=$!; sleep 4; sample $P 1 -file /tmp/xs.txt >/dev/null 2>&1; wait $P ); grep -E 'Thread_|^ +[0-9]+ ' /tmp/xs.txt | head -50
