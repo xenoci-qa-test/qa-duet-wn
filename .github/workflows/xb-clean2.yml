@@ -1,0 +1,48 @@
+name: xb-clean2
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.s.outputs.r }}
+    steps:
+      - id: b0
+        run: echo "pre=$(ls -A "$GITHUB_WORKSPACE" 2>/dev/null | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - id: s
+        env:
+          PRE: ${{ steps.b0.outputs.pre }}
+        run: |
+          post=$(ls -A | tr '\n' ' ')
+          echo a > .xbclean
+          mkdir -p xbjunk && echo j > xbjunk/f
+          echo "r=host=$(hostname -s) git=$(command -v git) pre=[$PRE] post=[$post]" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    outputs:
+      r: ${{ steps.s.outputs.r }}
+    steps:
+      - id: b0
+        run: echo "pre=$(ls -A "$GITHUB_WORKSPACE" 2>/dev/null | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - id: s
+        env:
+          PRE: ${{ steps.b0.outputs.pre }}
+        run: |
+          post=$(ls -A | tr '\n' ' ')
+          mk=$([ -f .xbclean ] && echo yes || echo no)
+          jk=$([ -d xbjunk ] && echo yes || echo no)
+          echo "r=host=$(hostname -s) git=$(command -v git) mark=$mk junk=$jk pre=[$PRE] post=[$post]" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "CL2-A $A"
+          echo "CL2-B $B"
