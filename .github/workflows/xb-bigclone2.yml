@@ -1,0 +1,20 @@
+name: xb-bigclone2
+on: workflow_dispatch
+jobs:
+  c1:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          rm -rf /tmp/sw && s=$(date +%s)
+          git clone -q https://github.com/apple/swift.git /tmp/sw
+          echo "BB1 clone $(( $(date +%s) - s ))s | commits $(git -C /tmp/sw rev-list --count HEAD) | size $(du -sh /tmp/sw | cut -f1)"
+  c2:
+    needs: c1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          rm -rf /tmp/sw && s=$(date +%s)
+          git clone -q https://github.com/apple/swift.git /tmp/sw
+          echo "BB2 clone $(( $(date +%s) - s ))s | commits $(git -C /tmp/sw rev-list --count HEAD) | size $(du -sh /tmp/sw | cut -f1)"
