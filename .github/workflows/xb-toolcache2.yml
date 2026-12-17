@@ -1,0 +1,30 @@
+name: xb-toolcache2
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    env:
+      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.tc
+    steps:
+      - run: |
+          echo "TC2A before $(ls "$RUNNER_TOOL_CACHE/node" 2>&1 | tr '\n' ' ')"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          echo "TC2A after $(command -v node) | $(du -sh "$RUNNER_TOOL_CACHE" 2>&1)"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    env:
+      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.tc
+    steps:
+      - run: |
+          echo "TC2B before $(ls "$RUNNER_TOOL_CACHE/node" 2>&1 | tr '\n' ' ')"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          echo "TC2B after $(command -v node)"
