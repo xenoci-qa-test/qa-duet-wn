@@ -1,0 +1,52 @@
+name: xb-appbuild
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    outputs:
+      r: ${{ steps.b.outputs.r }}
+    steps:
+      - id: b
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          [ -d app ] || git clone -q --depth 1 https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          pj=$(ls -d *.xcodeproj | head -1)
+          sc=$(xcodebuild -list -json -project "$pj" 2>/dev/null | python3 -c 'import json,sys;print((json.load(sys.stdin).get("project",{}).get("schemes") or [""])[0])')
+          s=$(date +%s); rc=0
+          set -o pipefail
+          xcodebuild build -project "$pj" -scheme "$sc" -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/b.log | grep -E 'BUILD (SUCCEEDED|FAILED)|error:' | tail -3 || rc=$?
+          echo "r=proj=$pj scheme=$sc rc=$rc secs=$(( $(date +%s)-s ))" >> "$GITHUB_OUTPUT"
+          exit $rc
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    outputs:
+      r: ${{ steps.b.outputs.r }}
+    steps:
+      - id: b
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          [ -d app ] || git clone -q --depth 1 https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          pj=$(ls -d *.xcodeproj | head -1)
+          sc=$(xcodebuild -list -json -project "$pj" 2>/dev/null | python3 -c 'import json,sys;print((json.load(sys.stdin).get("project",{}).get("schemes") or [""])[0])')
+          s=$(date +%s); rc=0
+          set -o pipefail
+          xcodebuild build -project "$pj" -scheme "$sc" -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/b.log | grep -E 'BUILD (SUCCEEDED|FAILED)|error:' | tail -3 || rc=$?
+          echo "r=proj=$pj scheme=$sc rc=$rc secs=$(( $(date +%s)-s ))" >> "$GITHUB_OUTPUT"
+          exit $rc
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "APP a: $A"
+          echo "APP b: $B"
