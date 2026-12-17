@@ -32,9 +32,8 @@ jobs:
           import Calc
           @Test func swiftTestingFails() { #expect(Calc.sum(3, 3) == 7, "st intentional") }
           EOF
-          s=$(date +%s)
-          xcodebuild test -scheme Calc -destination 'platform=macOS' > /tmp/tf3.log 2>&1
-          rc=$?
-          grep -E 'error:|failed|passed|Executed|✘|recorded an issue' /tmp/tf3.log | tail -20
+          s=$(date +%s); rc=0
+          xcodebuild test -scheme Calc -destination 'platform=macOS' > /tmp/tf3.log 2>&1 || rc=$?
+          grep -E 'error:|failed|passed|Executed|✘|recorded an issue' /tmp/tf3.log | tail -20 || true
           echo "TF3 rc=$rc secs=$(( $(date +%s)-s ))"
           exit $rc
