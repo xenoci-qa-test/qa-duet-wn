@@ -1,23 +1,25 @@
 name: xb-rerun
 on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
 jobs:
-  ok:
-    runs-on: xenobox
-    timeout-minutes: 10
+  r:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - name: Passing job
-        shell: bash {0}
-        run: echo "T ok job attempt ${GITHUB_RUN_ATTEMPT} host $(hostname) runner ${RUNNER_NAME}"
-  flaky:
-    runs-on: xenobox
-    timeout-minutes: 10
-    steps:
-      - name: Fail on attempt 1, pass on attempt 2
-        shell: bash {0}
+      - env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "T flaky attempt ${GITHUB_RUN_ATTEMPT} host $(hostname) runner ${RUNNER_NAME} at $(date -u +%H:%M:%SZ)"
-          M="$HOME/.qa-duet-wn-rerun.txt"
-          if [ -f "$M" ]; then echo "T found my marker: $(cat "$M")"; else echo "T no marker"; fi
-          echo "run=${GITHUB_RUN_ID} attempt=${GITHUB_RUN_ATTEMPT}" > "$M"
-          if [ "${GITHUB_RUN_ATTEMPT}" = "1" ]; then echo "::error::intentional first-attempt failure"; exit 1; fi
-          echo "T passed on attempt ${GITHUB_RUN_ATTEMPT}"
+          echo "RR start $(date -u +%H:%M:%S) seen: $(ls ch-*.txt 2>/dev/null | tr '\n' ' ')"
+          curl -sS -w "\nrerun http %{http_code}\n" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/49974657809/rerun-failed-jobs"
+          sleep 5
+          curl -sS \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/49974657809" \
+            | grep -E '"(status|conclusion|run_attempt)"' | head -5
+          echo "RR end $(date -u +%H:%M:%S)"
