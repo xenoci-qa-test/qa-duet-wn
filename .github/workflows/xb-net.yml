@@ -1,15 +1,14 @@
 name: xb-net
 on: workflow_dispatch
 jobs:
-  n:
+  nt:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - run: |
-          U="https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz"
-          F='%{http_code} %{size_download} %{speed_download} %{time_total}'
-          via1=$(curl -sL -o /dev/null -w "$F" --max-time 180 "$U" || echo fail)
-          dir1=$(curl -sL -o /dev/null -w "$F" --max-time 180 --noproxy '*' "$U" || echo fail)
-          via2=$(curl -sL -o /dev/null -w "$F" --max-time 180 "$U" || echo fail)
-          dir2=$(curl -sL -o /dev/null -w "$F" --max-time 180 --noproxy '*' "$U" || echo fail)
-          echo "NET via=[$via1 | $via2] direct=[$dir1 | $dir2]"
+          echo "NT host: $(sysctl -n machdep.cpu.brand_string)"
+          for u in https://restcountries.com/v3.1/all?fields=name https://api.github.com https://www.apple.com https://httpbin.org/get; do
+            r=$(curl -s -o /dev/null -m 20 -w '%{http_code} %{time_connect} %{time_total}' "$u" || echo "fail")
+            echo "NT $r $u"
+          done
+          echo "NT end $(date -u +%H:%M:%S)"
