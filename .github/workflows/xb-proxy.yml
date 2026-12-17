@@ -1,0 +1,14 @@
+name: xb-proxy
+on: workflow_dispatch
+jobs:
+  px:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "PX sys: $(scutil --proxy | grep -E 'HTTPSEnable|HTTPEnable|ProxyAutoConfigEnable' | tr -s ' ' | tr '\n' ';')"
+          echo "PX env names: $(env | grep -io '^[a-z_]*proxy[a-z_]*' | sort -u | tr '\n' ' ')"
+          r=$(curl -s -o /dev/null -m 15 --noproxy '*' -w '%{http_code} %{time_total}' https://api.github.com || echo "fail $?")
+          echo "PX direct: $r"
+          r2=$(curl -s -o /dev/null -m 15 -w '%{http_code} %{time_total}' https://api.github.com || echo "fail $?")
+          echo "PX via proxy: $r2"
