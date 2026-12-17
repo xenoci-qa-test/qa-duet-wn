@@ -8,21 +8,23 @@ jobs:
           mkdir -p out
           dd if=/dev/urandom of=out/blob.bin bs=1m count=200 2>/dev/null
           shasum -a 256 out/blob.bin | cut -c1-16 > out/sum.txt
-          echo "ART a: made $(du -m out/blob.bin | cut -f1)MB sum=$(cat out/sum.txt) at $(date -u +%H%M%S)"
+          echo "ART a made $(du -m out/blob.bin | cut -f1)MB sum=$(cat out/sum.txt) at $(date -u +%H%M%S)"
       - uses: actions/upload-artifact@v4
         with:
           name: xbblob
           path: out/
-      - run: echo "ART a: upload done at $(date -u +%H%M%S)"
+      - run: |
+          echo "ART a upload done at $(date -u +%H%M%S)"
   b:
     needs: a
     runs-on: xenobox-macos-latest
     steps:
-      - run: echo "ART b: start download at $(date -u +%H%M%S)"
+      - run: |
+          echo "ART b start download at $(date -u +%H%M%S)"
       - uses: actions/download-artifact@v4
         with:
           name: xbblob
           path: got/
       - run: |
           s=$(shasum -a 256 got/blob.bin | cut -c1-16)
-          echo "ART b: done at $(date -u +%H%M%S) size=$(du -m got/blob.bin | cut -f1)MB sum=$s expected=$(cat got/sum.txt)"
+          echo "ART b done at $(date -u +%H%M%S) size=$(du -m got/blob.bin | cut -f1)MB sum=$s expected=$(cat got/sum.txt)"
