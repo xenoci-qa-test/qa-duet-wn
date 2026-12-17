@@ -1,8 +1,10 @@
 name: xb-tiny
 on: workflow_dispatch
 jobs:
-  e:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
     steps:
-      - run: echo "TINY $(date -u +%H%M%S)"
+      - run: |
+          echo "TY start $(date -u +%H:%M:%S)"
+          echo "TY ws=$(du -smL "$GITHUB_WORKSPACE" 2>/dev/null | cut -f1)MB"
+          echo "tiny $(date -u +%H:%M:%S)" > "$GITHUB_WORKSPACE/ty-marker.txt" && echo "TY wrote marker"
