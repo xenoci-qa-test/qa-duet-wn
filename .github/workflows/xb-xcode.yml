@@ -1,29 +1,15 @@
 name: xb-xcode
 on: workflow_dispatch
 jobs:
-  xcode:
-    runs-on: xenobox
-    timeout-minutes: 20
+  xc:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
-      - name: Make a small Swift package
-        shell: bash {0}
-        run: |
-          D="$RUNNER_TEMP/xbx"; rm -rf "$D"; mkdir -p "$D/Sources/Lib" "$D/Tests/LibTests" && cd "$D"
-          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Lib", platforms: [.macOS(.v13)], products: [.library(name: "Lib", targets: ["Lib"])], targets: [.target(name: "Lib"), .testTarget(name: "LibTests", dependencies: ["Lib"])])' > Package.swift
-          for i in $(seq 1 40); do printf 'public struct T%s { public init() {}; public func v() -> Int { %s } }\n' $i $i > Sources/Lib/T$i.swift; done
-          printf '%s\n' 'import XCTest' '@testable import Lib' 'final class LibTests: XCTestCase { func testV() { XCTAssertEqual(T7().v(), 7) } }' > Tests/LibTests/LibTests.swift
-          echo "T xcode $(xcodebuild -version | head -1) runner ${RUNNER_NAME} mem $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
-          echo "T DerivedData entries before: $(ls "$HOME/Library/Developer/Xcode/DerivedData" 2>/dev/null | wc -l | tr -d ' ')"
-      - name: xcodebuild build and test (default DerivedData)
-        shell: bash {0}
-        run: |
-          cd "$RUNNER_TEMP/xbx"
-          S=$(xcodebuild -list -json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); w=d.get("workspace") or d.get("project"); print(w["schemes"][0])')
-          echo "T scheme $S"
-          t0=$(date +%s); xcodebuild -scheme "$S" -destination 'platform=macOS' build > /tmp/xb.log 2>&1; echo "T build rc=$? $(( $(date +%s)-t0 ))s"
-          grep -ciE "compilation cache|cache hit" /tmp/xb.log | sed 's/^/T cache lines in build log: /'
-          t0=$(date +%s); xcodebuild -scheme "$S" -destination 'platform=macOS' test > /tmp/xt.log 2>&1; rc=$?; echo "T test rc=$rc $(( $(date +%s)-t0 ))s"
-          grep -E "Executed|error:" /tmp/xt.log | tail -2
-          echo "T DerivedData entries after: $(ls "$HOME/Library/Developer/Xcode/DerivedData" 2>/dev/null | wc -l | tr -d ' ')"
-          exit $rc
+      - run: |
+          echo "XC host: $(sysctl -n machdep.cpu.brand_string)"
+          echo "XC installed: $(ls -d /Applications/Xcode*.app | xargs -n1 basename | tr '\n' ' ')"
+          echo "XC DEVELOPER_DIR: $DEVELOPER_DIR exists: $([ -d "$DEVELOPER_DIR" ] && echo yes || echo no)"
+          echo "XC xcodebuild: $(xcodebuild -version 2>&1 | head -1)"
+          echo "XC select: $(xcode-select -p)"
