@@ -1,0 +1,35 @@
+name: xb-handoff2
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          rm -f ho2-b.txt ho2-c.txt
+          echo "HO2 a cleared markers at $(date -u +%H%M%S)"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "b run=${{ github.run_id }}" > ho2-b.txt
+          echo "HO2 b wrote at $(date -u +%H%M%S)"
+  c:
+    needs: a
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "c run=${{ github.run_id }}" > ho2-c.txt
+          echo "HO2 c wrote at $(date -u +%H%M%S)"
+  d:
+    needs: [b, c]
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "HO2 d start=$(date -u +%H%M%S)"
+          echo "HO2 d b-marker: $(cat ho2-b.txt 2>/dev/null || echo none)"
+          echo "HO2 d c-marker: $(cat ho2-c.txt 2>/dev/null || echo none)"
