@@ -1,0 +1,22 @@
+name: xb-xcresult
+on: workflow_dispatch
+jobs:
+  xr:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    steps:
+      - run: |
+          rm -rf /tmp/ca /tmp/TestResults.xcresult && git clone -q --depth 1 https://github.com/nalexn/clean-architecture-swiftui /tmp/ca
+          cd /tmp/ca
+          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -resultBundlePath /tmp/TestResults.xcresult CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -3
+          echo "XR bundle: $(du -sh /tmp/TestResults.xcresult | cut -f1)"
+          exit ${PIPESTATUS[0]}
+      - if: always()
+        run: echo "XR upload start $(date -u +%H:%M:%S)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcresult
+          path: /tmp/TestResults.xcresult
+      - if: always()
+        run: echo "XR upload end $(date -u +%H:%M:%S)"
