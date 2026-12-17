@@ -1,0 +1,19 @@
+name: xb-iosbuild
+on: workflow_dispatch
+jobs:
+  ib:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          echo "IB host: $(sysctl -n machdep.cpu.brand_string)"
+          rm -rf /tmp/ca && git clone -q --depth 1 https://github.com/nalexn/clean-architecture-swiftui /tmp/ca
+          cd /tmp/ca
+          proj=$(ls -d *.xcodeproj | head -1); echo "IB project: $proj"
+          scheme=$(xcodebuild -list -project "$proj" | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}'); echo "IB scheme: $scheme"
+          echo "IB dd before: $(ls ~/Library/Developer/Xcode/DerivedData 2>/dev/null | wc -l | tr -d ' ') dirs"
+          t0=$(date +%s)
+          xcodebuild build -project "$proj" -scheme "$scheme" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -5
+          rc=${PIPESTATUS[0]}
+          echo "IB build_s: $(( $(date +%s) - t0 )) rc: $rc"
+          exit $rc
