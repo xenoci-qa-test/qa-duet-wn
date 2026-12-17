@@ -1,0 +1,26 @@
+name: xb-bigdisk
+on: workflow_dispatch
+jobs:
+  write:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "BD write start $(date -u +%T) | free $(df -h . | tail -1 | awk '{print $4}')"
+          mkfile -n 1g big.bin
+          echo "BD write made $(ls -lh big.bin | awk '{print $5}') $(date -u +%T)"
+  read:
+    needs: write
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "BD read start $(date -u +%T) | big $(ls -lh big.bin 2>&1 | awk '{print $5}')"
+          rm -f big.bin
+          echo "BD read removed $(date -u +%T)"
