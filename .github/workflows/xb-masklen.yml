@@ -1,0 +1,15 @@
+name: xb-masklen
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for n in 150 200 250; do
+            printf 'MLX%s ' "$n"; head -c "$n" /dev/zero | tr '\0' 'x'; echo
+          done
+          printf 'MLURL https://example.com/download?sig='; head -c 222 /dev/zero | tr '\0' 'a'; echo
+          printf 'MLPATH /Users/admin/'; for i in $(seq 1 24); do printf 'folder%02d/' "$i"; done; echo file.txt
+          printf 'MLSEG '; for i in $(seq 1 60); do printf 'ab/c'; printf '/'; done; echo
+      - run: echo "MN END marker"
