@@ -1,0 +1,33 @@
+name: xb-wslink
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "WL a marker $(date -u +%H:%M:%S)" > wl-marker.txt
+          echo "WL a ws=$(du -sm . | cut -f1)MB"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          ws="$GITHUB_WORKSPACE"
+          echo "WL b1 ws=$ws"
+          echo "WL b1 readlink=$(readlink -f "$ws" 2>/dev/null || echo none)"
+          ls -la "$ws" 2>&1 | head -5
+          echo "WL b1 du=$(du -sm "$ws" 2>/dev/null | cut -f1)MB du_L=$(du -smL "$ws" 2>/dev/null | cut -f1)MB"
+          echo "WL b1 marker=$(cat "$ws/wl-marker.txt" 2>/dev/null || echo none)"
+          df -h "$ws" | tail -1
+      - run: |
+          echo "WL b2 marker=$(cat wl-marker.txt 2>/dev/null || echo none)"
+          echo "WL b2 du=$(du -sm . | cut -f1)MB"
+          df -h . | tail -1
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "WL b3 marker=$(cat wl-marker.txt 2>/dev/null || echo none) du=$(du -sm . | cut -f1)MB"
