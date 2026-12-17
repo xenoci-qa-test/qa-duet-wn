@@ -1,0 +1,19 @@
+name: xb-xclist
+on: workflow_dispatch
+jobs:
+  xl:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          ls -d /Applications/Xcode*.app | tr '\n' ' '; echo
+          for v in 26.4.1 26.5 27.0 27.1; do
+            a=/Applications/Xcode_$v.app
+            if [ -e "$a" ]; then
+              p=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$a/Contents/Info.plist" 2>/dev/null)
+              echo "XL $v -> exists | plist: $p"
+            else
+              echo "XL $v -> missing"
+            fi
+          done
+          xcrun simctl list runtimes | grep -i ios | sed 's/^/XL rt: /'
