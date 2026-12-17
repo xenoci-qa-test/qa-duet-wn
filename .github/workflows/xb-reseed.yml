@@ -1,0 +1,17 @@
+name: xb-reseed
+on: workflow_dispatch
+jobs:
+  rs:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "$(git rev-parse --short HEAD 2>/dev/null || echo none)" > /tmp/rs-before
+          date +%s > /tmp/rs-t0
+      - uses: actions/checkout@v4
+      - run: |
+          echo "RS before: $(cat /tmp/rs-before)"
+          echo "RS checkout_s: $(( $(date +%s) - $(cat /tmp/rs-t0) ))"
+          echo "RS head: $(git rev-parse --short HEAD) shallow: $(git rev-parse --is-shallow-repository) count: $(git rev-list --count HEAD)"
+          echo "RS seen: $(ls ce-*.txt p2-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "RS end $(date -u +%H:%M:%S)"
