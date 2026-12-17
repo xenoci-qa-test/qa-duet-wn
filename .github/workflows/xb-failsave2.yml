@@ -1,0 +1,25 @@
+name: xb-failsave2
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "FS2 a prev marker: $(cat fs2-marker.txt 2>/dev/null || echo none)"
+          echo "run=${{ github.run_id }} at=$(date -u +%H%M%S)" > fs2-marker.txt
+          echo "FS2 a wrote marker"
+      - continue-on-error: true
+        run: |
+          echo "FS2 a failing step, continue-on-error"
+          exit 5
+      - run: |
+          echo "FS2 a last step ran"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "FS2 b start=$(date -u +%H%M%S) a_result=${{ needs.a.result }}"
+          echo "FS2 b marker: $(cat fs2-marker.txt 2>/dev/null || echo none)"
