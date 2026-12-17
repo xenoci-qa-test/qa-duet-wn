@@ -1,0 +1,22 @@
+name: xb-mem3
+on: workflow_dispatch
+jobs:
+  m3:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "M3${{ matrix.n }} host: $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          python3 - <<'EOF'
+          import os, time
+          t=time.time(); chunks=[]
+          for i in range(14):
+              chunks.append(os.urandom(1024*1024*1024))
+              print(f"M3 got {i+1}GB at {time.time()-t:.1f}s", flush=True)
+          print("M3 done 14GB", flush=True)
+          EOF
+          sysctl vm.swapusage | sed 's/^/M3 /'
