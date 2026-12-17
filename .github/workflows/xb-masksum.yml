@@ -1,0 +1,17 @@
+name: xb-masksum
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for n in 110 120 130 140; do
+            v=$(head -c "$n" /dev/zero | tr '\0' 'x')
+            echo "MS$n $v"
+            echo "- MS$n len=${#v} \`$v\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          p="/Users/admin/Library/Developer/Xcode/DerivedData/MyApp-abcdefghijklmnop/Build/Intermediates.noindex/MyApp.build/Debug-iphonesimulator/MyApp.build/Objects-normal/arm64/AppDelegate.o"
+          echo "MSPATH len=${#p} $p"
+          echo "- MSPATH len=${#p} \`$p\`" >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "MS END marker"
