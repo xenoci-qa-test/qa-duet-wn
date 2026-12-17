@@ -1,0 +1,19 @@
+name: xb-sim
+on: workflow_dispatch
+jobs:
+  sim:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "SIM xcode: $(xcodebuild -version | head -1)"
+          echo "SIM runtimes: $(xcrun simctl list runtimes | grep -c iOS) $(xcrun simctl list runtimes | grep iOS | cut -c1-40 | tr '\n' ';')"
+          echo "SIM iphone17 count: $(xcrun simctl list devices available | grep -c 'iPhone 17 (')"
+          t0=$(date +%s)
+          udid=$(xcrun simctl create xbsim "iPhone 17")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b >/dev/null
+          echo "SIM boot_s: $(( $(date +%s) - t0 ))"
+          xcrun simctl io "$udid" screenshot /tmp/sim.png && echo "SIM shot bytes: $(stat -f %z /tmp/sim.png)"
+          xcrun simctl delete "$udid"
+          echo "SIM end $(date -u +%H:%M:%S)"
