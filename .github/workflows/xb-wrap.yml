@@ -1,0 +1,14 @@
+name: xb-wrap
+on: workflow_dispatch
+jobs:
+  w:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "WR${{ matrix.n }} path: $PATH" | sed 's#artifact-tools/[0-9a-f]*#artifact-tools/<h>#g'
+          for t in pod brew bundle; do echo "WR${{ matrix.n }} $t: $(type -a $t 2>/dev/null | tr '\n' ';' | sed 's#artifact-tools/[0-9a-f]*#artifact-tools/<h>#g')"; done
