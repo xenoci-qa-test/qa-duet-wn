@@ -1,0 +1,19 @@
+name: xb-seqfail
+on: workflow_dispatch
+jobs:
+  s:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "SF${{ matrix.n }} start $(date -u +%H:%M:%S) seen: $(ls sf-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "run ${{ github.run_id }} job ${{ matrix.n }}" > "sf-${{ matrix.n }}.txt"
+      - if: matrix.n == 2
+        run: |
+          echo "SF2 failing on purpose"
+          exit 1
