@@ -1,0 +1,16 @@
+name: xb-par3
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "P${{ matrix.n }} start $(date -u +%H:%M:%S)"
+          echo "P${{ matrix.n }} seen: $(ls par3-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "run ${{ github.run_id }} job ${{ matrix.n }}" > "par3-${{ matrix.n }}.txt"
+          sleep 20
+          echo "P${{ matrix.n }} end $(date -u +%H:%M:%S)"
