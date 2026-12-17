@@ -1,0 +1,24 @@
+name: xb-handoff
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "HO a run=${{ github.run_id }} at=$(date -u +%H%M%S)" > ho-marker.txt
+          echo "HO a done at $(date -u +%H%M%S)"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "HO b start=$(date -u +%H%M%S) marker: $(cat ho-marker.txt 2>/dev/null || echo none)"
+  c:
+    needs: a
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "HO c start=$(date -u +%H%M%S) marker: $(cat ho-marker.txt 2>/dev/null || echo none)"
