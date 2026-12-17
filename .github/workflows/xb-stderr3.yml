@@ -1,0 +1,11 @@
+name: xb-stderr3
+on: workflow_dispatch
+jobs:
+  s3:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for i in $(seq 1 500); do echo "S3 line $i"; done
+          echo "S3 late-err after 500 lines" >&2
+          exit 6
