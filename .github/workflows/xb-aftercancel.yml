@@ -1,0 +1,14 @@
+name: xb-aftercancel
+on: workflow_dispatch
+jobs:
+  ac:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "AC seen: $(ls to-*.txt nf-*.txt na-*.txt 2>/dev/null | tr '\n' ' ')"
+          code=0
+          ls to-*.txt >/dev/null 2>&1 || code=$((code+1))
+          ls nf-*.txt >/dev/null 2>&1 || code=$((code+2))
+          echo "AC code $code"
+          exit $code
