@@ -1,0 +1,15 @@
+name: xb-xcode2
+on: workflow_dispatch
+jobs:
+  x2:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for v in 26.2 26.4 26.6 27.2; do
+            a=/Applications/Xcode_$v.app
+            link=$( [ -L "$a" ] && readlink "$a" || echo "real dir" )
+            ver=$(DEVELOPER_DIR=$a/Contents/Developer xcodebuild -version 2>/dev/null | grep '^Xcode' | head -1)
+            plist=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$a/Contents/Info.plist" 2>/dev/null)
+            echo "X2 $v -> link: $link | xcodebuild: $ver | plist: $plist"
+          done
