@@ -1,0 +1,15 @@
+name: xb-coe
+on: workflow_dispatch
+jobs:
+  ce:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "CE start $(date -u +%H:%M:%S) seen: $(ls ce-*.txt or-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "ce ${{ github.run_id }}" > ce-${{ github.run_id }}.txt
+      - continue-on-error: true
+        run: |
+          echo "CE failing step"
+          exit 3
+      - run: echo "CE after $(date -u +%H:%M:%S)"
