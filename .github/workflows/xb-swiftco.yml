@@ -1,0 +1,21 @@
+name: xb-swiftco
+on: workflow_dispatch
+jobs:
+  sc:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p pkg/Sources/Lib
+          cat > pkg/Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Lib", targets: [.target(name: "Lib")])
+          EOF
+          printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > pkg/Sources/Lib/Lib.swift
+          echo "SC before build=$(readlink pkg/.build 2>/dev/null || echo none)"
+          s=$(date +%s)
+          (cd pkg && swift build 2>&1 | tail -2)
+          e=$(date +%s)
+          echo "SC build $((e-s))s link=$(readlink pkg/.build 2>/dev/null || echo none) size=$(du -sh -L pkg/.build 2>/dev/null | cut -f1)"
