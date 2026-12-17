@@ -1,0 +1,11 @@
+name: xb-rate
+on: workflow_dispatch
+jobs:
+  r:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          echo "RT start $(date -u +%T)"
+          sleep 180
+          echo "RT end $(date -u +%T)"
