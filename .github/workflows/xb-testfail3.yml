@@ -11,6 +11,7 @@ jobs:
           import PackageDescription
           let package = Package(
             name: "Calc",
+            products: [.library(name: "Calc", targets: ["Calc"])],
             targets: [
               .target(name: "Calc"),
               .testTarget(name: "CalcTests", dependencies: ["Calc"])
@@ -32,8 +33,12 @@ jobs:
           import Calc
           @Test func swiftTestingFails() { #expect(Calc.sum(3, 3) == 7, "st intentional") }
           EOF
+          xcodebuild -list 2>&1 | sed -n '/Schemes:/,$p' || true
+          sch=$(xcodebuild -list 2>/dev/null | sed -n '/Schemes:/,$p' | sed 1d | sed 's/^ *//' | grep -E 'Package$' | head -1)
+          [ -z "$sch" ] && sch=$(xcodebuild -list 2>/dev/null | sed -n '/Schemes:/,$p' | sed 1d | sed 's/^ *//' | grep -v '^$' | head -1)
+          echo "TF3 using scheme: $sch"
           s=$(date +%s); rc=0
-          xcodebuild test -scheme Calc -destination 'platform=macOS' > /tmp/tf3.log 2>&1 || rc=$?
+          xcodebuild test -scheme "$sch" -destination 'platform=macOS' > /tmp/tf3.log 2>&1 || rc=$?
           grep -E 'error:|failed|passed|Executed|✘|recorded an issue' /tmp/tf3.log | tail -20 || true
           echo "TF3 rc=$rc secs=$(( $(date +%s)-s ))"
           exit $rc
