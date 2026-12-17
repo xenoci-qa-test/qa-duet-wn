@@ -1,14 +1,11 @@
 name: xb-biglog
 on: workflow_dispatch
 jobs:
-  a:
+  bl:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
       - run: |
-          start=$(date +%s)
-          seq 1 200000 | sed 's/^/BL line /'
-          echo "BL lines done in $(( $(date +%s) - start ))s"
-      - run: |
-          head -c 1000000 /dev/zero | tr '\0' 'x'; echo
-          echo "BL long line done"
-      - run: echo "BL END marker"
+          for i in $(seq 1 20000); do echo "BL line $i padding-padding-padding-padding"; done
+          echo "BL real error: config file missing at step end" >&2
+          exit 3
