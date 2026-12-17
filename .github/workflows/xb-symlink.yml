@@ -1,0 +1,21 @@
+name: xb-symlink
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          ws="$GITHUB_WORKSPACE"
+          echo "SL pwd=$(pwd) pwdP=$(pwd -P)"
+          echo "SL find_noL=$(find "$ws" -maxdepth 1 | wc -l | tr -d ' ') find_slash=$(find "$ws/" -maxdepth 1 | wc -l | tr -d ' ')"
+          tar -cf /tmp/sl-noh.tar -C "$(dirname "$ws")" "$(basename "$ws")"
+          tar -chf /tmp/sl-h.tar -C "$(dirname "$ws")" "$(basename "$ws")" 2>/dev/null || true
+          echo "SL tar_noh=$(du -k /tmp/sl-noh.tar | cut -f1)KB tar_h=$(du -k /tmp/sl-h.tar | cut -f1)KB"
+          echo "SL hash=${{ hashFiles('**/*.yml') }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sl-ws
+          path: ${{ github.workspace }}/.github
