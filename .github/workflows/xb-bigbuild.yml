@@ -1,0 +1,25 @@
+name: xb-bigbuild
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          if [ -d big/.git ]; then
+            echo "BB reuse clone"
+            git -C big fetch -q origin && git -C big reset -q --hard origin/HEAD
+          else
+            echo "BB fresh clone"
+            git clone -q --depth 1 https://github.com/wikimedia/wikipedia-ios big
+          fi
+          cd big
+          pj=$(ls -d *.xcodeproj | head -1)
+          echo "BB project=$pj"
+          xcodebuild -list -project "$pj" 2>/dev/null | sed -n '/Schemes:/,$p' | head -12
+          s=$(date +%s); rc=0
+          xcodebuild build -project "$pj" -scheme Wikipedia -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" CODE_SIGNING_ALLOWED=NO > /tmp/bb.log 2>&1 || rc=$?
+          echo "BB rc=$rc secs=$(( $(date +%s)-s )) $(grep -E 'BUILD (SUCCEEDED|FAILED)' /tmp/bb.log | tail -1)"
+          grep -E 'error:' /tmp/bb.log | head -5
+          exit $rc
