@@ -1,0 +1,18 @@
+name: xb-gemfetch
+on: workflow_dispatch
+jobs:
+  g:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p /tmp/gf && cd /tmp/gf
+          echo "GF${{ matrix.n }} gem: $(command -v gem) | source: $(gem sources 2>/dev/null | grep http | tr '\n' ' ')"
+          s=$(date +%s.%N 2>/dev/null || python3 -c 'import time;print(time.time())')
+          gem fetch rake -v 13.2.1 >/dev/null 2>&1 && r=ok || r=fail
+          e=$(python3 -c 'import time;print(time.time())')
+          echo "GF${{ matrix.n }} fetch rake: $r in $(python3 -c "print(round($e-$s,2))")s"
