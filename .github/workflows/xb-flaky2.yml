@@ -1,0 +1,15 @@
+name: xb-flaky2
+on: workflow_dispatch
+jobs:
+  flaky:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "F2 attempt ${{ github.run_attempt }} $(date -u +%T) | mark $(cat .f2-mark 2>&1)"
+          echo "attempt ${{ github.run_attempt }} $(date -u +%T)" > .f2-mark
+          if [ "${{ github.run_attempt }}" = "1" ]; then echo "F2 fail on purpose"; exit 1; fi
+          echo "F2 passed"
