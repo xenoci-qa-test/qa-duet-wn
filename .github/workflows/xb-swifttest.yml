@@ -1,20 +1,28 @@
 name: xb-swifttest
 on: workflow_dispatch
 jobs:
-  st:
+  first:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - run: |
-          rm -rf /tmp/stpkg && mkdir -p /tmp/stpkg && cd /tmp/stpkg
-          swift package init --type library --name StPkg >/dev/null
-          cat > Tests/StPkgTests/StPkgTests.swift <<'EOF'
-          import Testing
-          @testable import StPkg
-          @Test func passes() { #expect(1 + 1 == 2) }
-          @Test func failsOnPurpose() { #expect(1 + 1 == 3, "deliberate failure") }
-          EOF
-          t0=$(date +%s); swift build 2>&1 | tail -2; echo "ST build_s: $(( $(date +%s) - t0 ))"
-          t1=$(date +%s); swift test 2>&1 | tail -8; rc=${PIPESTATUS[0]}
-          echo "ST test_s: $(( $(date +%s) - t1 )) rc: $rc"
-          exit $rc
+          mkdir -p pkg && cd pkg
+          [ -f Package.swift ] || swift package init --type library --name XbLib
+          echo "ST1 build-dir $(du -sh .build 2>&1 | cut -f1)"
+          s=$(date +%s); swift build 2>&1 | tail -2; echo "ST1 build $(( $(date +%s) - s ))s"
+          s=$(date +%s); swift test 2>&1 | tail -3; echo "ST1 test $(( $(date +%s) - s ))s"
+  second:
+    needs: first
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          mkdir -p pkg && cd pkg
+          [ -f Package.swift ] || swift package init --type library --name XbLib
+          echo "ST2 build-dir $(du -sh .build 2>&1 | cut -f1)"
+          s=$(date +%s); swift build 2>&1 | tail -2; echo "ST2 build $(( $(date +%s) - s ))s"
+          s=$(date +%s); swift test 2>&1 | tail -3; echo "ST2 test $(( $(date +%s) - s ))s"
