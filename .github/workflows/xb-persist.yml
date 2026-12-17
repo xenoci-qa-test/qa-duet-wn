@@ -1,0 +1,13 @@
+name: xb-persist
+on: workflow_dispatch
+jobs:
+  ps:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "PS start $(date -u +%H:%M:%S) seen: $(ls ce-*.txt ps-*.txt or-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "PS df: $(df -h . | tail -1)"
+          echo "PS git: $(git rev-parse --short HEAD 2>/dev/null || echo none)"
+          echo "ps ${{ github.run_id }}" > ps-${{ github.run_id }}.txt
+      - run: echo "PS end $(date -u +%H:%M:%S)"
