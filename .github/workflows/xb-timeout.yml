@@ -1,25 +1,15 @@
 name: xb-timeout
 on: workflow_dispatch
-env:
-  DD: /Users/admin/Library/Developer/Xcode/DerivedData
 jobs:
   t:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
       - run: |
-          echo "TO start $(date -u +%H%M%S)"
-          echo "$(date -u +%H%M%S)" > "$DD/xbtimeout"
-          sleep 200
-          echo "TO should not reach here"
-  c:
-    needs: t
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          RES: ${{ needs.t.result }}
-        run: |
-          m=$(cat "$DD/xbtimeout" 2>/dev/null || echo none)
-          echo "TO c: t=$RES marker=$m"
-          rm -f "$DD/xbtimeout"
+          echo "TO start $(date -u +%H:%M:%S) seen: $(ls to-*.txt 2>/dev/null | tr '\n' ' ')"
+          for i in $(seq 1 9); do
+            echo "tick $i $(date -u +%H:%M:%S)" >> "to-${{ github.run_id }}.txt"
+            echo "TO tick $i $(date -u +%H:%M:%S)"
+            sleep 10
+          done
+          echo "TO not timed out $(date -u +%H:%M:%S)"
