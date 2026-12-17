@@ -1,0 +1,16 @@
+name: xb-orphan2
+on: workflow_dispatch
+jobs:
+  o2:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          nohup bash -c 'for i in $(seq 1 300); do date -u +%T > .orphan2-tick; sleep 1; done' >/dev/null 2>&1 &
+          echo "O2 spawned pid $! at $(date -u +%T)"
+  check:
+    needs: o2
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "O2 next job sees tick: $(cat .orphan2-tick 2>/dev/null || echo none) now $(date -u +%T)"
