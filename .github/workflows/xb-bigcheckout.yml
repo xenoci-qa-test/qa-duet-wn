@@ -1,29 +1,15 @@
 name: xb-bigcheckout
 on: workflow_dispatch
 jobs:
-  t:
+  co:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
-    outputs:
-      res: ${{ steps.m.outputs.res }}
     steps:
-      - id: a
-        run: echo "t0=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - run: echo "BK start $(date -u +%T)"
       - uses: actions/checkout@v4
         with:
           repository: apple/swift
+          path: sw
           fetch-depth: 0
-          path: big
-      - id: m
-        run: |
-          T1=$(date +%s)
-          S=$(du -sm big | cut -f1)
-          C=$(git -C big rev-list --count HEAD)
-          F=$(df -g . | awk 'NR==2{print $4}')
-          echo "res=checkout $((T1-${{ steps.a.outputs.t0 }}))s ${S}MB commits=$C free=${F}G end=$(date -u +%H:%M:%S)" >> "$GITHUB_OUTPUT"
-  r:
-    needs: t
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - run: echo "BC ${{ needs.t.outputs.res }} t_result=${{ needs.t.result }}"
+      - run: |
+          echo "BK done $(date -u +%T) | commits $(git -C sw rev-list --count HEAD) | size $(du -sh sw | cut -f1)"
