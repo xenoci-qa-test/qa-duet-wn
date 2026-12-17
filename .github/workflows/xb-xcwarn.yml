@@ -1,0 +1,25 @@
+name: xb-xcwarn
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          rm -rf xw && mkdir -p xw/Sources/X && cd xw
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "X", products: [.library(name: "X", targets: ["X"])], targets: [.target(name: "X")])
+          EOF
+          printf 'public func x() -> Int {\n    let unusedX = 5\n    return 1\n}\n' > Sources/X/X.swift
+      - name: build from step start dir
+        run: |
+          cd xw
+          xcodebuild build -scheme X -destination 'platform=macOS' -derivedDataPath /tmp/xw-dd1 2>&1 | grep -E "warning:|BUILD" | head -5 || true
+      - name: build after cd to GITHUB_WORKSPACE
+        run: |
+          cd "$GITHUB_WORKSPACE/xw"
+          xcodebuild build -scheme X -destination 'platform=macOS' -derivedDataPath /tmp/xw-dd2 2>&1 | grep -E "warning:|BUILD" | head -5 || true
