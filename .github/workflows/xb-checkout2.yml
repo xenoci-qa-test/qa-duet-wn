@@ -1,24 +1,13 @@
 name: xb-checkout2
 on: workflow_dispatch
 jobs:
-  a:
+  ck:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - run: echo "CO2 a before ws=$(du -sm "$GITHUB_WORKSPACE" | cut -f1)MB"
-      - uses: actions/checkout@v4
-        with:
-          clean: false
       - run: |
-          mkdir -p buildout
-          dd if=/dev/urandom of=buildout/out.bin bs=1m count=100 2>/dev/null
-          echo "CO2 a wrote buildout, ws=$(du -sm . | cut -f1)MB"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    steps:
-      - run: echo "CO2 b before ws=$(du -sm "$GITHUB_WORKSPACE" | cut -f1)MB"
+          echo "CK before files=$(ls | wc -l | tr -d ' ') kept=$(ls io*.txt ch-*.txt 2>/dev/null | wc -l | tr -d ' ') pkg=$(ls -d pkg 2>/dev/null || echo none) build=$(readlink pkg/.build 2>/dev/null || echo none)"
       - uses: actions/checkout@v4
-        with:
-          clean: false
       - run: |
-          echo "CO2 b buildout: $(du -sm buildout 2>/dev/null | cut -f1 || echo none)MB ws=$(du -sm . | cut -f1)MB"
+          echo "CK after files=$(ls | wc -l | tr -d ' ') kept=$(ls io*.txt ch-*.txt 2>/dev/null | wc -l | tr -d ' ') pkg=$(ls -d pkg 2>/dev/null || echo none) build=$(readlink pkg/.build 2>/dev/null || echo none) head=$(git rev-parse --short HEAD)"
+          echo "ck ${{ github.run_id }}" > ck-${{ github.run_id }}.txt
