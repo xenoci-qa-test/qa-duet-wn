@@ -1,0 +1,24 @@
+name: xb-failsave
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "FS a prev marker: $(cat fs-marker.txt 2>/dev/null || echo none)"
+          echo "run=${{ github.run_id }} at=$(date -u +%H%M%S)" > fs-marker.txt
+          mkdir -p fs-half && dd if=/dev/urandom of=fs-half/part.bin bs=1m count=50 2>/dev/null
+          echo "FS a wrote marker and 50MB, failing on purpose"
+          exit 4
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "FS b start=$(date -u +%H%M%S) a_result=${{ needs.a.result }}"
+          echo "FS b marker: $(cat fs-marker.txt 2>/dev/null || echo none)"
+          echo "FS b half dir: $(du -m fs-half 2>/dev/null | cut -f1 || echo none)MB"
+          df -h . | tail -1
