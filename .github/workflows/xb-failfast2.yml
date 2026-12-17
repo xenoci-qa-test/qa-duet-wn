@@ -1,0 +1,14 @@
+name: xb-failfast2
+on: workflow_dispatch
+jobs:
+  f2:
+    strategy:
+      fail-fast: true
+      matrix:
+        n: [1, 2]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          if [ "${{ matrix.n }}" = "1" ]; then sleep 10; echo "F2-1 fail at $(date -u +%T)"; exit 8; fi
+          for i in $(seq 1 120); do echo "F2-2 alive $(date -u +%T)"; sleep 1; done
