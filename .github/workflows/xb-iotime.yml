@@ -1,0 +1,21 @@
+name: xb-iotime
+on: workflow_dispatch
+jobs:
+  io:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - run: |
+          t() { python3 -c 'import time; print(f"{time.time():.3f}")'; }
+          a=$(t); echo "io ${{ matrix.n }}" > "io-${{ matrix.n }}.txt"; b=$(t)
+          echo "IO ${{ matrix.n }} line $(python3 -c "print(round($b-$a,3))")s"
+          a=$(t); dd if=/dev/zero of="io-${{ matrix.n }}.bin" bs=1m count=10 2>/dev/null; b=$(t)
+          echo "IO ${{ matrix.n }} dd10m $(python3 -c "print(round($b-$a,3))")s"
+          a=$(t); sync; b=$(t)
+          echo "IO ${{ matrix.n }} sync $(python3 -c "print(round($b-$a,3))")s"
+          sysctl -n hw.memsize machdep.cpu.brand_string | tr '\n' ' '; echo
+          rm -f "io-${{ matrix.n }}.bin"
