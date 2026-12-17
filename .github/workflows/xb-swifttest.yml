@@ -1,45 +1,39 @@
 name: xb-swifttest
 on: workflow_dispatch
 jobs:
-  a:
+  t:
     runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.t.outputs.r }}
+    timeout-minutes: 15
     steps:
-      - id: t
+      - run: |
+          echo "ST start $(date -u +%H:%M:%S) pkg-before: $(ls -d pkg/.build 2>/dev/null || echo none)"
+          swift --version
+          mkdir -p pkg/Sources/Lib pkg/Tests/LibTests
+          cat > pkg/Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "Lib",
+            targets: [
+              .target(name: "Lib"),
+              .testTarget(name: "LibTests", dependencies: ["Lib"])
+            ]
+          )
+          EOF
+          cat > pkg/Sources/Lib/Lib.swift <<'EOF'
+          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > pkg/Tests/LibTests/LibTests.swift <<'EOF'
+          import XCTest
+          @testable import Lib
+          final class LibTests: XCTestCase {
+            func testAdd() { XCTAssertEqual(add(2, 3), 5) }
+          }
+          EOF
+      - working-directory: pkg
         run: |
-          cd "$GITHUB_WORKSPACE"
-          had=$([ -d sa ] && echo yes || echo no)
-          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
-          cd sa; s=$(date +%s); rc=0
-          swift test > /tmp/t.log 2>&1 || rc=$?
-          e=$(date +%s)
-          sz=$(du -sm .build 2>/dev/null | cut -f1 || true)
-          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB last=$(tail -1 /tmp/t.log | tr -cd '[:alnum:] .:')" >> "$GITHUB_OUTPUT"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.t.outputs.r }}
-    steps:
-      - id: t
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          had=$([ -d sa ] && echo yes || echo no)
-          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
-          cd sa; s=$(date +%s); rc=0
-          swift test > /tmp/t.log 2>&1 || rc=$?
-          e=$(date +%s)
-          sz=$(du -sm .build 2>/dev/null | cut -f1 || true)
-          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB last=$(tail -1 /tmp/t.log | tr -cd '[:alnum:] .:')" >> "$GITHUB_OUTPUT"
-  c:
-    needs: [a, b]
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          A: ${{ needs.a.outputs.r }}
-          B: ${{ needs.b.outputs.r }}
-        run: |
-          echo "ST a: $A"
-          echo "ST b: $B"
+          echo "BUILD1"; time swift build
+          echo "TEST1"; time swift test
+          echo "BUILD2"; time swift build
+          echo "TEST2"; time swift test
+          echo "ST end $(date -u +%H:%M:%S) build-size: $(du -sh .build | cut -f1)"
