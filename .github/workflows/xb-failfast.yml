@@ -1,38 +1,19 @@
 name: xb-failfast
 on: workflow_dispatch
 jobs:
-  ff:
-    runs-on: xenobox
+  m:
     strategy:
       fail-fast: true
       matrix:
         n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
     steps:
-      - name: info
-        run: |
-          echo "T n=${{ matrix.n }} start=$(date -u +%H:%M:%S) vm=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | shasum | cut -c1-8)"
-      - name: work
-        run: |
-          trap 'echo "T n=${{ matrix.n }} TERM at $(date -u +%H:%M:%S)"; exit 143' TERM
+      - run: |
+          echo "FF n=${{ matrix.n }} start=$(date -u +%H%M%S)"
           if [ "${{ matrix.n }}" = "1" ]; then
-            sleep 20
-            echo "::error::n=1 fails on purpose"
-            exit 7
+            sleep 5
+            echo "FF n=1 failing on purpose"
+            exit 3
           fi
-          for i in $(seq 1 24); do sleep 5; done
-          echo "T n=${{ matrix.n }} finished loop (should not happen)"
-      - name: always
-        if: always()
-        run: echo "T n=${{ matrix.n }} always status=${{ job.status }} at $(date -u +%H:%M:%S)"
-  steptimeout:
-    runs-on: xenobox
-    steps:
-      - name: slow step
-        timeout-minutes: 1
-        run: |
-          echo "T step start $(date -u +%H:%M:%S)"
-          sleep 150
-          echo "T step end (should not happen)"
-      - name: after
-        if: always()
-        run: echo "T after timeout at $(date -u +%H:%M:%S) status=${{ job.status }}"
+          sleep 60
+          echo "FF n=${{ matrix.n }} finished"
