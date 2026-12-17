@@ -1,0 +1,14 @@
+name: xb-maskline
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for n in 1000 4000 16000 64000; do
+            s=$(date +%s)
+            printf 'ML%s ' "$n"; head -c "$n" /dev/zero | tr '\0' 'x'; echo
+            echo "ML $n done $(( $(date +%s) - s ))s"
+          done
+      - run: echo "ML END marker"
