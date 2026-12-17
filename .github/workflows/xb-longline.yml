@@ -1,0 +1,17 @@
+name: xb-longline
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          head -c 10000 /dev/zero | tr '\0' 'a'; echo
+          echo "LL 10KB done"
+      - run: |
+          head -c 100000 /dev/zero | tr '\0' 'b'; echo
+          echo "LL 100KB done"
+      - run: |
+          head -c 1000000 /dev/zero | tr '\0' 'c'; echo
+          echo "LL 1MB done"
+      - run: echo "LL END marker"
