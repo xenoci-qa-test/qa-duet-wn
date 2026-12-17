@@ -1,0 +1,18 @@
+name: xb-deep
+on: workflow_dispatch
+jobs:
+  dp:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "$(git rev-parse --is-shallow-repository 2>/dev/null || echo none) $(git rev-list --count HEAD 2>/dev/null || echo 0)" > /tmp/dp-before
+          date +%s > /tmp/dp-t0
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          echo "DP before(shallow count): $(cat /tmp/dp-before)"
+          echo "DP checkout_s: $(( $(date +%s) - $(cat /tmp/dp-t0) ))"
+          echo "DP after shallow: $(git rev-parse --is-shallow-repository) count: $(git rev-list --count HEAD) size: $(du -sh .git | cut -f1)"
+          echo "DP end $(date -u +%H:%M:%S)"
