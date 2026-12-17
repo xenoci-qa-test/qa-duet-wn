@@ -1,0 +1,24 @@
+name: xb-annot
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          real="$(pwd -P)"
+          f=".github/workflows/xb-annot.yml"
+          echo "::warning file=$real/$f,line=1::AN1 real path"
+          echo "::warning file=$GITHUB_WORKSPACE/$f,line=1::AN2 link path"
+          echo "::warning file=$f,line=1::AN3 relative path"
+      - run: |
+          mkdir -p an/Sources/W && cd an
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "W", targets: [.target(name: "W")])
+          EOF
+          printf 'public func w() -> Int {\n    let unused = 5\n    return 1\n}\n' > Sources/W/W.swift
+          swift build 2>&1 | grep -E "warning|Build complete" || true
