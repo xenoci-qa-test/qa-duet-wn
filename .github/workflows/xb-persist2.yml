@@ -1,0 +1,13 @@
+name: xb-persist2
+on: workflow_dispatch
+jobs:
+  p2:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "p2 ${{ github.run_id }}" > p2-${{ github.run_id }}.txt
+      - run: |
+          echo "P2 seen: $(ls ce-*.txt ps-*.txt p2-*.txt or-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "P2 df: $(df -h . | tail -1)"
+          echo "P2 git: $(git rev-parse --short HEAD 2>/dev/null || echo none)"
+          echo "P2 end $(date -u +%H:%M:%S)"
