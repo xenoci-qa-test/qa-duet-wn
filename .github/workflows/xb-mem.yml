@@ -1,0 +1,26 @@
+name: xb-mem
+on: workflow_dispatch
+jobs:
+  me:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "ME${{ matrix.n }} host: $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          python3 - <<'EOF'
+          import time
+          t=time.time(); chunks=[]
+          try:
+              for i in range(10):
+                  b=bytearray(1024*1024*1024)
+                  for j in range(0,len(b),4096): b[j]=1
+                  chunks.append(b)
+                  print(f"ME got {i+1}GB at {time.time()-t:.1f}s", flush=True)
+          except MemoryError:
+              print("ME MemoryError", flush=True)
+          print(f"ME done {len(chunks)}GB in {time.time()-t:.1f}s", flush=True)
+          EOF
