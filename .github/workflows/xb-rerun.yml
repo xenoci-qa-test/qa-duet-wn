@@ -1,25 +1,13 @@
 name: xb-rerun
 on: workflow_dispatch
-permissions:
-  actions: write
-  contents: read
 jobs:
-  r:
+  rr:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "RR start $(date -u +%H:%M:%S) seen: $(ls ch-*.txt 2>/dev/null | tr '\n' ' ')"
-          curl -sS -w "\nrerun http %{http_code}\n" -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/runs/49974657809/rerun-failed-jobs"
-          sleep 5
-          curl -sS \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/runs/49974657809" \
-            | grep -E '"(status|conclusion|run_attempt)"' | head -5
-          echo "RR end $(date -u +%H:%M:%S)"
+      - run: |
+          echo "RR attempt ${{ github.run_attempt }} start $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
+          echo "RR seen: $(ls p4-*.txt rr-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "rr" > rr-${{ github.run_attempt }}.txt
+          if [ "${{ github.run_attempt }}" = "1" ]; then echo "RR failing on purpose"; exit 7; fi
+          echo "RR ok"
