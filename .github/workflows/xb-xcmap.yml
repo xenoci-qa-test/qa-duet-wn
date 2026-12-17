@@ -1,27 +1,20 @@
 name: xb-xcmap
 on: workflow_dispatch
 jobs:
-  x:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     runs-on: xenobox-macos-latest
-    outputs:
-      m: ${{ steps.s.outputs.m }}
+    timeout-minutes: 5
     steps:
-      - id: s
-        run: |
-          m=""
-          for a in /Applications/Xcode*.app; do
-            n=$(basename "$a" .app | sed 's/Xcode_//')
-            pl=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$a/Contents/Info.plist" 2>/dev/null || echo ?)
-            xb=$(DEVELOPER_DIR="$a/Contents/Developer" xcodebuild -version 2>/dev/null | head -1 | sed 's/Xcode //' || echo ?)
-            lk=$([ -L "$a" ] && echo L || echo D)
-            m="$m $n=$pl/$xb/$lk"
+      - run: |
+          mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+          real=""
+          for a in /Applications/Xcode_*.app; do
+            [ -L "$a" ] && continue
+            v=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$a/Contents/Info.plist" 2>/dev/null)
+            real="$real $(basename $a .app | sed 's/Xcode_//')=$v"
           done
-          echo "m=$m" >> "$GITHUB_OUTPUT"
-  p:
-    needs: x
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          M: ${{ needs.x.outputs.m }}
-        run: echo "XM$M"
+          echo "XM${{ matrix.n }} $(sysctl -n machdep.cpu.brand_string) ${mem}GB |$real"
