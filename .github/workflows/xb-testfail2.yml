@@ -1,0 +1,33 @@
+name: xb-testfail2
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          rm -rf tf2 && mkdir -p tf2/Sources/Calc tf2/Tests/CalcTests && cd tf2
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:6.0
+          import PackageDescription
+          let package = Package(
+            name: "Calc",
+            targets: [
+              .target(name: "Calc"),
+              .testTarget(name: "CalcTests", dependencies: ["Calc"])
+            ]
+          )
+          EOF
+          cat > Sources/Calc/Calc.swift <<'EOF'
+          public func sum(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/CalcTests/CalcTests.swift <<'EOF'
+          import Testing
+          import Calc
+          @Test func sumPasses() { #expect(Calc.sum(2, 2) == 4) }
+          @Test func sumFailsOnPurpose() { #expect(Calc.sum(2, 2) == 5, "intentional failure") }
+          EOF
+          s=$(date +%s)
+          swift test 2>&1 | tail -20
+          rc=${PIPESTATUS[0]}
+          echo "TF2 rc=$rc secs=$(( $(date +%s)-s ))"
+          exit $rc
