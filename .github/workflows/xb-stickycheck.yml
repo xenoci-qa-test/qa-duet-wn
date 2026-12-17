@@ -1,0 +1,18 @@
+name: xb-stickycheck
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          if [ -d big/.git ]; then
+            echo "SC clone=yes head=$(git -C big rev-parse --short HEAD)"
+          else
+            echo "SC clone=no"
+          fi
+          for f in OpenSourceDebug.xcconfig text.xcconfig; do
+            if [ -f "big/Configurations/$f" ]; then echo "SC stub $f=present"; else echo "SC stub $f=missing"; fi
+          done
+          echo "SC deriveddata=$(du -sm "$HOME/Library/Developer/Xcode/DerivedData" 2>/dev/null | cut -f1)MB"
+          echo "SC workspace=$(du -sm . | cut -f1)MB"
