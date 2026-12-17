@@ -1,0 +1,16 @@
+name: xb-swiftafter
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          echo "SA start $(date -u +%H:%M:%S)"
+          echo "tests: $(ls pkg/Tests/LibTests/ 2>/dev/null | tr '\n' ' ')"
+          echo "link: $(readlink pkg/.build 2>/dev/null || echo not-a-link)"
+          echo "newer-than-fail-run: $(find -L pkg/.build/ -newermt '2026-12-17 04:32:30' -type f 2>/dev/null | wc -l)"
+          find -L pkg/.build/ -newermt '2026-12-17 04:32:30' -type f 2>/dev/null | grep -i fail | head -5
+      - working-directory: pkg
+        run: |
+          echo "TESTA"; time swift test
