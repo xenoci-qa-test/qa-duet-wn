@@ -1,36 +1,26 @@
 name: xb-bigrepo
 on: workflow_dispatch
 jobs:
-  a:
+  b1:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - run: |
-          cd "$GITHUB_WORKSPACE"
-          if [ -d big/.git ]; then
-            echo "BIG a found existing clone"
-            s=$(date +%s); git -C big fetch -q origin; rc=$?
-            echo "BIG a fetch rc=$rc secs=$(( $(date +%s)-s ))"
-          else
-            s=$(date +%s); git clone -q https://github.com/wikimedia/wikipedia-ios big; rc=$?
-            echo "BIG a clone rc=$rc secs=$(( $(date +%s)-s ))"
-          fi
-          echo "BIG a size=$(du -sm big | cut -f1)MB files=$(git -C big ls-files | wc -l | tr -d ' ') commits=$(git -C big rev-list --count HEAD)"
-          echo "BIG a disk free=$(df -g . | awk 'NR==2{print $4}')GB"
-  b:
-    needs: a
+          echo "B1 start $(date -u +%H:%M:%S)"
+          df -h . | tail -1
+          mkdir -p big/small
+          time dd if=/dev/urandom of=big/one.bin bs=1m count=1024
+          time (for i in $(seq 1 10000); do echo "f$i" > "big/small/f$i.txt"; done)
+          echo "B1 files: $(find big -type f | wc -l) size: $(du -sh big | cut -f1)"
+          df -h . | tail -1
+  b2:
+    needs: b1
     runs-on: xenobox-macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - run: |
-          cd "$GITHUB_WORKSPACE"
-          if [ -d big/.git ]; then
-            echo "BIG b found existing clone"
-            s=$(date +%s); git -C big fetch -q origin; rc=$?
-            echo "BIG b fetch rc=$rc secs=$(( $(date +%s)-s ))"
-          else
-            s=$(date +%s); git clone -q https://github.com/wikimedia/wikipedia-ios big; rc=$?
-            echo "BIG b clone rc=$rc secs=$(( $(date +%s)-s ))"
-          fi
-          echo "BIG b size=$(du -sm big | cut -f1)MB files=$(git -C big ls-files | wc -l | tr -d ' ')"
-          echo "BIG b disk free=$(df -g . | awk 'NR==2{print $4}')GB"
+          echo "B2 start $(date -u +%H:%M:%S)"
+          echo "B2 files: $(find big -type f 2>/dev/null | wc -l) size: $(du -sh big 2>/dev/null | cut -f1)"
+          time rm -rf big
+          echo "B2 after rm: $(ls -d big 2>/dev/null || echo gone)"
+          df -h . | tail -1
