@@ -1,41 +1,18 @@
 name: xb-conc
 on: workflow_dispatch
+concurrency:
+  group: xb-conc
+  cancel-in-progress: true
+env:
+  DD: /Users/admin/Library/Developer/Xcode/DerivedData
 jobs:
-  w:
-    strategy:
-      matrix:
-        n: [1, 2, 3]
-    runs-on: xenobox-macos-latest
-    outputs:
-      r1: ${{ steps.s.outputs.r1 }}
-      r2: ${{ steps.s.outputs.r2 }}
-      r3: ${{ steps.s.outputs.r3 }}
-    steps:
-      - id: s
-        run: |
-          n=${{ matrix.n }}
-          t0=$(date -u +%H%M%S)
-          sp=~/Library/Caches/org.swift.swiftpm
-          seen=$(ls "$sp" 2>/dev/null | grep -c '^xbconc-' || true)
-          echo "$n" > "$sp/xbconc-$n-${{ github.run_id }}"
-          echo "$n" > "$GITHUB_WORKSPACE/.xbconc-$n"
-          sleep 20
-          ws=$(ls -A "$GITHUB_WORKSPACE" | grep '^.xbconc-' | tr '\n' ' ')
-          echo "r$n=start=$t0 end=$(date -u +%H%M%S) git=$(command -v git) seenbefore=$seen ws=[$ws]" >> "$GITHUB_OUTPUT"
-  c:
-    needs: w
-    if: always()
+  s:
     runs-on: xenobox-macos-latest
     steps:
-      - env:
-          R1: ${{ needs.w.outputs.r1 }}
-          R2: ${{ needs.w.outputs.r2 }}
-          R3: ${{ needs.w.outputs.r3 }}
-        run: |
-          sp=~/Library/Caches/org.swift.swiftpm
-          left=$(ls "$sp" 2>/dev/null | grep "xbconc-.*-${{ github.run_id }}" | tr '\n' ' ')
-          wsl=$(ls -A "$GITHUB_WORKSPACE" | grep '^.xbconc-' | tr '\n' ' ')
-          echo "CC-1 $R1"
-          echo "CC-2 $R2"
-          echo "CC-3 $R3"
-          echo "CC-C spm=[$left] ws=[$wsl]"
+      - run: |
+          prev=$(cat "$DD/xbconc" 2>/dev/null || echo none)
+          echo "CONC run=${{ github.run_id }} start=$(date -u +%H%M%S) prev=$prev"
+          echo "${{ github.run_id }}" > "$DD/xbconc"
+          sleep 90
+          echo "CONC run=${{ github.run_id }} finished"
+          rm -f "$DD/xbconc"
