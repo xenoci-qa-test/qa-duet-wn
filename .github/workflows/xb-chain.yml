@@ -1,0 +1,30 @@
+name: xb-chain
+on: workflow_dispatch
+jobs:
+  c1:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "CH1 start $(date -u +%H:%M:%S) seen: $(ls ch-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "run ${{ github.run_id }} c1" > ch-1.txt
+  c2:
+    needs: c1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "CH2 start $(date -u +%H:%M:%S) seen: $(ls ch-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "run ${{ github.run_id }} c2" > ch-2.txt
+          echo "CH2 failing on purpose"
+          exit 1
+  c3:
+    needs: c2
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "CH3 start $(date -u +%H:%M:%S) seen: $(ls ch-*.txt 2>/dev/null | tr '\n' ' ')"
+          for f in ch-*.txt; do [ -f "$f" ] && echo "$f: $(cat "$f")"; done
+          echo "run ${{ github.run_id }} c3" > ch-3.txt
