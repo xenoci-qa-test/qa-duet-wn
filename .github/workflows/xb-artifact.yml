@@ -1,37 +1,28 @@
 name: xb-artifact
 on: workflow_dispatch
 jobs:
-  up:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    outputs:
-      sum: ${{ steps.m.outputs.sum }}
-      secs: ${{ steps.u.outputs.secs }}
     steps:
-      - id: m
-        run: |
-          mkdir out
-          head -c 209715200 /dev/urandom > out/blob.bin
-          echo "sum=$(shasum -a 256 out/blob.bin | cut -c1-16)" >> "$GITHUB_OUTPUT"
-          echo "s=$(date -u +%s)" > /tmp/s
+      - run: |
+          mkdir -p out
+          dd if=/dev/urandom of=out/blob.bin bs=1m count=200 2>/dev/null
+          shasum -a 256 out/blob.bin | cut -c1-16 > out/sum.txt
+          echo "ART a: made $(du -m out/blob.bin | cut -f1)MB sum=$(cat out/sum.txt) at $(date -u +%H%M%S)"
       - uses: actions/upload-artifact@v4
         with:
-          name: blob
-          path: out/blob.bin
-          compression-level: 0
-      - id: u
-        run: echo "secs=$(( $(date -u +%s) - $(cut -d= -f2 /tmp/s) ))" >> "$GITHUB_OUTPUT"
-  down:
-    needs: up
+          name: xbblob
+          path: out/
+      - run: echo "ART a: upload done at $(date -u +%H%M%S)"
+  b:
+    needs: a
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
     steps:
-      - run: echo "s=$(date -u +%s)" > /tmp/s
+      - run: echo "ART b: start download at $(date -u +%H%M%S)"
       - uses: actions/download-artifact@v4
         with:
-          name: blob
-          path: got
+          name: xbblob
+          path: got/
       - run: |
-          D=$(( $(date -u +%s) - $(cut -d= -f2 /tmp/s) ))
-          GOT=$(shasum -a 256 got/blob.bin | cut -c1-16)
-          echo "T up_secs=${{ needs.up.outputs.secs }} down_secs=$D up_sum=${{ needs.up.outputs.sum }} got_sum=$GOT match=$([ "$GOT" = "${{ needs.up.outputs.sum }}" ] && echo yes || echo no)"
+          s=$(shasum -a 256 got/blob.bin | cut -c1-16)
+          echo "ART b: done at $(date -u +%H%M%S) size=$(du -m got/blob.bin | cut -f1)MB sum=$s expected=$(cat got/sum.txt)"
