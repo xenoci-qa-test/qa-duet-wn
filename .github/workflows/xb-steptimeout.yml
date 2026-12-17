@@ -1,21 +1,15 @@
 name: xb-steptimeout
 on: workflow_dispatch
 jobs:
-  t:
+  st:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - name: slow
         timeout-minutes: 1
+        continue-on-error: true
         run: |
-          echo "start $(date -u +%H:%M:%S)" > "$RUNNER_TEMP/l"
-          trap 'echo "trap TERM at $(date -u +%H:%M:%S)" >> "$RUNNER_TEMP/l"; exit 143' TERM
-          trap 'echo "trap INT at $(date -u +%H:%M:%S)" >> "$RUNNER_TEMP/l"; exit 130' INT
-          for i in $(seq 1 180); do sleep 1; done
-          echo "no timeout" >> "$RUNNER_TEMP/l"
-      - name: next
-        run: echo "next ran at $(date -u +%H:%M:%S)" >> "$RUNNER_TEMP/l"
-      - if: always()
-        run: |
-          echo "always ran at $(date -u +%H:%M:%S)" >> "$RUNNER_TEMP/l"
-          echo "T $(tr '\n' ' ' < "$RUNNER_TEMP/l")"
+          echo "ST slow start $(date -u +%T)"
+          sleep 120
+      - name: after
+        run: echo "ST after runs at $(date -u +%T), slow outcome ${{ steps.slow.outcome }}"
