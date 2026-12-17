@@ -1,0 +1,20 @@
+name: xb-simtest3
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa
+          echo "RT: $(xcrun simctl list runtimes | grep -E '^iOS' | tr '\n' ' ' | tr -cd '[:alnum:] .()-')"
+          xcodebuild -showdestinations -scheme swift-algorithms > /tmp/d.log 2>&1 || true
+          echo "DEST: $(grep 'platform:iOS Simulator' /tmp/d.log | head -4 | tr '\n' ' ' | tr -cd '[:alnum:] .,:{}=-')"
+          id=$(grep 'platform:iOS Simulator' /tmp/d.log | grep -m1 -oE 'id:[0-9A-F-]{36}' | cut -d: -f2)
+          echo "PICK id=$id"
+          s=$(date +%s)
+          set -o pipefail
+          xcodebuild test -scheme swift-algorithms -destination "id=$id" 2>&1 | tee /tmp/x.log | grep -E 'TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests|error:' | tail -5
+          echo "SIM3 secs=$(( $(date +%s)-s ))"
