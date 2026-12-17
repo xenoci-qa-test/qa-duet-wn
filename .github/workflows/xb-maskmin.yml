@@ -1,0 +1,15 @@
+name: xb-maskmin
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for n in 100 300 600 999; do
+            printf 'MX%s ' "$n"; head -c "$n" /dev/zero | tr '\0' 'x'; echo
+          done
+          printf 'MAB '; for i in $(seq 1 500); do printf 'ab'; done; echo
+          printf 'MB64 '; head -c 750 /dev/urandom | base64 | tr -d '\n' | head -c 1000; echo
+          printf 'MSEN '; for i in $(seq 1 50); do printf 'hello world %02d ' "$i"; done; echo
+      - run: echo "MM END marker"
