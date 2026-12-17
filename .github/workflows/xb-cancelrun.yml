@@ -1,0 +1,14 @@
+name: xb-cancelrun
+on: workflow_dispatch
+concurrency:
+  group: xb-cancelrun
+  cancel-in-progress: true
+jobs:
+  cr:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "CR run ${{ github.run_id }} start $(date -u +%T)"
+          for i in $(seq 1 60); do echo "CR ${{ github.run_id }} alive $(date -u +%T)"; sleep 1; done
+          echo "CR run ${{ github.run_id }} done $(date -u +%T)"
