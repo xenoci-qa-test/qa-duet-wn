@@ -25,9 +25,9 @@ jobs:
           EOF
           cat > pkg/Tests/LibTests/LibTests.swift <<'EOF'
           import XCTest
-          @testable import Lib
+          import Lib
           final class LibTests: XCTestCase {
-            func testAdd() { XCTAssertEqual(add(2, 3), 5) }
+            func testAdd() { XCTAssertEqual(Lib.add(2, 3), 5) }
           }
           EOF
       - working-directory: pkg
