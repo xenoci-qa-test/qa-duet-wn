@@ -1,0 +1,20 @@
+name: xb-iphone
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa
+          echo "MAC $(sysctl -n hw.ncpu)cpu $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          xcodebuild -showdestinations -scheme swift-algorithms > /tmp/d.log 2>&1 || true
+          echo "IPHONES: $(grep -E 'name:iPhone' /tmp/d.log | sed -E 's/.*OS:([0-9.]+), name:([^}]*).*/\2 \1;/' | tr -d '\n' | tr -cd '[:alnum:] .;')"
+          echo "SIMCTL: $(xcrun simctl list devices available | grep -E 'iPhone 17 Pro \(' | tr -s ' ' | tr '\n' ';' | tr -cd '[:alnum:] .;()-')"
+          for d in "name=iPhone 17 Pro" "name=iPhone 17 Pro,OS=27.2" "name=iPhone 17 Pro,OS=26.5"; do
+            s=$(date +%s); rc=0
+            xcodebuild build -scheme swift-algorithms -destination "platform=iOS Simulator,$d" -destination-timeout 30 > /tmp/b.log 2>&1 || rc=$?
+            echo "TRY [$d] rc=$rc secs=$(( $(date +%s)-s )) $(grep -m1 -E 'error:' /tmp/b.log | cut -c1-120 | tr -cd '[:alnum:] .,:_-')"
+          done
