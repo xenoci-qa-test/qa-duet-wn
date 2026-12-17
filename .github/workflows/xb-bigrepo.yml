@@ -1,26 +1,15 @@
 name: xb-bigrepo
 on: workflow_dispatch
 jobs:
-  b1:
+  br:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - run: |
-          echo "B1 start $(date -u +%H:%M:%S)"
-          df -h . | tail -1
-          mkdir -p big/small
-          time dd if=/dev/urandom of=big/one.bin bs=1m count=1024
-          time (for i in $(seq 1 10000); do echo "f$i" > "big/small/f$i.txt"; done)
-          echo "B1 files: $(find big -type f | wc -l) size: $(du -sh big | cut -f1)"
-          df -h . | tail -1
-  b2:
-    needs: b1
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps:
-      - run: |
-          echo "B2 start $(date -u +%H:%M:%S)"
-          echo "B2 files: $(find big -type f 2>/dev/null | wc -l) size: $(du -sh big 2>/dev/null | cut -f1)"
-          time rm -rf big
-          echo "B2 after rm: $(ls -d big 2>/dev/null || echo gone)"
-          df -h . | tail -1
+          echo "BR host: $(sysctl -n machdep.cpu.brand_string)"
+          df -h / | tail -1 | awk '{print "BR df before: avail " $4}'
+          rm -rf /tmp/v1 /tmp/v2
+          t0=$(date +%s); git clone -q --depth 1 https://github.com/microsoft/vscode /tmp/v1; echo "BR depth1_s: $(( $(date +%s) - t0 )) size: $(du -sh /tmp/v1 | cut -f1)"
+          t1=$(date +%s); git clone -q --filter=blob:none --no-checkout https://github.com/microsoft/vscode /tmp/v2; echo "BR blobless_s: $(( $(date +%s) - t1 )) commits: $(git -C /tmp/v2 rev-list --count HEAD) size: $(du -sh /tmp/v2 | cut -f1)"
+          df -h / | tail -1 | awk '{print "BR df after: avail " $4}'
+          echo "BR end $(date -u +%H:%M:%S)"
