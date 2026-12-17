@@ -1,42 +1,12 @@
 name: xb-race
 on: workflow_dispatch
-env:
-  DD: /Users/admin/Library/Developer/Xcode/DerivedData
-  SP: /Users/admin/Library/Caches/org.swift.swiftpm
 jobs:
-  a:
+  r:
     runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.w.outputs.r }}
+    timeout-minutes: 5
     steps:
-      - id: w
-        run: |
-          rm -rf "$DD/xbrace"; mkdir -p "$DD/xbrace"
-          for i in 1 2 3 4 5 6 7 8; do dd if=/dev/urandom of="$DD/xbrace/f$i" bs=1m count=512 2>/dev/null; done
-          echo m > "$SP/xbrace-mark-${{ github.run_id }}"
-          echo "r=wrote=$(du -sm "$DD/xbrace" | cut -f1)MB end=$(date -u +%H%M%S)" >> "$GITHUB_OUTPUT"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.c.outputs.r }}
-    steps:
-      - id: c
-        run: |
-          sz=$(du -sm "$DD/xbrace" 2>/dev/null | cut -f1 || true)
-          mk=$([ -f "$SP/xbrace-mark-${{ github.run_id }}" ] && echo yes || echo no)
-          echo "r=start=$(date -u +%H%M%S) size=${sz:-none}MB mark=$mk" >> "$GITHUB_OUTPUT"
-  c:
-    needs: b
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          A: ${{ needs.a.outputs.r }}
-          B: ${{ needs.b.outputs.r }}
-        run: |
-          sz=$(du -sm "$DD/xbrace" 2>/dev/null | cut -f1 || true)
-          mk=$([ -f "$SP/xbrace-mark-${{ github.run_id }}" ] && echo yes || echo no)
-          echo "RACE a: $A"
-          echo "RACE b: $B"
-          echo "RACE c: size=${sz:-none}MB mark=$mk"
-          rm -rf "$DD/xbrace"
+      - run: |
+          echo "RACE ${{ github.run_id }} start $(date -u +%H:%M:%S) seen: $(ls race-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "run ${{ github.run_id }}" > "race-${{ github.run_id }}.txt"
+          sleep 30
+          echo "RACE ${{ github.run_id }} end $(date -u +%H:%M:%S) now: $(ls race-*.txt 2>/dev/null | tr '\n' ' ')"
