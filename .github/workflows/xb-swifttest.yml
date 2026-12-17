@@ -1,39 +1,20 @@
 name: xb-swifttest
 on: workflow_dispatch
 jobs:
-  t:
+  st:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - run: |
-          echo "ST start $(date -u +%H:%M:%S) pkg-before: $(ls -d pkg/.build 2>/dev/null || echo none)"
-          swift --version
-          mkdir -p pkg/Sources/Lib pkg/Tests/LibTests
-          cat > pkg/Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(
-            name: "Lib",
-            targets: [
-              .target(name: "Lib"),
-              .testTarget(name: "LibTests", dependencies: ["Lib"])
-            ]
-          )
+          rm -rf /tmp/stpkg && mkdir -p /tmp/stpkg && cd /tmp/stpkg
+          swift package init --type library --name StPkg >/dev/null
+          cat > Tests/StPkgTests/StPkgTests.swift <<'EOF'
+          import Testing
+          @testable import StPkg
+          @Test func passes() { #expect(1 + 1 == 2) }
+          @Test func failsOnPurpose() { #expect(1 + 1 == 3, "deliberate failure") }
           EOF
-          cat > pkg/Sources/Lib/Lib.swift <<'EOF'
-          public func add(_ a: Int, _ b: Int) -> Int { a + b }
-          EOF
-          cat > pkg/Tests/LibTests/LibTests.swift <<'EOF'
-          import XCTest
-          import Lib
-          final class LibTests: XCTestCase {
-            func testAdd() { XCTAssertEqual(Lib.add(2, 3), 5) }
-          }
-          EOF
-      - working-directory: pkg
-        run: |
-          echo "BUILD1"; time swift build
-          echo "TEST1"; time swift test
-          echo "BUILD2"; time swift build
-          echo "TEST2"; time swift test
-          echo "ST end $(date -u +%H:%M:%S) build-size: $(du -sh .build | cut -f1)"
+          t0=$(date +%s); swift build 2>&1 | tail -2; echo "ST build_s: $(( $(date +%s) - t0 ))"
+          t1=$(date +%s); swift test 2>&1 | tail -8; rc=${PIPESTATUS[0]}
+          echo "ST test_s: $(( $(date +%s) - t1 )) rc: $rc"
+          exit $rc
