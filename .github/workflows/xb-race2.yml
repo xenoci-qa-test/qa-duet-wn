@@ -1,0 +1,17 @@
+name: xb-race2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/xb-race2.yml
+jobs:
+  r:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "R2 ${{ github.event_name }} ${{ github.run_id }} start $(date -u +%H:%M:%S) seen: $(ls race-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "run ${{ github.run_id }} ${{ github.event_name }}" > "race-${{ github.run_id }}.txt"
+          sleep 60
+          echo "R2 ${{ github.run_id }} end $(date -u +%H:%M:%S) now: $(ls race-*.txt 2>/dev/null | tr '\n' ' ')"
