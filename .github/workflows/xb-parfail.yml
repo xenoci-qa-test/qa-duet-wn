@@ -1,0 +1,19 @@
+name: xb-parfail
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "PF${{ matrix.n }} start $(date -u +%H:%M:%S) seen: $(ls par3-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "run ${{ github.run_id }} job ${{ matrix.n }}" > "par3-${{ matrix.n }}.txt"
+          sleep 15
+      - if: matrix.n == 2
+        run: |
+          echo "PF2 failing on purpose"
+          exit 1
