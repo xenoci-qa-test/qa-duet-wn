@@ -1,0 +1,26 @@
+name: xb-toolcache
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "TCA before $(ls /Users/runner/hostedtoolcache 2>&1 | tr '\n' ' ')"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          echo "TCA after $(ls /Users/runner/hostedtoolcache/node 2>&1 | tr '\n' ' ')"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "TCB before $(ls /Users/runner/hostedtoolcache/node 2>&1 | tr '\n' ' ')"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          echo "TCB after $(node --version)"
