@@ -1,35 +1,15 @@
 name: xb-cancel
 on: workflow_dispatch
-permissions:
-  actions: write
-  contents: read
 jobs:
-  a:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps:
-      - run: |
-          R=${{ github.run_id }}
-          echo "$R" > "$GITHUB_WORKSPACE/.xbcancel"
-          echo "$R" > ~/Library/Caches/org.swift.swiftpm/xbcancel
-          mkdir -p ~/Library/Developer/Xcode/DerivedData/xbcancel-$R
-          (sleep 600 &)
-          echo "CANCEL-A start $(date -u +%H%M%S)"
-          curl -s -o /dev/null -w "CANCEL-A api=%{http_code}\n" -X POST \
-            -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/runs/$R/cancel"
-          sleep 120
-          echo "CANCEL-A not-stopped $(date -u +%H%M%S)"
   c:
-    needs: a
-    if: always()
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          R=${{ github.run_id }}
-          ws=$(cat "$GITHUB_WORKSPACE/.xbcancel" 2>/dev/null || echo none)
-          spm=$(cat ~/Library/Caches/org.swift.swiftpm/xbcancel 2>/dev/null || echo none)
-          dd=$(ls -d ~/Library/Developer/Xcode/DerivedData/xbcancel-$R 2>/dev/null | wc -l | tr -d ' ')
-          sl=$(pgrep -f "sleep 600" | wc -l | tr -d ' ')
-          echo "CANCEL-C a=${{ needs.a.result }} run=$R ws=$ws spm=$spm dd=$dd sleep=$sl"
+          echo "CX ${{ github.run_id }} start $(date -u +%H:%M:%S) seen: $(ls cx-*.txt 2>/dev/null | tr '\n' ' ')"
+          for i in $(seq 1 9); do
+            echo "tick $i $(date -u +%H:%M:%S)" >> "cx-${{ github.run_id }}.txt"
+            echo "CX tick $i"
+            sleep 10
+          done
+          echo "CX not cancelled, end $(date -u +%H:%M:%S)"
