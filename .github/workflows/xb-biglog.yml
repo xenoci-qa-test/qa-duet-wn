@@ -1,23 +1,14 @@
 name: xb-biglog
 on: workflow_dispatch
 jobs:
-  log:
-    runs-on: xenobox
-    timeout-minutes: 15
+  a:
+    runs-on: xenobox-macos-latest
     steps:
-      - name: Print about 200k lines in groups
-        shell: bash {0}
-        run: |
-          t0=$(date +%s)
-          for g in $(seq 1 20); do
-            echo "::group::block $g"
-            for i in $(seq 1 10000); do echo "line $g-$i $(printf '%080d' $i)"; done
-            echo "::endgroup::"
-          done
-          echo "T printed 200000 lines in $(( $(date +%s)-t0 ))s"
-      - name: One very long line and a fast burst
-        shell: bash {0}
-        run: |
-          head -c 200000 /dev/zero | tr '\0' 'x'; echo
-          yes "burst line" | head -n 50000
-          echo "T done $(date -u +%H:%M:%SZ)"
+      - run: |
+          start=$(date +%s)
+          seq 1 200000 | sed 's/^/BL line /'
+          echo "BL lines done in $(( $(date +%s) - start ))s"
+      - run: |
+          head -c 1000000 /dev/zero | tr '\0' 'x'; echo
+          echo "BL long line done"
+      - run: echo "BL END marker"
