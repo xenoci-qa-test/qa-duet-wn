@@ -1,0 +1,17 @@
+name: xb-setupnode
+on: workflow_dispatch
+jobs:
+  sn:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "SN${{ matrix.n }} before $(date -u +%T)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: |
+          echo "SN${{ matrix.n }} after $(date -u +%T) | node $(node --version) | $(command -v node)"
