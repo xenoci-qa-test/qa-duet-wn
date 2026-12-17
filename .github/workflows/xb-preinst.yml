@@ -1,0 +1,15 @@
+name: xb-preinst
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          echo "PI toolcache $(ls /Users/runner/hostedtoolcache 2>&1 | tr '\n' ' ')"
+          for t in python3 ruby java go node npm pod fastlane gh brew; do echo "PI $t $(command -v $t 2>&1) | $($t --version 2>&1 | head -1)"; done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          echo "PI after python $(python --version 2>&1) | $(command -v python)"
