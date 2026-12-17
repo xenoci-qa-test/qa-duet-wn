@@ -1,0 +1,29 @@
+name: xb-pathcheck
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "PC1 same=$([ "$(pwd)" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+          echo "PC2 toplevel_same=$([ "$(git rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+          echo "PC3 toplevel $(git rev-parse --show-toplevel)"
+          cd "$GITHUB_WORKSPACE"
+          echo "PC4 after_cd_same=$([ "$(pwd)" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+          echo "PC5 envvar_same=$([ "$PWD" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+      - name: working-directory relative
+        working-directory: .github
+        run: echo "PC6 dir $(basename "$(pwd)") parent_same=$([ "$(cd .. && pwd)" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+      - run: |
+          mkdir -p pkg/Sources/P && cd pkg
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "P", targets: [.target(name: "P")])
+          EOF
+          echo 'public let p = 1' > Sources/P/P.swift
+          swift build 2>&1 | tail -3
+          echo "PC7 binpath $(swift build --show-bin-path)"
