@@ -1,0 +1,35 @@
+name: xb-testfail
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          rm -rf tf && mkdir -p tf/Sources/Calc tf/Tests/CalcTests && cd tf
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "Calc",
+            targets: [
+              .target(name: "Calc"),
+              .testTarget(name: "CalcTests", dependencies: ["Calc"])
+            ]
+          )
+          EOF
+          cat > Sources/Calc/Calc.swift <<'EOF'
+          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/CalcTests/CalcTests.swift <<'EOF'
+          import XCTest
+          @testable import Calc
+          final class CalcTests: XCTestCase {
+            func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
+            func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intentional failure") }
+          }
+          EOF
+          s=$(date +%s)
+          swift test 2>&1 | tail -20
+          rc=${PIPESTATUS[0]}
+          echo "TF rc=$rc secs=$(( $(date +%s)-s ))"
+          exit $rc
