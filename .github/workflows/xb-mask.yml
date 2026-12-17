@@ -1,0 +1,30 @@
+name: xb-mask
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "MK1 pwd=abc"
+          echo "MK2 pwd=$(pwd)"
+          echo "MK3 cwd=$(pwd)"
+          echo "MK4 path $(pwd)"
+          echo "MK5 password=abc"
+          echo "MK6 PWD=$PWD"
+          echo "MK7 qa-duet-wn"
+          echo "MK8 token=abc"
+      - run: |
+          mkdir -p art-out
+          echo hello > art-out/a.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mk-plain
+          path: art-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mk-hidden
+          path: ${{ github.workspace }}/.github
+          include-hidden-files: true
