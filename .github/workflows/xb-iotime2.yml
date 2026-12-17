@@ -1,0 +1,21 @@
+name: xb-iotime2
+on: workflow_dispatch
+jobs:
+  io:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - run: |
+          N=${{ matrix.n }}
+          s() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+          d() { perl -e "printf '%.3f', $2-$1"; }
+          a=$(s); python3 -c 'pass'; b=$(s); echo "IO $N py1 $(d $a $b)s"
+          a=$(s); python3 -c 'pass'; b=$(s); echo "IO $N py2 $(d $a $b)s"
+          a=$(s); echo x > /tmp/io-$N.txt; b=$(s); echo "IO $N tmp $(d $a $b)s"
+          a=$(s); echo x > io2-$N.txt; b=$(s); echo "IO $N ws1 $(d $a $b)s"
+          a=$(s); echo y > io2b-$N.txt; b=$(s); echo "IO $N ws2 $(d $a $b)s"
+          echo "IO $N mac $(sysctl -n machdep.cpu.brand_string) $(sysctl -n hw.memsize)"
