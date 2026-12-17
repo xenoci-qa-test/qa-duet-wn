@@ -6,10 +6,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: slow
+        id: slow
         timeout-minutes: 1
         continue-on-error: true
         run: |
           echo "ST slow start $(date -u +%T)"
           sleep 120
       - name: after
-        run: echo "ST after runs at $(date -u +%T), slow outcome ${{ steps.slow.outcome }}"
+        run: |
+          echo "ST after runs at $(date -u +%T), slow outcome ${{ steps.slow.outcome }}"
