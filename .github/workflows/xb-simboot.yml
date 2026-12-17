@@ -1,26 +1,25 @@
 name: xb-simboot
 on: workflow_dispatch
 jobs:
-  t:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
     steps:
       - run: |
-          RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["platform"]=="iOS" and x["isAvailable"]]; print(r[-1]["identifier"] if r else "none")')
-          UDID=$(xcrun simctl create qa-iphone "iPhone 17" "$RT" 2>/dev/null || echo none)
-          S=$(date +%s)
-          xcrun simctl boot "$UDID" 2>/dev/null && xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1; BRC=$?
-          B=$(( $(date +%s) - S ))
-          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/sim.png" > /dev/null 2>&1; SRC=$?
-          SZ=$(stat -f %z "$RUNNER_TEMP/sim.png" 2>/dev/null || echo 0)
-          NRT=$(xcrun simctl list runtimes | grep -c '^iOS')
-          echo "T mem=$(( $(sysctl -n hw.memsize) / 1073741824 )) runtimes=$NRT rt=${RT##*.} boot=${B}s rc=$BRC shot_rc=$SRC png=${SZ}B" > "$RUNNER_TEMP/l"
-          xcrun simctl shutdown "$UDID" > /dev/null 2>&1 || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: sim-shot
-          path: ${{ runner.temp }}/sim.png
-          if-no-files-found: warn
-      - if: always()
-        run: cat "$RUNNER_TEMP/l"
+          echo "SB a booted before: $(xcrun simctl list devices booted | grep -c Booted)"
+          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 \(' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SB a device=$id"
+          s=$(date +%s); xcrun simctl bootstatus "$id" -b > /dev/null 2>&1 || true
+          echo "SB a first boot secs=$(( $(date +%s)-s ))"
+          xcrun simctl shutdown "$id" || true
+          s=$(date +%s); xcrun simctl bootstatus "$id" -b > /dev/null 2>&1 || true
+          echo "SB a second boot secs=$(( $(date +%s)-s ))"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          echo "SB b booted before: $(xcrun simctl list devices booted | grep -c Booted)"
+          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 \(' | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SB b device=$id"
+          s=$(date +%s); xcrun simctl bootstatus "$id" -b > /dev/null 2>&1 || true
+          echo "SB b first boot secs=$(( $(date +%s)-s ))"
