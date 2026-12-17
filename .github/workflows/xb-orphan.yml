@@ -1,14 +1,22 @@
 name: xb-orphan
 on: workflow_dispatch
 jobs:
-  o:
+  a:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          echo "OR start $(date -u +%H:%M:%S) seen: $(ls or-*.txt 2>/dev/null | tr '\n' ' ')"
-          nohup sh -c 'sleep 300; echo late > or-late.txt' > /dev/null 2>&1 &
-          echo "OR bg pid $!"
-          echo "or ${{ github.run_id }}" > or-${{ github.run_id }}.txt
+          rm -f .orphan-late .orphan-early
+          echo early > .orphan-early
+          nohup bash -c 'sleep 8; echo "late $(date -u +%T)" > .orphan-late' >/dev/null 2>&1 &
+          echo "OR a spawned pid $! at $(date -u +%T)"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
       - run: |
-          echo "OR step2 $(date -u +%H:%M:%S) sleeps=$(pgrep -f 'sleep 300' | wc -l | tr -d ' ')"
+          sleep 10
+          echo "OR b early: $(cat .orphan-early 2>/dev/null || echo none)"
+          echo "OR b late: $(cat .orphan-late 2>/dev/null || echo none)"
+          echo "OR b sleepers: $(pgrep -fl 'sleep 8' || echo none)"
