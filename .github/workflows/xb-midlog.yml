@@ -1,0 +1,14 @@
+name: xb-midlog
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          s=$(date +%s); seq 1 20000 | sed 's/^/ML20k /'; echo "ML 20k done $(( $(date +%s) - s ))s"
+      - run: |
+          s=$(date +%s); seq 1 50000 | sed 's/^/ML50k /'; echo "ML 50k done $(( $(date +%s) - s ))s"
+      - run: |
+          s=$(date +%s); seq 1 100000 | sed 's/^/ML100k /'; echo "ML 100k done $(( $(date +%s) - s ))s"
+      - run: echo "ML END marker"
