@@ -1,0 +1,21 @@
+name: xb-iotime3
+on: workflow_dispatch
+jobs:
+  io:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - run: |
+          N=${{ matrix.n }}
+          s() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+          d() { perl -e "printf '%.3f', $2-$1"; }
+          echo "IO $N begin $(date -u +%H:%M:%S)"
+          a=$(s); ls > /dev/null; b=$(s); echo "IO $N ls $(d $a $b)s"
+          a=$(s); cat ch-1.txt > /dev/null 2>&1 || true; b=$(s); echo "IO $N read $(d $a $b)s"
+          a=$(s); echo x > io3-$N.txt; b=$(s); echo "IO $N ws1 $(d $a $b)s"
+          a=$(s); echo y > io3b-$N.txt; b=$(s); echo "IO $N ws2 $(d $a $b)s"
+          echo "IO $N end $(date -u +%H:%M:%S) mac $(sysctl -n machdep.cpu.brand_string) $(sysctl -n hw.memsize)"
