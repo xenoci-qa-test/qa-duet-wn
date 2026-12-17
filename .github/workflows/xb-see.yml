@@ -1,0 +1,12 @@
+name: xb-see
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "SEE files: $(ls par3-*.txt 2>/dev/null | tr '\n' ' ')"
+          for f in par3-*.txt; do [ -f "$f" ] && echo "SEE $f: $(cat "$f")"; done
+          rm -f par3-*.txt
+          echo "SEE cleaned: $(ls par3-*.txt 2>/dev/null | wc -l | tr -d ' ') left"
