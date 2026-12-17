@@ -13,4 +13,5 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: echo "O2 next job sees tick: $(cat .orphan2-tick 2>/dev/null || echo none) now $(date -u +%T)"
+      - run: |
+          echo "O2 next job sees tick $(cat .orphan2-tick 2>/dev/null || echo none), now $(date -u +%T)"
