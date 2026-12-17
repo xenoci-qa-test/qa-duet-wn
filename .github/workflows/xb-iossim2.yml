@@ -1,0 +1,22 @@
+name: xb-iossim2
+on: workflow_dispatch
+jobs:
+  sim:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "IS2-${{ matrix.n }} start $(date -u +%T) | sim-dir $(ls -d sim 2>&1)"
+          dev=$(xcrun simctl list devices available | grep -m1 'iPhone' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          mkdir -p sim && cd sim
+          [ -f Package.swift ] || swift package init --type library --name SimLib
+          s=$(date +%s)
+          xcodebuild test -scheme SimLib -destination "id=$dev" -quiet 2>&1 | tail -2
+          echo "IS2-${{ matrix.n }} test exit ${PIPESTATUS[0]} in $(( $(date +%s) - s ))s"
