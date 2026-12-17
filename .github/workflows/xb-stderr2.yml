@@ -1,0 +1,16 @@
+name: xb-stderr2
+on: workflow_dispatch
+jobs:
+  s2:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: separate
+        continue-on-error: true
+        run: |
+          for n in 1 2 3 4 5; do echo "S2 err-$n" >&2; sleep 1; echo "S2 out-$n"; done
+          exit 5
+      - name: merged
+        run: |
+          { for n in 1 2 3; do echo "S2 merged-err-$n" >&2; echo "S2 merged-out-$n"; done; } 2>&1
+          echo "S2 single-err" >&2
