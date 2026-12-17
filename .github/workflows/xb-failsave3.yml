@@ -1,0 +1,23 @@
+name: xb-failsave3
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "FS3 a prev marker: $(cat fs3-marker.txt 2>/dev/null || echo none)"
+          echo "run=${{ github.run_id }} at=$(date -u +%H%M%S)" > fs3-marker.txt
+          echo "FS3 a wrote marker, sleeping past timeout"
+          sleep 120
+          echo "FS3 a should not print"
+  b:
+    needs: a
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          echo "FS3 b start=$(date -u +%H%M%S) a_result=${{ needs.a.result }}"
+          echo "FS3 b marker: $(cat fs3-marker.txt 2>/dev/null || echo none)"
