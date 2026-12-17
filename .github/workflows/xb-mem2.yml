@@ -1,0 +1,23 @@
+name: xb-mem2
+on: workflow_dispatch
+jobs:
+  m2:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          echo "M2${{ matrix.n }} host: $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          python3 - <<'EOF'
+          import time
+          t=time.time(); chunks=[]
+          for i in range(18):
+              b=bytearray(1024*1024*1024)
+              for j in range(0,len(b),4096): b[j]=1
+              chunks.append(b)
+              print(f"M2 got {i+1}GB at {time.time()-t:.1f}s", flush=True)
+          print("M2 done 18GB", flush=True)
+          EOF
