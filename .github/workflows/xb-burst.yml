@@ -1,14 +1,14 @@
 name: xb-burst
 on: workflow_dispatch
 jobs:
-  b:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+  m:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: xenobox-macos-latest
     steps:
       - run: |
-          echo "T n=${{ matrix.n }} start=$(date -u +%H:%M:%S) mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))"
-          sleep 30
+          echo "BURST n=${{ matrix.n }} start=$(date -u +%H%M%S) cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          sleep 20
+          echo "BURST n=${{ matrix.n }} end=$(date -u +%H%M%S)"
