@@ -1,0 +1,40 @@
+name: xb-testfail3
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    steps:
+      - run: |
+          rm -rf tf3 && mkdir -p tf3/Sources/Calc tf3/Tests/CalcTests && cd tf3
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:6.0
+          import PackageDescription
+          let package = Package(
+            name: "Calc",
+            targets: [
+              .target(name: "Calc"),
+              .testTarget(name: "CalcTests", dependencies: ["Calc"])
+            ]
+          )
+          EOF
+          cat > Sources/Calc/Calc.swift <<'EOF'
+          public func sum(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/CalcTests/XCTests.swift <<'EOF'
+          import XCTest
+          import Calc
+          final class CalcXCTests: XCTestCase {
+            func testXCFails() { XCTAssertEqual(Calc.sum(1, 1), 3, "xc intentional") }
+          }
+          EOF
+          cat > Tests/CalcTests/SwiftTests.swift <<'EOF'
+          import Testing
+          import Calc
+          @Test func swiftTestingFails() { #expect(Calc.sum(3, 3) == 7, "st intentional") }
+          EOF
+          s=$(date +%s)
+          xcodebuild test -scheme Calc -destination 'platform=macOS' > /tmp/tf3.log 2>&1
+          rc=$?
+          grep -E 'error:|failed|passed|Executed|✘|recorded an issue' /tmp/tf3.log | tail -20
+          echo "TF3 rc=$rc secs=$(( $(date +%s)-s ))"
+          exit $rc
