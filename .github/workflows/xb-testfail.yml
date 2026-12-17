@@ -18,14 +18,14 @@ jobs:
           )
           EOF
           cat > Sources/Calc/Calc.swift <<'EOF'
-          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          public func sum(_ a: Int, _ b: Int) -> Int { a + b }
           EOF
           cat > Tests/CalcTests/CalcTests.swift <<'EOF'
           import XCTest
-          @testable import Calc
+          import Calc
           final class CalcTests: XCTestCase {
-            func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
-            func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intentional failure") }
+            func testSumPasses() { XCTAssertEqual(Calc.sum(2, 2), 4) }
+            func testSumFailsOnPurpose() { XCTAssertEqual(Calc.sum(2, 2), 5, "intentional failure") }
           }
           EOF
           s=$(date +%s)
