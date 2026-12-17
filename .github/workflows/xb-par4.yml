@@ -1,0 +1,16 @@
+name: xb-par4
+on: workflow_dispatch
+jobs:
+  p:
+    strategy:
+      matrix:
+        n: [1, 2, 3, 4]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "P${{ matrix.n }} start $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
+          echo "p${{ matrix.n }}" > p4-${{ matrix.n }}.txt
+          sleep 20
+          echo "P${{ matrix.n }} seen: $(ls p4-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "P${{ matrix.n }} end $(date -u +%H:%M:%S)"
