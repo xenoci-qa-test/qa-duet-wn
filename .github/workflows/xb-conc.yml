@@ -3,16 +3,12 @@ on: workflow_dispatch
 concurrency:
   group: xb-conc
   cancel-in-progress: true
-env:
-  DD: /Users/admin/Library/Developer/Xcode/DerivedData
 jobs:
-  s:
+  c:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
       - run: |
-          prev=$(cat "$DD/xbconc" 2>/dev/null || echo none)
-          echo "CONC run=${{ github.run_id }} start=$(date -u +%H%M%S) prev=$prev"
-          echo "${{ github.run_id }}" > "$DD/xbconc"
-          sleep 90
-          echo "CONC run=${{ github.run_id }} finished"
-          rm -f "$DD/xbconc"
+          echo "CC ${{ github.run_id }} start $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
+          sleep 60
+          echo "CC end $(date -u +%H:%M:%S)"
