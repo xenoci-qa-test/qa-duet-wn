@@ -1,0 +1,18 @@
+name: xb-cancelgrp
+on: workflow_dispatch
+concurrency:
+  group: xb-cancelgrp
+  cancel-in-progress: true
+jobs:
+  long:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "CG run ${{ github.run_id }} start $(date -u +%T) | prev $(cat .cg-mark 2>&1)"
+          echo "${{ github.run_id }} $(date -u +%T)" > .cg-mark
+          for i in $(seq 1 18); do echo "CG tick $i $(date -u +%T)"; sleep 10; done
+          echo "CG done $(date -u +%T)"
