@@ -1,0 +1,42 @@
+name: xb-swiftinc
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          mkdir -p inc && cd inc
+          if [ ! -f Package.swift ]; then swift package init --type library --name IncLib; for i in $(seq 1 200); do printf 'public struct S%d { public var v = %d; public init() {} }\n' $i $i > Sources/IncLib/S$i.swift; done; fi
+          echo "SI a host $(sysctl -n machdep.cpu.brand_string) | build-dir $(du -sh .build 2>&1 | cut -f1)"
+          echo "// a $(date +%s)" >> Sources/IncLib/S1.swift
+          s=$(date +%s); swift build 2>&1 | tail -1; echo "SI a build $(( $(date +%s) - s ))s"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          cd inc
+          echo "SI b host $(sysctl -n machdep.cpu.brand_string) | build-dir $(du -sh .build 2>&1 | cut -f1)"
+          echo "// b $(date +%s)" >> Sources/IncLib/S1.swift
+          s=$(date +%s); swift build 2>&1 | tail -1; echo "SI b build $(( $(date +%s) - s ))s"
+  c:
+    needs: b
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          cd inc
+          echo "SI c host $(sysctl -n machdep.cpu.brand_string) | build-dir $(du -sh .build 2>&1 | cut -f1)"
+          echo "// c $(date +%s)" >> Sources/IncLib/S1.swift
+          s=$(date +%s); swift build 2>&1 | tail -1; echo "SI c build $(( $(date +%s) - s ))s"
