@@ -1,0 +1,17 @@
+name: xb-xcselect
+on: workflow_dispatch
+jobs:
+  xs:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "XS default: $(xcode-select -p)"
+          for v in 26.2 26.6 27.2; do
+            sudo xcode-select -s /Applications/Xcode_$v.app 2>&1 | head -2
+            echo "XS $v -> path: $(xcode-select -p) | swift: $(swift --version 2>&1 | head -1)"
+          done
+          echo "XS raw-version-start"
+          xcodebuild -version
+          echo "XS raw-version-end"
+          echo "XS sw_vers: $(sw_vers -productVersion)"
