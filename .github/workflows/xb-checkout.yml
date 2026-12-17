@@ -1,22 +1,22 @@
 name: xb-checkout
 on: workflow_dispatch
 jobs:
-  a:
+  co:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - run: echo "CO a before $(date -u +%H%M%S)"
+      - run: |
+          echo "CO before $(date -u +%H:%M:%S) git=$( [ -d .git ] && git rev-parse --short HEAD 2>/dev/null || echo none ) files=$(ls | wc -l | tr -d ' ')"
+          echo "CO t0 $(date -u +%H:%M:%S)"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          clean: false
       - run: |
-          echo "CO a after $(date -u +%H%M%S) commits=$(git rev-list --count HEAD) size=$(du -sm .git | cut -f1)MB"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    steps:
-      - run: echo "CO b before $(date -u +%H%M%S)"
+          echo "CO t1 $(date -u +%H:%M:%S) head=$(git rev-parse --short HEAD) commits=$(git rev-list --count HEAD) gitsize=$(du -sh .git | cut -f1)"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          clean: false
       - run: |
-          echo "CO b after $(date -u +%H%M%S) commits=$(git rev-list --count HEAD) size=$(du -sm .git | cut -f1)MB"
+          echo "CO t2 $(date -u +%H:%M:%S) files=$(ls | wc -l | tr -d ' ') kept=$(ls io*.txt ch-*.txt 2>/dev/null | wc -l | tr -d ' ')"
