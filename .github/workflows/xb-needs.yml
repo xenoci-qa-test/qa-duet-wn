@@ -1,22 +1,19 @@
 name: xb-needs
 on: workflow_dispatch
 jobs:
-  first:
-    runs-on: xenobox
-    timeout-minutes: 10
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - name: Write my marker
-        shell: bash {0}
-        run: |
-          V="job=first runner=${RUNNER_NAME} mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB at=$(date -u +%H:%M:%SZ)"
-          echo "$V" > "$HOME/.qa-duet-wn-needs.txt"; echo "$V" > "$RUNNER_TEMP/../qa-duet-wn-needs.txt"; echo "T wrote $V"
-  second:
-    needs: first
-    runs-on: xenobox
-    timeout-minutes: 10
+      - run: |
+          echo "na ${{ github.run_id }}" > na-${{ github.run_id }}.txt
+          echo "NA end $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - name: Look for the marker from the first job
-        shell: bash {0}
-        run: |
-          echo "T second runner=${RUNNER_NAME} mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB at=$(date -u +%H:%M:%SZ)"
-          for f in "$HOME/.qa-duet-wn-needs.txt" "$RUNNER_TEMP/../qa-duet-wn-needs.txt"; do if [ -f "$f" ]; then echo "T found: $(cat "$f")"; else echo "T missing $(basename "$f")"; fi; done
+      - run: |
+          echo "NB start $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
+          echo "NB seen: $(ls na-*.txt 2>/dev/null | tr '\n' ' ')"
+          echo "NB end $(date -u +%H:%M:%S)"
