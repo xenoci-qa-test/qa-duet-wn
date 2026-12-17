@@ -1,0 +1,18 @@
+name: xb-failkinds
+on: workflow_dispatch
+jobs:
+  fk:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [exit3, timeout, crash]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo "FK ${{ matrix.kind }} start $(date -u +%T)"
+          case "${{ matrix.kind }}" in
+            exit3) echo "FK error: config missing"; exit 3 ;;
+            timeout) sleep 200 ;;
+            crash) kill -SEGV $$ ;;
+          esac
