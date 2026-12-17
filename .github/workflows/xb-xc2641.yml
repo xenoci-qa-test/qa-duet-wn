@@ -1,0 +1,12 @@
+name: xb-xc2641
+on: workflow_dispatch
+jobs:
+  x41:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - run: |
+          echo "X41 dev: $DEVELOPER_DIR"
+          xcodebuild -version
