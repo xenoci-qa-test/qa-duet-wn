@@ -1,0 +1,21 @@
+name: xb-cold
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    steps:
+      - run: |
+          cd "$GITHUB_WORKSPACE"
+          [ -d app ] || git clone -q --depth 1 https://github.com/nalexn/clean-architecture-swiftui app
+          cd app
+          D="platform=iOS Simulator,name=iPhone 17,OS=27.2"
+          rm -rf /tmp/colddd
+          s=$(date +%s); rc=0
+          xcodebuild build -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI -destination "$D" -derivedDataPath /tmp/colddd CODE_SIGNING_ALLOWED=NO COMPILATION_CACHE_ENABLE_CACHING=NO > /tmp/c.log 2>&1 || rc=$?
+          echo "COLD rc=$rc secs=$(( $(date +%s)-s )) $(grep -E 'BUILD (SUCCEEDED|FAILED)' /tmp/c.log | tail -1)"
+          s=$(date +%s); rc=0
+          xcodebuild build -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI -destination "$D" CODE_SIGNING_ALLOWED=NO > /tmp/w.log 2>&1 || rc=$?
+          echo "DEFAULT rc=$rc secs=$(( $(date +%s)-s )) $(grep -E 'BUILD (SUCCEEDED|FAILED)' /tmp/w.log | tail -1)"
+          echo "CACHE lines: $(grep -ciE 'cache hit|cached' /tmp/w.log)"
+          rm -rf /tmp/colddd
