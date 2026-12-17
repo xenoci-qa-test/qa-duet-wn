@@ -1,20 +1,14 @@
 name: xb-orphan
 on: workflow_dispatch
 jobs:
-  orphan:
-    runs-on: xenobox
+  o:
+    runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: Look for my process from an earlier run
-        shell: bash {0}
-        run: |
-          ID=$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | shasum | cut -c1-8)
-          echo "T run ${GITHUB_RUN_ID} vm ${ID} at $(date -u +%H:%M:%SZ)"
-          n=$(pgrep -f qa-duet-wn-orphan | wc -l | tr -d ' '); echo "T my leftover processes: $n"
-          if [ -f /tmp/qa-duet-wn-orphan.log ]; then echo "T found my orphan log, last line: $(tail -1 /tmp/qa-duet-wn-orphan.log)"; else echo "T no orphan log"; fi
-      - name: Leave a background process behind
-        shell: bash {0}
-        run: |
-          nohup bash -c 'exec -a qa-duet-wn-orphan bash -c "while true; do date -u +%H:%M:%SZ >> /tmp/qa-duet-wn-orphan.log; sleep 5; done"' > /dev/null 2>&1 &
-          disown; sleep 2
-          echo "T started orphan, count now $(pgrep -f qa-duet-wn-orphan | wc -l | tr -d ' ')"
+      - run: |
+          echo "OR start $(date -u +%H:%M:%S) seen: $(ls or-*.txt 2>/dev/null | tr '\n' ' ')"
+          nohup sh -c 'sleep 300; echo late > or-late.txt' > /dev/null 2>&1 &
+          echo "OR bg pid $!"
+          echo "or ${{ github.run_id }}" > or-${{ github.run_id }}.txt
+      - run: |
+          echo "OR step2 $(date -u +%H:%M:%S) sleeps=$(pgrep -f 'sleep 300' | wc -l | tr -d ' ')"
