@@ -1,0 +1,49 @@
+name: xb-simtest
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    outputs:
+      r: ${{ steps.t.outputs.r }}
+    steps:
+      - id: t
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa
+          sim=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+[^(]*' | sed 's/ *$//')
+          s=$(date +%s); rc=0
+          xcodebuild test -scheme swift-algorithms-Package -destination "platform=iOS Simulator,name=$sim" > /tmp/x.log 2>&1 || rc=$?
+          e=$(date +%s)
+          res=$(grep -E 'TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests|error:' /tmp/x.log | tail -2 | tr '\n' ' ' | tr -cd '[:alnum:] .,():_-')
+          echo "r=sim=[$sim] rc=$rc secs=$((e-s)) res=[$res]" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    outputs:
+      r: ${{ steps.t.outputs.r }}
+    steps:
+      - id: t
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
+          cd sa
+          sim=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+[^(]*' | sed 's/ *$//')
+          s=$(date +%s); rc=0
+          xcodebuild test -scheme swift-algorithms-Package -destination "platform=iOS Simulator,name=$sim" > /tmp/x.log 2>&1 || rc=$?
+          e=$(date +%s)
+          res=$(grep -E 'TEST (SUCCEEDED|FAILED)|Executed [0-9]+ tests|error:' /tmp/x.log | tail -2 | tr '\n' ' ' | tr -cd '[:alnum:] .,():_-')
+          echo "r=sim=[$sim] rc=$rc secs=$((e-s)) res=[$res]" >> "$GITHUB_OUTPUT"
+  c:
+    needs: [a, b]
+    if: always()
+    runs-on: xenobox-macos-latest
+    steps:
+      - env:
+          A: ${{ needs.a.outputs.r }}
+          B: ${{ needs.b.outputs.r }}
+        run: |
+          echo "SIM a: $A"
+          echo "SIM b: $B"
