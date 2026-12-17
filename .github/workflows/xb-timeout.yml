@@ -1,15 +1,12 @@
 name: xb-timeout
 on: workflow_dispatch
 jobs:
-  t:
+  to:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
       - run: |
-          echo "TO start $(date -u +%H:%M:%S) seen: $(ls to-*.txt 2>/dev/null | tr '\n' ' ')"
-          for i in $(seq 1 9); do
-            echo "tick $i $(date -u +%H:%M:%S)" >> "to-${{ github.run_id }}.txt"
-            echo "TO tick $i $(date -u +%H:%M:%S)"
-            sleep 10
-          done
-          echo "TO not timed out $(date -u +%H:%M:%S)"
+          echo "to ${{ github.run_id }}" > to-${{ github.run_id }}.txt
+          echo "TO start $(date -u +%H:%M:%S)"
+          sleep 300
+          echo "TO never"
