@@ -1,0 +1,26 @@
+name: xb-swiftfail
+on: workflow_dispatch
+jobs:
+  f:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          echo "SFL start $(date -u +%H:%M:%S)"
+          echo "WS: $GITHUB_WORKSPACE real: $(pwd -P)"
+          ls -la pkg/ 2>/dev/null || echo "no pkg"
+          echo "readlink: $(readlink pkg/.build 2>/dev/null || echo not-a-link)"
+          echo "du -sh -L: $(du -sh -L pkg/.build 2>/dev/null | cut -f1)"
+          ls pkg/.build 2>/dev/null | head -20
+          cat > pkg/Tests/LibTests/FailTests.swift <<'EOF'
+          import XCTest
+          import Lib
+          final class FailTests: XCTestCase {
+            func testWillFail() {
+              XCTAssertEqual(Lib.add(2, 2), 5, "deliberate failure")
+            }
+          }
+          EOF
+      - working-directory: pkg
+        run: |
+          echo "TESTF"; swift test
