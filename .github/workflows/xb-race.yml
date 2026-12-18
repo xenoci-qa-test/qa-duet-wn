@@ -1,12 +1,15 @@
 name: xb-race
 on: workflow_dispatch
 jobs:
-  r:
+  w:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: |
-          echo "RACE ${{ github.run_id }} start $(date -u +%H:%M:%S) seen: $(ls race-*.txt 2>/dev/null | tr '\n' ' ')"
-          echo "run ${{ github.run_id }}" > "race-${{ github.run_id }}.txt"
-          sleep 30
-          echo "RACE ${{ github.run_id }} end $(date -u +%H:%M:%S) now: $(ls race-*.txt 2>/dev/null | tr '\n' ' ')"
+      - name: write own marker and list markers
+        shell: bash
+        run: |
+          echo "before:"; ls race-*.txt 2>/dev/null || echo "no markers"
+          [ -d tp4 ] && echo "tp4 present" || echo "tp4 missing"
+          echo "$GITHUB_RUN_ID $(date -u +%H:%M:%S)" > "race-$GITHUB_RUN_ID.txt"
+          sleep 20
+          echo "after:"; ls race-*.txt
