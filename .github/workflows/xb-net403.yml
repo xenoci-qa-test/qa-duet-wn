@@ -1,0 +1,13 @@
+name: xb-net403
+on: workflow_dispatch
+jobs:
+  net:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          curl -s -D - -o body.txt "https://speed.cloudflare.com/__down?bytes=1000" | grep -iE "^(HTTP|server|cf-ray|via|x-squid)" | tr -d '\r' | sed 's/^/N4 cf hdr /'
+          echo "N4 cf body $(head -c 120 body.txt | tr '\n' ' ')"
+          curl -s -o /dev/null -w "N4 ovh10MB %{http_code} %{time_total}s %{speed_download}B/s\n" "https://proof.ovh.net/files/10Mb.dat" || echo "N4 ovh fail"
+          curl -s -o /dev/null -w "N4 mozilla %{http_code} %{size_download}B %{time_total}s\n" "https://ftp.mozilla.org/pub/firefox/releases/latest/README.txt" || echo "N4 mozilla fail"
+          rm -f body.txt
