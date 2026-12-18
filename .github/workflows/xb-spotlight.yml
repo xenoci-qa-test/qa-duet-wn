@@ -1,0 +1,19 @@
+name: xb-spotlight
+on: workflow_dispatch
+jobs:
+  idx:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: spotlight on work disk
+        shell: bash
+        run: |
+          D=$(df "$GITHUB_WORKSPACE" | tail -1 | awk '{print $NF}')
+          echo "mount $D"
+          df -h "$D" | tail -1
+          mdutil -s "$D" || true
+          sudo -n mdutil -i off "$D" || true
+          sudo -n mdutil -E "$D" || true
+          sleep 5
+          mdutil -s "$D" || true
+          df -h "$D" | tail -1
