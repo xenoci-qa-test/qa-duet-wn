@@ -1,34 +1,23 @@
 name: xb-bigrepo
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  fill:
+  s:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - name: clone big repo into workspace
+      - name: make a big working folder
         shell: bash
         run: |
-          set -o pipefail
-          df -h . | tail -1
-          rm -rf big && mkdir big
-          time git clone --depth 1 https://github.com/apple/swift big/swift 2>&1 | tail -3
-          du -sh big/swift
-          git -C big/swift rev-parse HEAD > .xb-big-head
-          df -h . | tail -1
-  reuse:
-    needs: fill
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - name: check big repo carried over
-        shell: bash
-        run: |
-          set -o pipefail
-          ls -la .xb-big-head 2>/dev/null && cat .xb-big-head || echo "no head marker"
-          du -sh big/swift 2>/dev/null || echo "no big repo"
-          time git -C big/swift status --short 2>&1 | tail -3 || true
-          df -h . | tail -1
+          df -h . | tail -n 1
+          rm -rf big && mkdir -p big/small
+          s=$(date +%s)
+          mkfile -n 1500m big/blob.bin
+          for i in $(seq 1 200); do mkdir -p big/small/d$i; for j in $(seq 1 100); do echo "$i-$j" > big/small/d$i/f$j.txt; done; done
+          e=$(date +%s)
+          echo "made in $((e-s))s"
+          du -sh big
+          find big -type f | wc -l
+          df -h . | tail -n 1
