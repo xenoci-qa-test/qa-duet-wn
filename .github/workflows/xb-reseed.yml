@@ -1,17 +1,37 @@
 name: xb-reseed
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  rs:
+  r:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - run: |
-          echo "$(git rev-parse --short HEAD 2>/dev/null || echo none)" > /tmp/rs-before
-          date +%s > /tmp/rs-t0
-      - uses: actions/checkout@v4
-      - run: |
-          echo "RS before: $(cat /tmp/rs-before)"
-          echo "RS checkout_s: $(( $(date +%s) - $(cat /tmp/rs-t0) ))"
-          echo "RS head: $(git rev-parse --short HEAD) shallow: $(git rev-parse --is-shallow-repository) count: $(git rev-list --count HEAD)"
-          echo "RS seen: $(ls ce-*.txt p2-*.txt 2>/dev/null | tr '\n' ' ')"
-          echo "RS end $(date -u +%H:%M:%S)"
+      - name: recreate tp4 and test from scratch
+        shell: bash
+        run: |
+          [ -d tp4 ] && { echo "tp4 already here"; exit 0; }
+          mkdir -p tp4/Sources/Tp4Lib tp4/Tests/Tp4LibTests
+          cat > tp4/Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "tp4", platforms: [.macOS(.v14), .iOS(.v17)], products: [.library(name: "Tp4Lib", targets: ["Tp4Lib"])], targets: [
+            .target(name: "Tp4Lib"),
+            .testTarget(name: "Tp4LibTests", dependencies: ["Tp4Lib"])
+          ])
+          EOF
+          cat > tp4/Sources/Tp4Lib/Lib.swift <<'EOF'
+          public func sum(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > tp4/Tests/Tp4LibTests/LibTests.swift <<'EOF'
+          import XCTest
+          @testable import Tp4Lib
+          final class LibTests: XCTestCase {
+              func testSumOk() { XCTAssertEqual(sum(2, 3), 5) }
+              func testSumZero() { XCTAssertEqual(sum(0, 0), 0) }
+          }
+          EOF
+          cd tp4
+          s=$(date +%s); swift test --xunit-output ../xunit.xml; rc=$?; echo "swift test rc=$rc $(( $(date +%s)-s ))s"
+          exit $rc
