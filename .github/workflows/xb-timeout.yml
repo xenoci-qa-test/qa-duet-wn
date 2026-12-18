@@ -4,15 +4,14 @@ concurrency:
   group: qa-duet-wn-disk
   cancel-in-progress: false
 jobs:
-  s:
+  t:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
-      - name: write a mark and run past the time limit
+      - name: run past the job timeout
         shell: bash
         run: |
-          [ -f timeout-mark.txt ] && echo "timeout-mark found" || echo "timeout-mark not found"
-          echo "timeout $(date -u +%H:%M:%S)" > timeout-mark.txt
-          echo "sleeping 120s, limit is 1 minute"
+          echo "start $(date -u +%H:%M:%S)"
+          echo "timeout-test $(date -u +%H:%M:%S)" > timeout-mark.txt
           sleep 120
-          echo "should not reach here"
+          echo "should not reach here $(date -u +%H:%M:%S)"
