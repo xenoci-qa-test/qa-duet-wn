@@ -1,26 +1,19 @@
 name: xb-wipe
 on: workflow_dispatch
 jobs:
-  w:
+  wipe:
     runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.s.outputs.r }}
+    timeout-minutes: 8
     steps:
-      - id: s
-        run: |
-          sp=~/Library/Caches/org.swift.swiftpm
-          dd=~/Library/Developer/Xcode/DerivedData
-          spm=$(ls "$sp" 2>/dev/null | grep -c '^xb' || true)
-          ddl=$(ls "$dd" 2>/dev/null | tr '\n' ' ' | cut -c1-200)
-          ws=$(ls -A "$GITHUB_WORKSPACE" 2>/dev/null | tr '\n' ' ' | cut -c1-200)
-          used=$(du -sm ~/.xenoci-disk 2>/dev/null | cut -f1)
-          free=$(df -m ~/.xenoci-disk | tail -1 | awk '{print $4}')
-          echo "r=spmxb=$spm used=${used}MB free=${free}MB dd=[$ddl] ws=[$ws]" >> "$GITHUB_OUTPUT"
-  p:
-    needs: w
-    if: always()
+      - run: |
+          echo "WP before $(du -sh . | cut -f1) | git $(du -sh .git 2>/dev/null | cut -f1)"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          echo "WP after $(du -sh . | cut -f1) | items $(ls -A | tr '\n' ' ')"
+  check:
+    needs: wipe
     runs-on: xenobox-macos-latest
+    timeout-minutes: 8
     steps:
-      - env:
-          R: ${{ needs.w.outputs.r }}
-        run: echo "WP $R"
+      - run: |
+          echo "WP check $(du -sh . | cut -f1) | items $(ls -A | tr '\n' ' ')"
+          df -h . | tail -1 | awk '{print "WP df size "$2" used "$3}'
