@@ -1,0 +1,20 @@
+name: xb-bigbuild2
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: where is .build and rebuild twice
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE/big/sap" || { echo "no sap"; exit 0; }
+          ls -la . | grep -E "build" || true
+          readlink .build || echo "not a link"
+          du -shL .build 2>/dev/null || true
+          time swift build 2>&1 | tail -2
+          time swift build 2>&1 | tail -2
