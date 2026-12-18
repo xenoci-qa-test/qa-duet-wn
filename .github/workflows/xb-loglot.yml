@@ -1,0 +1,20 @@
+name: xb-loglot
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  l:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: print many lines
+        shell: bash
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          for i in $(seq 1 50000); do
+            echo "line $i abcdefghijklmnopqrstuvwxyz0123456789 abcdefghijklmnopqrstuvwxyz"
+          done
+          end=$(date +%s)
+          echo "LOGLOT_DONE seconds=$((end-start))"
