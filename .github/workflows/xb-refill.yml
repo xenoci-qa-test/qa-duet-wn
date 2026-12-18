@@ -1,0 +1,16 @@
+name: xb-refill
+on: workflow_dispatch
+jobs:
+  fill:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: echo "RF fill before $(du -sh . | cut -f1) | $(date -u +%T)"
+      - uses: actions/checkout@v4
+      - run: echo "RF fill after $(du -sh . | cut -f1) | items $(ls -A | wc -l | tr -d ' ') | $(date -u +%T)"
+  idle:
+    needs: fill
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: echo "RF idle $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | $(du -sh . | cut -f1)"
