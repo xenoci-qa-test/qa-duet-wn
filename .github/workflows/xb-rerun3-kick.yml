@@ -1,0 +1,22 @@
+name: xb-rerun3-kick
+on:
+  workflow_run:
+    workflows: [xb-rerun3]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  k:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: rerun failed jobs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R=${{ github.event.workflow_run.id }}
+          echo "rerun $R"
+          gh run rerun $R --failed -R ${{ github.repository }}
