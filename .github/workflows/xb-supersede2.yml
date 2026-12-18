@@ -1,0 +1,27 @@
+name: xb-supersede2
+on:
+  workflow_dispatch:
+    inputs:
+      kick:
+        default: "yes"
+concurrency:
+  group: xb-supersede2
+  cancel-in-progress: true
+permissions:
+  actions: write
+  contents: read
+jobs:
+  work:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "S2 start ${{ github.run_id }} kick ${{ inputs.kick }} $(date -u +%T) | prev $(cat s2.txt 2>/dev/null || echo none)"
+          echo "${{ github.run_id }}" > s2.txt
+          if [ "${{ inputs.kick }}" = "yes" ]; then
+            gh workflow run xb-supersede2.yml -f kick=no -R "${{ github.repository }}" && echo "S2 kicked $(date -u +%T)"
+          fi
+          sleep 60
+          echo "S2 end ${{ github.run_id }} $(date -u +%T)"
+        env:
+          GH_TOKEN: ${{ github.token }}
