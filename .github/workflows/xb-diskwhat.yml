@@ -1,0 +1,22 @@
+name: xb-diskwhat
+on: workflow_dispatch
+jobs:
+  look:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          for d in "$PWD" ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm ~/Library/Developer/Xcode/DerivedData ~/.cache /tmp/pk; do
+            echo "DW look $(du -sh "$d" 2>/dev/null | cut -f1) $d"
+          done
+          rm -rf ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm /tmp/pk
+          echo "DW look removed swiftpm caches"
+  again:
+    needs: look
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          for d in "$PWD" ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm ~/Library/Developer/Xcode/DerivedData /tmp/pk; do
+            echo "DW again $(du -sh "$d" 2>/dev/null | cut -f1) $d"
+          done
