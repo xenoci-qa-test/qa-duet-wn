@@ -1,0 +1,32 @@
+name: xb-junitedge
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: failing junit but exit 0
+        shell: bash
+        run: |
+          mkdir -p test-results
+          cat > test-results/junit.xml <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <testsuites tests="3" failures="2">
+            <testsuite name="EdgeTests" tests="3" failures="2">
+              <testcase classname="EdgeTests.A" name="testOk" time="0.01"/>
+              <testcase classname="EdgeTests.A" name="testBad1" file="Tests/EdgeTests/A.swift" line="10"><failure message="bad one">Tests/EdgeTests/A.swift:10</failure></testcase>
+              <testcase classname="EdgeTests.A" name="testBad2" file="Tests/EdgeTests/A.swift" line="20"><failure message="bad two">Tests/EdgeTests/A.swift:20</failure></testcase>
+            </testsuite>
+          </testsuites>
+          EOF
+          echo "tests failed but this step exits 0 on purpose"
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: broken junit
+        shell: bash
+        run: |
+          mkdir -p test-results
+          printf '<?xml version="1.0"?>\n<testsuites><testsuite name="Broken"><testcase name="t1"><failure message="x">' > test-results/junit.xml
+          echo "wrote broken xml"
