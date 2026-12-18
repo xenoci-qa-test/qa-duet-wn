@@ -1,0 +1,15 @@
+name: xb-supersede
+on: workflow_dispatch
+concurrency:
+  group: xb-supersede
+  cancel-in-progress: true
+jobs:
+  work:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "SS start ${{ github.run_id }} $(date -u +%T) | prev $(cat ss.txt 2>/dev/null || echo none)"
+          echo "${{ github.run_id }}" > ss.txt
+          sleep 60
+          echo "SS end ${{ github.run_id }} $(date -u +%T)"
