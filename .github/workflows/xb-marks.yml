@@ -12,6 +12,7 @@ jobs:
         shell: bash
         run: |
           echo "cw files: $(ls cw-*.txt 2>/dev/null | wc -l | tr -d ' ')"
-          ls race-*.txt w-*.txt big.bin 2>/dev/null || true
+          ls race-*.txt w-*.txt coe-mark.txt big.bin 2>/dev/null || true
+          [ -f coe-mark.txt ] && echo "coe-mark: $(cat coe-mark.txt)" || echo "coe-mark missing"
           [ -d tp4 ] && echo "tp4 present" || echo "tp4 missing"
           df -h . | tail -n 1
