@@ -1,0 +1,25 @@
+name: xb-wrapcheck
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: wrapper timing
+        shell: bash
+        run: |
+          t() { local s e; s=$(date +%s.%N); "$@" >/dev/null 2>&1; e=$(date +%s.%N); echo "$(echo "$e - $s" | bc) s : $*"; }
+          echo "type -a swift:"; type -a swift || true
+          echo "type -a xcodebuild:"; type -a xcodebuild || true
+          for p in $(type -ap swift xcodebuild); do echo "--- $p"; file "$p"; done
+          echo "xcrun swift: $(xcrun --find swift 2>/dev/null)"
+          for i in 1 2 3; do t swift --version; done
+          for i in 1 2 3; do t /usr/bin/swift --version; done
+          for i in 1 2 3; do t "$(xcrun --find swift)" --version; done
+          for i in 1 2; do t xcodebuild -version; done
+          for i in 1 2; do t /usr/bin/xcodebuild -version; done
+          cd dp1 2>/dev/null && { for i in 1 2; do t swift package describe; done; }
+          env | grep -iE '^(XENO|XENOCI|XENOBOX)' | cut -d= -f1 | sort || true
