@@ -1,0 +1,17 @@
+name: xb-marks
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  m:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: list what survived
+        shell: bash
+        run: |
+          echo "cw files: $(ls cw-*.txt 2>/dev/null | wc -l | tr -d ' ')"
+          ls race-*.txt w-*.txt big.bin 2>/dev/null || true
+          [ -d tp4 ] && echo "tp4 present" || echo "tp4 missing"
+          df -h . | tail -n 1
