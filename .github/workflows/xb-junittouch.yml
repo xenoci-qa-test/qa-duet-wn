@@ -1,0 +1,17 @@
+name: xb-junittouch
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: touch stale junit only
+        shell: bash
+        run: |
+          ls -la test-results/junit.xml || { echo "no stale file"; exit 0; }
+          touch test-results/junit.xml
+          ls -la test-results/junit.xml
+          echo "no tests ran in this job"
