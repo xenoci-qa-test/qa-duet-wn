@@ -1,12 +1,14 @@
 name: xb-timeout
 on: workflow_dispatch
 jobs:
-  to:
+  slow:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
-      - run: |
-          echo "to ${{ github.run_id }}" > to-${{ github.run_id }}.txt
-          echo "TO start $(date -u +%H:%M:%S)"
-          sleep 300
-          echo "TO never"
+      - name: sleep past timeout
+        shell: bash
+        run: |
+          echo "start $(date -u +%T)"
+          echo "timeout-marker" > "$GITHUB_WORKSPACE/.xb-timeout"
+          sleep 120
+          echo "should not print"
