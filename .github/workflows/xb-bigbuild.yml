@@ -1,27 +1,28 @@
 name: xb-bigbuild
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
+  b1:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
-      - run: |
+      - &build
+        name: swift build in workspace
+        shell: bash
+        run: |
+          set -o pipefail
           cd "$GITHUB_WORKSPACE"
-          if [ -d big/.git ]; then
-            echo "BB reuse clone"
-            git -C big fetch -q origin && git -C big reset -q --hard origin/HEAD
-          else
-            echo "BB fresh clone"
-            git clone -q --depth 1 https://github.com/wikimedia/wikipedia-ios big
-          fi
-          cd big
-          pj=Wikipedia.xcodeproj
-          for f in $(grep -oE '[A-Za-z0-9_]+\.xcconfig' "$pj/project.pbxproj" | sort -u); do
-            p=$(find . -name "$f" -not -path './.git/*' | head -1)
-            if [ -z "$p" ]; then mkdir -p Configurations; touch "Configurations/$f"; echo "BB stub $f"; fi
-          done
-          s=$(date +%s); rc=0
-          xcodebuild build -project "$pj" -scheme Wikipedia -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" CODE_SIGNING_ALLOWED=NO > /tmp/bb.log 2>&1 || rc=$?
-          echo "BB rc=$rc secs=$(( $(date +%s)-s )) $(grep -E 'BUILD (SUCCEEDED|FAILED)' /tmp/bb.log | tail -1)"
-          grep -E 'error:' /tmp/bb.log | sort -u | head -5
-          exit $rc
+          mkdir -p big
+          [ -d big/sap/.git ] || git clone --depth 1 https://github.com/apple/swift-argument-parser big/sap 2>&1 | tail -2
+          cd big/sap
+          du -sh .build 2>/dev/null || echo "no .build yet"
+          time swift build 2>&1 | tail -4
+          du -sh .build
+  b2:
+    needs: b1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - *build
