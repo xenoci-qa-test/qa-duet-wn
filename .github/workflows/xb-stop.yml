@@ -1,0 +1,17 @@
+name: xb-stop
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: wait to be stopped from box
+        shell: bash
+        run: |
+          echo "start $(date -u +%H:%M:%S) runner=$RUNNER_NAME"
+          echo "stop-test $(date -u +%H:%M:%S)" > stop-mark.txt
+          sleep 240
+          echo "not stopped, end $(date -u +%H:%M:%S)"
