@@ -1,0 +1,23 @@
+name: xb-shrink
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: remove big and measure
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          echo "before:"; du -sh big 2>/dev/null || echo "no big"
+          df -h /Users/admin/.xenoci-disk | tail -1
+          rm -rf big
+          rm -rf /Users/admin/.xenoci-disk/home/swiftpm-scratch/* || true
+          sync
+          echo "after:"; ls -la | head -20
+          df -h /Users/admin/.xenoci-disk | tail -1
+          cat .xb-counter 2>/dev/null || echo "no counter"
