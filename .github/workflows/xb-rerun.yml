@@ -1,13 +1,17 @@
 name: xb-rerun
 on: workflow_dispatch
 jobs:
-  rr:
+  r:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - run: |
-          echo "RR attempt ${{ github.run_attempt }} start $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
-          echo "RR seen: $(ls p4-*.txt rr-*.txt 2>/dev/null | tr '\n' ' ')"
-          echo "rr" > rr-${{ github.run_attempt }}.txt
-          if [ "${{ github.run_attempt }}" = "1" ]; then echo "RR failing on purpose"; exit 7; fi
-          echo "RR ok"
+      - uses: actions/checkout@v4
+      - name: rerun check
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "attempt=$GITHUB_RUN_ATTEMPT run=$GITHUB_RUN_ID"
+          ls -la .xb-partial-* .xb-rerun-* 2>/dev/null || echo "no markers"
+          echo "attempt $GITHUB_RUN_ATTEMPT $(date -u +%FT%TZ)" > .xb-rerun-$GITHUB_RUN_ATTEMPT
+          if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then echo "qa intentional first-attempt failure"; exit 4; fi
+          echo "rerun ok"
