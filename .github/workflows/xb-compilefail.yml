@@ -1,18 +1,23 @@
 name: xb-compilefail
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  cf:
+  e:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - run: |
-          rm -rf /tmp/cf && mkdir -p /tmp/cf && cd /tmp/cf
-          swift package init --type library --name CfPkg >/dev/null
-          cat > Sources/CfPkg/Broken.swift <<'EOF'
-          public func broken() -> Int {
-              let x: Int = "not a number"
-              return x + undefinedThing
+      - name: build with a broken source file
+        shell: bash
+        run: |
+          cd tp4 || { echo "tp4 missing"; exit 1; }
+          d=$(find Sources -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          echo "source dir: $d"
+          cat > "$d/Broken.swift" <<'EOF'
+          public func brokenAdd(_ a: Int) -> Int {
+              let b: String = a
+              return b + undefinedThing
           }
           EOF
-          swift build 2>&1 | tail -8
-          exit ${PIPESTATUS[0]}
+          swift build
