@@ -1,15 +1,34 @@
 name: xb-bigrepo
 on: workflow_dispatch
 jobs:
-  br:
+  fill:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - run: |
-          echo "BR host: $(sysctl -n machdep.cpu.brand_string)"
-          df -h / | tail -1 | awk '{print "BR df before: avail " $4}'
-          rm -rf /tmp/v1 /tmp/v2
-          t0=$(date +%s); git clone -q --depth 1 https://github.com/microsoft/vscode /tmp/v1; echo "BR depth1_s: $(( $(date +%s) - t0 )) size: $(du -sh /tmp/v1 | cut -f1)"
-          t1=$(date +%s); git clone -q --filter=blob:none --no-checkout https://github.com/microsoft/vscode /tmp/v2; echo "BR blobless_s: $(( $(date +%s) - t1 )) commits: $(git -C /tmp/v2 rev-list --count HEAD) size: $(du -sh /tmp/v2 | cut -f1)"
-          df -h / | tail -1 | awk '{print "BR df after: avail " $4}'
-          echo "BR end $(date -u +%H:%M:%S)"
+      - uses: actions/checkout@v4
+      - name: clone big repo into workspace
+        shell: bash
+        run: |
+          set -o pipefail
+          df -h . | tail -1
+          rm -rf big && mkdir big
+          time git clone --depth 1 https://github.com/apple/swift big/swift 2>&1 | tail -3
+          du -sh big/swift
+          git -C big/swift rev-parse HEAD > .xb-big-head
+          df -h . | tail -1
+  reuse:
+    needs: fill
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: check big repo carried over
+        shell: bash
+        run: |
+          set -o pipefail
+          ls -la .xb-big-head 2>/dev/null && cat .xb-big-head || echo "no head marker"
+          du -sh big/swift 2>/dev/null || echo "no big repo"
+          time git -C big/swift status --short 2>&1 | tail -3 || true
+          df -h . | tail -1
