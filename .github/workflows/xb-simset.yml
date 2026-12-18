@@ -1,0 +1,14 @@
+name: xb-simset
+on: workflow_dispatch
+jobs:
+  ss:
+    strategy:
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "SM ${{ matrix.n }} $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          echo "SM ${{ matrix.n }} runtimes $(xcrun simctl list runtimes 2>/dev/null | grep -E '^(iOS|watchOS|tvOS|visionOS)' | cut -d' ' -f1-2 | tr '\n' ',')"
+          echo "SM ${{ matrix.n }} devices $(xcrun simctl list devices available 2>/dev/null | grep -c '(')"
