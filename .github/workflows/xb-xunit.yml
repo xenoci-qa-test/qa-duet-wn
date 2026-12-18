@@ -1,0 +1,19 @@
+name: xb-xunit
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  x:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: swift test with xunit report
+        shell: bash
+        run: |
+          cd tp4 || { echo "tp4 missing"; exit 1; }
+          s=$(date +%s)
+          swift test --parallel --xunit-output ../xunit.xml
+          echo "swift test $(( $(date +%s)-s ))s"
+          ls -l ../xunit*.xml
+          grep -o 'tests="[0-9]*"\|failures="[0-9]*"' ../xunit.xml | head -n 4
