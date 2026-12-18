@@ -1,0 +1,24 @@
+name: xb-iosparts
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: split iOS test time
+        shell: bash
+        run: |
+          cd tp4 || { echo "tp4 missing"; exit 1; }
+          D='platform=iOS Simulator,name=iPhone 17,OS=27.2'
+          udid=$(xcrun simctl list devices available | grep -E 'iPhone 17 \(' | grep -v Pro | tail -n 1 | grep -oE '[0-9A-F-]{36}')
+          echo "udid=$udid state=$(xcrun simctl list devices | grep "$udid" | grep -oE '\((Booted|Shutdown)\)')"
+          s=$(date +%s); xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1; echo "boot $(( $(date +%s)-s ))s"
+          s=$(date +%s); xcodebuild build-for-testing -scheme tp4 -destination "$D" > ../b.txt 2>&1; echo "build-for-testing rc=$? $(( $(date +%s)-s ))s"
+          grep -m1 -oE '/[^ ]*DerivedData[^ ]*/Build' ../b.txt | head -n 1 | sed 's#/Build$##' | sed 's/^/derived: /'
+          s=$(date +%s); xcodebuild test-without-building -scheme tp4 -destination "$D" > ../t.txt 2>&1; rc=$?; echo "test-without-building rc=$rc $(( $(date +%s)-s ))s"
+          grep -E 'Executed .* tests' ../t.txt | tail -n 1
+          rm -f ../b.txt ../t.txt
+          exit $rc
