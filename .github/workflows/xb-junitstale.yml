@@ -1,0 +1,17 @@
+name: xb-junitstale
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: no tests here
+        shell: bash
+        run: |
+          echo "this job runs no tests"
+          ls -la test-results 2>/dev/null || echo "no test-results dir"
+          head -c 300 test-results/junit.xml 2>/dev/null || true
+          echo
