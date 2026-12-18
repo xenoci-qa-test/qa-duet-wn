@@ -1,0 +1,15 @@
+name: xb-xcodes
+on: workflow_dispatch
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: select several Xcodes
+        shell: bash
+        run: |
+          for v in 26.2 26.4 27.1; do
+            echo "=== asked $v"
+            ls -l "/Applications/Xcode_$v.app" | head -n 1
+            DEVELOPER_DIR="/Applications/Xcode_$v.app/Contents/Developer" xcodebuild -version | head -n 2
+          done
