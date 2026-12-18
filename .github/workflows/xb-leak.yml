@@ -1,0 +1,28 @@
+name: xb-leak
+on: workflow_dispatch
+jobs:
+  put:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          m="qa-leak-${{ github.run_id }}"
+          echo x > ~/$m; echo x > /private/tmp/$m; echo x > ./$m
+          echo "LK put $(sysctl -n machdep.cpu.brand_string) | tmp items $(ls -A /private/tmp | wc -l | tr -d ' ')"
+  look1:
+    needs: put
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          m="qa-leak-${{ github.run_id }}"
+          echo "LK look1 $(sysctl -n machdep.cpu.brand_string) | home $([ -e ~/$m ] && echo LEFT || echo gone) | tmp $([ -e /private/tmp/$m ] && echo LEFT || echo gone) | work $([ -e ./$m ] && echo kept || echo gone) | tmp items $(ls -A /private/tmp | wc -l | tr -d ' ')"
+  look2:
+    needs: look1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          m="qa-leak-${{ github.run_id }}"
+          echo "LK look2 $(sysctl -n machdep.cpu.brand_string) | home $([ -e ~/$m ] && echo LEFT || echo gone) | tmp $([ -e /private/tmp/$m ] && echo LEFT || echo gone) | work $([ -e ./$m ] && echo kept || echo gone)"
+          rm -f ./$m
