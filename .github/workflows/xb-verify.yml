@@ -1,0 +1,26 @@
+name: xb-verify
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: check cancel result, clean up, build twice
+        shell: bash
+        run: |
+          [ -f cancel-mark.txt ] && echo "cancel-mark kept: $(cat cancel-mark.txt)" || echo "cancel-mark missing"
+          [ -d big ] && echo "big kept: $(find big -type f | wc -l) files" || echo "big missing"
+          ls concur-mark-* 2>/dev/null || echo "no marks"
+          rm -rf big concur-mark-*.txt cancel-mark.txt
+          df -h . | tail -n 1
+          if [ -d tp1 ]; then
+            cd tp1
+            s=$(date +%s); swift build > ../b1.txt 2>&1; echo "build1 rc=$? $(( $(date +%s)-s ))s"; tail -n 1 ../b1.txt
+            s=$(date +%s); swift build > ../b2.txt 2>&1; echo "build2 rc=$? $(( $(date +%s)-s ))s"; tail -n 1 ../b2.txt
+            cd ..; rm -f b1.txt b2.txt
+          else
+            echo "tp1 missing"
+          fi
