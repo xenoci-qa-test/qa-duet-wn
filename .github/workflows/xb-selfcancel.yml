@@ -3,21 +3,28 @@ on: workflow_dispatch
 permissions:
   actions: write
   contents: read
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  sc:
+  k:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 6
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - run: |
-          echo "SC start $(date -u +%T) | prev $(cat .sc-mark 2>&1)"
-          echo "${{ github.run_id }} $(date -u +%T)" > .sc-mark
-          sleep 40
-          echo "SC cancel request $(date -u +%T)"
-          gh run cancel ${{ github.run_id }} -R ${{ github.repository }} 2>&1 | tail -1
-          for i in $(seq 1 30); do echo "SC after-cancel tick $i $(date -u +%T)"; sleep 2; done
-          echo "SC not cancelled $(date -u +%T)"
+      - name: previous cancel marker
+        shell: bash
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          cat .xb-cancel-marker 2>/dev/null || echo "no previous marker"
+      - name: write marker and cancel self
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          echo "run ${{ github.run_id }} $(date -u)" > .xb-cancel-marker
+          sync
+          gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+          sleep 90
+          echo "should not reach here"
