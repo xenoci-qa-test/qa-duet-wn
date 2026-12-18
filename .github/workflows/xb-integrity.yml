@@ -1,0 +1,44 @@
+name: xb-integrity
+on: workflow_dispatch
+jobs:
+  make:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          head -c 536870912 /dev/urandom > ig.bin
+          shasum -a 256 ig.bin | cut -c1-64 > ig.sha
+          echo "IG make $(sysctl -n machdep.cpu.brand_string) | sha $(cut -c1-16 ig.sha)"
+  r1:
+    needs: make
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          s=$(date +%s); h=$(shasum -a 256 ig.bin | cut -c1-64)
+          echo "IG r1 $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | $(( $(date +%s) - s ))s | match $([ "$h" = "$(cat ig.sha)" ] && echo yes || echo NO)"
+  r2:
+    needs: r1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          s=$(date +%s); h=$(shasum -a 256 ig.bin | cut -c1-64)
+          echo "IG r2 $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | $(( $(date +%s) - s ))s | match $([ "$h" = "$(cat ig.sha)" ] && echo yes || echo NO)"
+  r3:
+    needs: r2
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          s=$(date +%s); h=$(shasum -a 256 ig.bin | cut -c1-64)
+          echo "IG r3 $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | $(( $(date +%s) - s ))s | match $([ "$h" = "$(cat ig.sha)" ] && echo yes || echo NO)"
+  cleanup:
+    needs: [make, r1, r2, r3]
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          rm -f ig.bin ig.sha
+          echo "IG cleanup $(date -u +%T) | left $(ls ig.bin 2>&1)"
