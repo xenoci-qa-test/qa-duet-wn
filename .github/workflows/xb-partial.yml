@@ -1,0 +1,29 @@
+name: xb-partial
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ok leg
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "a $(date -u +%FT%TZ) $GITHUB_RUN_ID" > .xb-partial-a
+          ls -la .xb-partial-* || true
+          cat .xb-partial-* 2>/dev/null || true
+          sleep 20
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: fail leg
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "b $(date -u +%FT%TZ) $GITHUB_RUN_ID" > .xb-partial-b
+          ls -la .xb-partial-* || true
+          sleep 15
+          echo "qa intentional failure"; exit 3
