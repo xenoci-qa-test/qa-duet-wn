@@ -1,0 +1,24 @@
+name: xb-testred
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          mkdir -p /tmp/tr/Sources/TR /tmp/tr/Tests/TRTests && cd /tmp/tr
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "TR", targets: [.target(name: "TR"), .testTarget(name: "TRTests", dependencies: ["TR"])])
+          EOF
+          echo 'public func add(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/TR/TR.swift
+          cat > Tests/TRTests/TRTests.swift <<'EOF'
+          import XCTest
+          @testable import TR
+          final class TRTests: XCTestCase {
+            func testOk() { XCTAssertEqual(add(1, 1), 2) }
+            func testRed() { XCTAssertEqual(add(2, 2), 5, "qa intentional failure") }
+          }
+          EOF
+          swift test 2>&1 | tail -15
