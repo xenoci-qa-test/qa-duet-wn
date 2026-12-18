@@ -1,0 +1,46 @@
+name: xb-depclean
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: delete project
+        shell: bash
+        run: |
+          D=/Users/admin/.xenoci-disk/home/swiftpm-scratch
+          echo "link before: $(readlink dp1/.build || echo none)"
+          rm -rf dp1
+          echo "scratch after rm:"; ls -1 "$D" 2>/dev/null || echo "(none)"
+          du -sh "$D"/* 2>/dev/null || true
+          df -h /Users/admin/.xenoci-disk | tail -n 1
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: recreate same path
+        shell: bash
+        run: |
+          D=/Users/admin/.xenoci-disk/home/swiftpm-scratch
+          echo "scratch at start:"; ls -1 "$D" 2>/dev/null || echo "(none)"
+          mkdir -p dp1/Sources/dp1 && cd dp1
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "dp1",
+            dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0")],
+            targets: [.executableTarget(name: "dp1", dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")])]
+          )
+          EOF
+          printf 'import ArgumentParser\n@main struct D: ParsableCommand { func run() { print("new") } }\n' > Sources/dp1/main.swift
+          s=$(date +%s.%N); swift build 2>&1 | tail -n 4; e=$(date +%s.%N)
+          echo "build_s=$(echo "$e - $s" | bc)"
+          .build/debug/dp1 || true
+          echo "link: $(readlink .build || echo none)"
+          echo "scratch dirs:"; ls -1 "$D" 2>/dev/null || echo "(none)"
+          df -h /Users/admin/.xenoci-disk | tail -n 1
