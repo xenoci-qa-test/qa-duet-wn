@@ -8,15 +8,15 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: show destinations, then test with OS
+      - name: test package on iPhone 17 (iOS 27.2)
         shell: bash
         run: |
           cd tp4 || { echo "tp4 missing"; exit 1; }
           grep -q 'iOS(.v17)' Package.swift || sed -i '' 's/platforms: \[.macOS(.v14)\]/platforms: [.macOS(.v14), .iOS(.v17)]/' Package.swift
-          s=$(date +%s); xcodebuild -showdestinations -scheme tp4 2>&1 | grep -E 'platform:|Ineligible' | head -n 15; echo "showdestinations $(( $(date +%s)-s ))s"
           rc=0
-          xcodebuild test -scheme tp4 -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=27.2' > ../x.txt 2>&1 || rc=$?
-          tail -n 25 ../x.txt
-          echo "xcodebuild rc=$rc"
+          s=$(date +%s)
+          xcodebuild test -scheme tp4 -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' > ../x.txt 2>&1 || rc=$?
+          echo "xcodebuild rc=$rc $(( $(date +%s)-s ))s"
+          grep -E 'Executed|TEST (SUCCEEDED|FAILED)|error:' ../x.txt | tail -n 6
           rm -f ../x.txt
           exit $rc
