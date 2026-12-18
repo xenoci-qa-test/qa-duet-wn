@@ -1,0 +1,33 @@
+name: xb-stalebin
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: different package same path
+        shell: bash
+        run: |
+          D=/Users/admin/.xenoci-disk/home/swiftpm-scratch
+          rm -rf dp1
+          mkdir -p dp1/Sources/other && cd dp1
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "other", targets: [.executableTarget(name: "other")])
+          EOF
+          printf 'print("other")\n' > Sources/other/main.swift
+          echo "link before build: $(readlink .build 2>/dev/null || echo none)"
+          if [ -e "$D/0023681b23ea729e/debug/dp1" ]; then echo "STALE dp1 binary present in scratch"; "$D/0023681b23ea729e/debug/dp1" || true; else echo "no stale dp1 in scratch"; fi
+          ls -1 "$D/0023681b23ea729e/checkouts" 2>/dev/null || echo "no stale checkouts"
+          s=$(date +%s.%N); swift build 2>&1 | tail -n 3; e=$(date +%s.%N)
+          echo "build_s=$(echo "$e - $s" | bc)"
+          echo "link after: $(readlink .build || echo none)"
+          ls -1 .build/debug/ 2>/dev/null | grep -E '^(dp1|other)$' || true
+          [ -e .build/debug/dp1 ] && echo "STALE dp1 visible in new project" || echo "dp1 not visible"
+          echo "scratch dirs:"; ls -1 "$D" 2>/dev/null || echo "(none)"
+          du -sh "$D"/* 2>/dev/null || true
+          df -h /Users/admin/.xenoci-disk | tail -n 1
