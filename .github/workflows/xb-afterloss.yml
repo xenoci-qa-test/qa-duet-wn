@@ -1,0 +1,10 @@
+name: xb-afterloss
+on: workflow_dispatch
+jobs:
+  chk:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: echo "AL before $(sysctl -n machdep.cpu.brand_string) | size $(du -sh . | cut -f1) | git $([ -d .git ] && git log -1 --format=%h 2>/dev/null || echo none) | items $(ls -A | wc -l | tr -d ' ')"
+      - uses: actions/checkout@v4
+      - run: echo "AL after size $(du -sh . | cut -f1) | git $(git log -1 --format=%h) | items $(ls -A | wc -l | tr -d ' ')"
