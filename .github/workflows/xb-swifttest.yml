@@ -23,13 +23,13 @@ jobs:
             .testTarget(name: "OtherLibTests", dependencies: ["OtherLib"])
           ])
           EOF
-          printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/OtherLib/Lib.swift
+          printf 'public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/OtherLib/Lib.swift
           cat > Tests/OtherLibTests/LibTests.swift <<'EOF'
           import XCTest
           @testable import OtherLib
           final class LibTests: XCTestCase {
-            func testAddOk() { XCTAssertEqual(add(1, 1), 2) }
-            func testAddWrong() { XCTAssertEqual(add(2, 2), 5) }
+            func testSumOk() { XCTAssertEqual(sum(1, 1), 2) }
+            func testSumWrong() { XCTAssertEqual(sum(2, 2), 5) }
           }
           EOF
           mkdir -p ../test-results
