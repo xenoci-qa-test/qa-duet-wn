@@ -1,0 +1,13 @@
+name: xb-readcheck
+on: workflow_dispatch
+jobs:
+  chk:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          s=$(date +%s)
+          h=$(shasum -a 256 rb.bin 2>&1 | cut -c1-16) || true
+          echo "RC $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | sha $h | $(( $(date +%s) - s ))s"
+          rm -f rb.bin
+          echo "RC removed | left $(ls rb.bin 2>&1)"
