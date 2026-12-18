@@ -1,0 +1,37 @@
+name: xb-chain5
+on: workflow_dispatch
+jobs:
+  c1:
+    runs-on: xenobox-macos-latest
+    steps:
+      - &step
+        name: bump counter
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          N=$(cat .xb-counter 2>/dev/null || echo 0)
+          echo "before=$N job=$GITHUB_JOB"
+          sysctl -n hw.memsize hw.ncpu | tr '\n' ' '; echo
+          echo $((N+1)) > .xb-counter
+          ls -la | head -8
+  c2:
+    needs: c1
+    runs-on: xenobox-macos-latest
+    steps:
+      - *step
+  c3:
+    needs: c2
+    runs-on: xenobox-macos-latest
+    steps:
+      - *step
+  c4:
+    needs: c3
+    runs-on: xenobox-macos-latest
+    steps:
+      - *step
+  c5:
+    needs: c4
+    runs-on: xenobox-macos-latest
+    steps:
+      - *step
