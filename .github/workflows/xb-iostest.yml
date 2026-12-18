@@ -13,7 +13,7 @@ jobs:
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "IT", platforms: [.iOS(.v17)], targets: [.target(name: "IT"), .testTarget(name: "ITTests", dependencies: ["IT"])])
+          let package = Package(name: "IT", platforms: [.iOS(.v17)], products: [.library(name: "IT", targets: ["IT"])], targets: [.target(name: "IT"), .testTarget(name: "ITTests", dependencies: ["IT"])])
           EOF
           echo 'public func sum2(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/IT/IT.swift
           cat > Tests/ITTests/ITTests.swift <<'EOF'
@@ -23,7 +23,10 @@ jobs:
             func testOk() { XCTAssertEqual(IT.sum2(2, 3), 5) }
           }
           EOF
+          xcodebuild -list 2>&1 | tail -12
+          SCHEME=$(xcodebuild -list -json 2>/dev/null | python3 -c 'import json,sys;s=json.load(sys.stdin)["workspace"]["schemes"];print(next((x for x in s if x.endswith("-Package")), s[0]))')
+          echo "scheme $SCHEME"
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in sorted(d.items(),reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
           echo "picked $UDID"
-          xcrun simctl list devices | grep "$UDID"
-          time xcodebuild test -scheme IT -destination "id=$UDID" -quiet 2>&1 | tail -20
+          time xcrun simctl boot "$UDID"
+          time xcodebuild test -scheme "$SCHEME" -destination "id=$UDID" -quiet 2>&1 | tail -20
