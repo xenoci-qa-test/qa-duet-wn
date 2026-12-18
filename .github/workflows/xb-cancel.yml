@@ -1,15 +1,26 @@
 name: xb-cancel
 on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  c:
+  s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - run: |
-          echo "CX ${{ github.run_id }} start $(date -u +%H:%M:%S) seen: $(ls cx-*.txt 2>/dev/null | tr '\n' ' ')"
-          for i in $(seq 1 9); do
-            echo "tick $i $(date -u +%H:%M:%S)" >> "cx-${{ github.run_id }}.txt"
-            echo "CX tick $i"
-            sleep 10
-          done
-          echo "CX not cancelled, end $(date -u +%H:%M:%S)"
+      - name: check marks, change disk, then cancel self
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "marks:"; for f in concur-mark-*.txt; do [ -f "$f" ] && { echo "$f: $(cat "$f")"; }; done
+          rm -rf big
+          echo "cancel $(date -u +%H:%M:%S)" > cancel-mark.txt
+          ls -d big 2>/dev/null || echo "big removed"
+          if command -v gh >/dev/null; then gh run cancel ${{ github.run_id }} -R ${{ github.repository }}; else curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel; fi
+          echo "cancel requested $(date -u +%H:%M:%S)"
+          sleep 120
+          echo "not cancelled after 120s"
