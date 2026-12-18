@@ -1,23 +1,21 @@
 name: xb-xcodepick
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
   x:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        how: [none, developer_dir, xcode_select, direct]
+    timeout-minutes: 10
     steps:
-      - name: pick Xcode 26.2
+      - name: list and pick old xcode
+        shell: bash
         run: |
-          echo "T how=${{ matrix.how }} mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))"
-          ls -ld /Applications/Xcode_26.2.app /Applications/Xcode_26.2.app/Contents 2>&1 | sed 's/^/T ls /'
-          readlink /Applications/Xcode_26.2.app | sed 's/^/T link /' || true
-          case "${{ matrix.how }}" in
-            developer_dir) export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer ;;
-            xcode_select) sudo xcode-select -s /Applications/Xcode_26.2.app || echo "T xcode-select failed" ;;
-            direct) /Applications/Xcode_26.2.app/Contents/Developer/usr/bin/xcodebuild -version | tr '\n' ' ' | sed 's/^/T direct /'; echo ;;
-          esac
-          echo "T selected=$(xcode-select -p)"
-          echo "T version=$(xcodebuild -version | tr '\n' ' ')"
+          set -o pipefail
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version
+          echo "--- DEVELOPER_DIR=26.1 ---"
+          DEVELOPER_DIR=/Applications/Xcode_26.1.app/Contents/Developer xcodebuild -version || echo "26.1 select failed"
+          echo "--- xcode-select 26.2 ---"
+          sudo xcode-select -s /Applications/Xcode_26.2.app || echo "26.2 select failed"
+          xcodebuild -version
