@@ -1,0 +1,16 @@
+name: xb-diskgrow
+on: workflow_dispatch
+jobs:
+  look:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: what grew on the work disk
+        shell: bash
+        run: |
+          set -o pipefail
+          D=$(df "$GITHUB_WORKSPACE" | tail -1 | awk '{print $NF}')
+          echo "mount $D"
+          df -h "$D" | tail -1
+          du -xhd 2 "$D" 2>/dev/null | sort -h | tail -20
+          ls -la "$GITHUB_WORKSPACE" | head -20
