@@ -1,0 +1,24 @@
+name: xb-xunitfiles
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: swift test and show result files
+        shell: bash
+        run: |
+          rm -rf test-results && mkdir -p test-results
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          rc=0
+          swift test --xunit-output ../test-results/swift.xml > ../test-out.txt 2>&1 || rc=$?
+          tail -n 4 ../test-out.txt
+          echo "swift test rc=$rc"
+          cd ..
+          ls -la test-results
+          for f in test-results/*; do echo "=== $f"; head -c 600 "$f"; echo; done
+          rm -f test-out.txt
+          exit $rc
