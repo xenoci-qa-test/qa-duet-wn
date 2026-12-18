@@ -1,0 +1,37 @@
+name: xb-scratch2
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: init and build
+        shell: bash
+        run: |
+          D=/Users/admin/.xenoci-disk/home/swiftpm-scratch
+          mkdir -p sp1 && cd sp1
+          [ -f Package.swift ] || swift package init --type executable --name sp1 >/dev/null
+          s=$(date +%s.%N); swift build 2>&1 | tail -n 3; e=$(date +%s.%N)
+          echo "build_s=$(echo "$e - $s" | bc)"
+          echo "link: $(readlink .build || echo none)"
+          echo "scratch dirs:"; ls -1 "$D" 2>/dev/null || echo "(none)"
+          du -sh "$D" 2>/dev/null || true
+          df -h /Users/admin/.xenoci-disk | tail -n 1
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: warm build
+        shell: bash
+        run: |
+          D=/Users/admin/.xenoci-disk/home/swiftpm-scratch
+          cd sp1 || { echo "sp1 missing"; exit 1; }
+          echo "link before: $(readlink .build || echo none)"
+          s=$(date +%s.%N); swift build 2>&1 | tail -n 3; e=$(date +%s.%N)
+          echo "build_s=$(echo "$e - $s" | bc)"
+          echo "scratch dirs:"; ls -1 "$D" 2>/dev/null || echo "(none)"
+          df -h /Users/admin/.xenoci-disk | tail -n 1
