@@ -1,0 +1,13 @@
+name: xb-netspeed
+on: workflow_dispatch
+jobs:
+  net:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "NS $(sysctl -n machdep.cpu.brand_string)"
+          curl -s -o /dev/null -w "NS cdn100MB %{http_code} %{time_total}s %{speed_download}B/s\n" "https://speed.cloudflare.com/__down?bytes=100000000" || echo "NS cdn fail"
+          curl -sL -o /dev/null -w "NS ghrelease %{http_code} %{size_download}B %{time_total}s %{speed_download}B/s\n" "https://github.com/cli/cli/releases/download/v2.63.0/gh_2.63.0_macOS_arm64.zip" || echo "NS gh fail"
+          curl -s -o /dev/null -w "NS npm %{http_code} dns %{time_namelookup}s total %{time_total}s\n" "https://registry.npmjs.org/react" || echo "NS npm fail"
+          curl -s -o /dev/null -w "NS pypi %{http_code} dns %{time_namelookup}s total %{time_total}s\n" "https://pypi.org/simple/requests/" || echo "NS pypi fail"
