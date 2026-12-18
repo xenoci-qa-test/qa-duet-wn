@@ -1,0 +1,25 @@
+name: xb-rerunkick
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  k:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: rerun failed jobs of previous run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          R=50218462091
+          gh run rerun $R --failed -R ${{ github.repository }}
+          for i in $(seq 1 18); do
+            sleep 10
+            gh run view $R -R ${{ github.repository }} --json attempt,status,conclusion,jobs \
+              --jq '"attempt=\(.attempt) status=\(.status) concl=\(.conclusion) jobs=" + ([.jobs[] | .name + ":" + .status + "/" + (.conclusion // "-")] | join(","))'
+            st=$(gh run view $R -R ${{ github.repository }} --json status --jq .status)
+            [ "$st" = "completed" ] && break
+          done
