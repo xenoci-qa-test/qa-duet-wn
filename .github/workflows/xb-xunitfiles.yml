@@ -8,17 +8,34 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: swift test and show result files
+      - name: self-contained swift test and show result files
         shell: bash
         run: |
           rm -rf test-results && mkdir -p test-results
-          cd dp1 || { echo "dp1 missing"; exit 1; }
+          rm -rf tp1 && mkdir -p tp1/Sources/TpLib tp1/Tests/TpLibTests && cd tp1
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "tp1", targets: [
+            .target(name: "TpLib"),
+            .testTarget(name: "TpLibTests", dependencies: ["TpLib"])
+          ])
+          EOF
+          printf 'public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/TpLib/Lib.swift
+          cat > Tests/TpLibTests/LibTests.swift <<'EOF'
+          import XCTest
+          @testable import TpLib
+          final class LibTests: XCTestCase {
+            func testSumOk() { XCTAssertEqual(sum(1, 1), 2) }
+            func testSumWrong() { XCTAssertEqual(sum(2, 2), 5) }
+          }
+          EOF
           rc=0
           swift test --xunit-output ../test-results/swift.xml > ../test-out.txt 2>&1 || rc=$?
           tail -n 4 ../test-out.txt
           echo "swift test rc=$rc"
           cd ..
           ls -la test-results
-          for f in test-results/*; do echo "=== $f"; head -c 600 "$f"; echo; done
+          for f in test-results/*; do echo "=== $f"; head -c 700 "$f"; echo; done
           rm -f test-out.txt
           exit $rc
