@@ -1,28 +1,36 @@
 name: xb-swifttest
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  first:
+  s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          mkdir -p pkg && cd pkg
-          [ -f Package.swift ] || swift package init --type library --name XbLib
-          echo "ST1 build-dir $(du -sh .build 2>&1 | cut -f1)"
-          s=$(date +%s); swift build 2>&1 | tail -2; echo "ST1 build $(( $(date +%s) - s ))s"
-          s=$(date +%s); swift test 2>&1 | tail -3; echo "ST1 test $(( $(date +%s) - s ))s"
-  second:
-    needs: first
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - run: |
-          mkdir -p pkg && cd pkg
-          [ -f Package.swift ] || swift package init --type library --name XbLib
-          echo "ST2 build-dir $(du -sh .build 2>&1 | cut -f1)"
-          s=$(date +%s); swift build 2>&1 | tail -2; echo "ST2 build $(( $(date +%s) - s ))s"
-          s=$(date +%s); swift test 2>&1 | tail -3; echo "ST2 test $(( $(date +%s) - s ))s"
+      - name: real swift test with one failure
+        shell: bash
+        run: |
+          rm -rf test-results
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          mkdir -p Sources/OtherLib Tests/OtherLibTests
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "other", targets: [
+            .executableTarget(name: "other"),
+            .target(name: "OtherLib"),
+            .testTarget(name: "OtherLibTests", dependencies: ["OtherLib"])
+          ])
+          EOF
+          printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/OtherLib/Lib.swift
+          cat > Tests/OtherLibTests/LibTests.swift <<'EOF'
+          import XCTest
+          @testable import OtherLib
+          final class LibTests: XCTestCase {
+            func testAddOk() { XCTAssertEqual(add(1, 1), 2) }
+            func testAddWrong() { XCTAssertEqual(add(2, 2), 5) }
+          }
+          EOF
+          mkdir -p ../test-results
+          swift test --xunit-output ../test-results/swift.xml 2>&1 | tail -n 15
