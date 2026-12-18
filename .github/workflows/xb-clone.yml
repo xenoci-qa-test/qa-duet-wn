@@ -1,0 +1,18 @@
+name: xb-clone
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: clone a big public repo
+        shell: bash
+        run: |
+          t=$(mktemp -d)
+          s=$(date +%s); git clone -q --depth 1 https://github.com/apple/swift.git "$t/shallow" || echo "shallow clone failed"
+          echo "shallow $(( $(date +%s)-s ))s $(du -sh "$t/shallow" 2>/dev/null | cut -f1)"
+          s=$(date +%s); git clone -q --filter=blob:none https://github.com/apple/swift.git "$t/full" || echo "blobless clone failed"
+          echo "blobless $(( $(date +%s)-s ))s $(du -sh "$t/full" 2>/dev/null | cut -f1)"
+          git -C "$t/full" rev-list --count HEAD 2>/dev/null | sed 's/^/commits: /'
+          git -C "$t/full" config --get remote.origin.url
+          rm -rf "$t"
