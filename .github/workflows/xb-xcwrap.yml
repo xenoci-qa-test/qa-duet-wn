@@ -1,0 +1,18 @@
+name: xb-xcwrap
+on: workflow_dispatch
+jobs:
+  w:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "XW which $(which -a xcodebuild | tr '\n' ' ')"
+          xcodebuild -version > out.txt 2> err.txt
+          echo "XW stdout1 $(head -1 out.txt)"
+          echo "XW stderr1 $(head -1 err.txt)"
+          echo "XW stdoutlines $(wc -l < out.txt) stderrlines $(wc -l < err.txt)"
+          for v in 26.0 26.4 26.6 27.0; do
+            p=/Applications/Xcode_$v.app
+            echo "XW $v link $(readlink "$p" 2>/dev/null || echo real) | ver $(defaults read "$p/Contents/Info" CFBundleShortVersionString 2>&1)"
+          done
+          rm -f out.txt err.txt
