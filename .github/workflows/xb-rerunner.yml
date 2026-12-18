@@ -1,0 +1,17 @@
+name: xb-rerunner
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: re-run failed jobs of the earlier run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run view 50230906851 -R ${{ github.repository }} --json status,conclusion,attempt
+          gh run rerun 50230906851 --failed -R ${{ github.repository }} && echo "rerun requested $(date -u +%H:%M:%S)"
