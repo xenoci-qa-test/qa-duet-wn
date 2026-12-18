@@ -1,20 +1,37 @@
 name: xb-rerun2
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        default: "test"
+      target:
+        default: ""
 permissions:
   actions: write
   contents: read
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  kick:
+  s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: rerun failed jobs of xb-rerun
+      - name: fail first, rerun, then pass alone
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -o pipefail
-          gh run view 50202743237 -R "$GITHUB_REPOSITORY" --json status,conclusion,attempt
-          gh run rerun 50202743237 --failed -R "$GITHUB_REPOSITORY"
-          sleep 5
-          gh run view 50202743237 -R "$GITHUB_REPOSITORY" --json status,attempt
+          echo "mode=${{ inputs.mode }} run=${{ github.run_id }} attempt=${{ github.run_attempt }} $(date -u +%H:%M:%S)"
+          if [ "${{ inputs.mode }}" = "rerun" ]; then
+            gh run rerun ${{ inputs.target }} --failed -R ${{ github.repository }} && echo "rerun requested for ${{ inputs.target }}"
+            exit 0
+          fi
+          [ -f rerun2-mark.txt ] && { echo "mark found:"; cat rerun2-mark.txt; } || echo "mark not found"
+          if [ "${{ github.run_attempt }}" = "1" ]; then
+            echo "attempt 1 $(date -u +%H:%M:%S)" >> rerun2-mark.txt
+            gh workflow run xb-rerun2.yml -R ${{ github.repository }} -f mode=rerun -f target=${{ github.run_id }}
+            echo "attempt 1: failing on purpose"; exit 1
+          fi
+          echo "attempt ${{ github.run_attempt }} $(date -u +%H:%M:%S)" >> rerun2-mark.txt
+          echo "attempt ${{ github.run_attempt }}: pass"
