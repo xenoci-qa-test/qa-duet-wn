@@ -1,0 +1,32 @@
+name: xb-limitfill
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  w:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: write 1GB
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkfile -n 1g fill.bin
+          shasum -a 256 fill.bin | tee fill.sha
+          df -h /Users/admin/.xenoci-disk | tail -1
+  d:
+    needs: w
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: check and delete
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          ls -la fill.bin fill.sha || echo "fill missing"
+          shasum -a 256 -c fill.sha || echo "sha mismatch"
+          rm -f fill.bin fill.sha
+          df -h /Users/admin/.xenoci-disk | tail -1
