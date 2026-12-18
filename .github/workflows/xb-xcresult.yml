@@ -13,10 +13,12 @@ jobs:
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "tp3", platforms: [.macOS(.v14)], targets: [
-            .target(name: "TpLib"),
-            .testTarget(name: "TpLibTests", dependencies: ["TpLib"])
-          ])
+          let package = Package(name: "tp3", platforms: [.macOS(.v14)],
+            products: [.library(name: "TpLib", targets: ["TpLib"])],
+            targets: [
+              .target(name: "TpLib"),
+              .testTarget(name: "TpLibTests", dependencies: ["TpLib"])
+            ])
           EOF
           printf 'public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/TpLib/Lib.swift
           cat > Tests/TpLibTests/LibTests.swift <<'EOF'
@@ -27,8 +29,9 @@ jobs:
             func testSumWrong() { XCTAssertEqual(sum(2, 2), 5) }
           }
           EOF
+          xcodebuild -list || true
           rc=0
-          xcodebuild test -scheme tp3 -destination 'platform=macOS' -resultBundlePath ../test-results/r.xcresult > ../xb-out.txt 2>&1 || rc=$?
+          xcodebuild test -scheme TpLib -destination 'platform=macOS' -resultBundlePath ../test-results/r.xcresult > ../xb-out.txt 2>&1 || rc=$?
           grep -E "error:|Test Suite|TEST (SUCCEEDED|FAILED)|Executed" ../xb-out.txt | tail -n 10 || true
           echo "xcodebuild rc=$rc"
           cd ..
