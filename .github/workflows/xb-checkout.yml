@@ -11,13 +11,18 @@ jobs:
       - name: before checkout
         shell: bash
         run: |
-          ls -d tp4/.build 2>/dev/null && du -sh tp4/.build || echo "no .build"
-          ls par-2.txt cancel-mark.txt stop-mark.txt 2>/dev/null || echo "some marks missing"
+          ls -la tp4/.build 2>/dev/null | head -n 3 || echo "no .build"
+          ls cancel-mark.txt stop-mark.txt 2>/dev/null || echo "some marks missing"
       - uses: actions/checkout@v4
-      - name: after checkout
+        with:
+          clean: false
+      - name: after checkout (clean false)
         shell: bash
         run: |
-          ls -d tp4/.build 2>/dev/null && du -sh tp4/.build || echo "no .build after checkout"
-          ls par-2.txt cancel-mark.txt stop-mark.txt 2>/dev/null || echo "marks gone after checkout"
+          ls cancel-mark.txt stop-mark.txt 2>/dev/null || echo "marks gone after checkout"
           git status --short | head -n 5
-          cd tp4 && s=$(date +%s) && swift build 2>&1 | tail -n 1 && echo "build $(( $(date +%s)-s ))s"
+          if [ -d tp4 ]; then
+            cd tp4 && s=$(date +%s) && swift build 2>&1 | tail -n 1 && echo "build $(( $(date +%s)-s ))s"
+          else
+            echo "tp4 gone"
+          fi
