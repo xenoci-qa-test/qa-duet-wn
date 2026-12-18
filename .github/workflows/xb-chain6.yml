@@ -1,0 +1,38 @@
+name: xb-chain6
+on: workflow_dispatch
+jobs:
+  c1:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo 1 > ch.txt; echo "C6 1 $(sysctl -n machdep.cpu.brand_string) | set 1"
+  c2:
+    needs: c1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: p=$(cat ch.txt 2>/dev/null || echo LOST); echo 2 > ch.txt; echo "C6 2 $(sysctl -n machdep.cpu.brand_string) | got $p"
+  c3:
+    needs: c2
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: p=$(cat ch.txt 2>/dev/null || echo LOST); echo 3 > ch.txt; echo "C6 3 $(sysctl -n machdep.cpu.brand_string) | got $p"
+  c4:
+    needs: c3
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: p=$(cat ch.txt 2>/dev/null || echo LOST); echo 4 > ch.txt; echo "C6 4 $(sysctl -n machdep.cpu.brand_string) | got $p"
+  c5:
+    needs: c4
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: p=$(cat ch.txt 2>/dev/null || echo LOST); echo 5 > ch.txt; echo "C6 5 $(sysctl -n machdep.cpu.brand_string) | got $p"
+  c6:
+    needs: c5
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: p=$(cat ch.txt 2>/dev/null || echo LOST); rm -f ch.txt; echo "C6 6 $(sysctl -n machdep.cpu.brand_string) | got $p | cleaned"
