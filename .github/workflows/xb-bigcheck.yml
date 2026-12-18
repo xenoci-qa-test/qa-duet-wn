@@ -1,0 +1,17 @@
+name: xb-bigcheck
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: big repo still there
+        shell: bash
+        run: |
+          set -o pipefail
+          ls -la .xb-big-head 2>/dev/null || echo "no head marker"
+          du -sh big/swift 2>/dev/null || echo "no big repo"
+          df -h . | tail -1
