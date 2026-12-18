@@ -1,0 +1,25 @@
+name: xb-mixmatrix
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xenobox-macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: who am i
+        shell: bash
+        run: |
+          set -o pipefail
+          uname -sm
+          cd "$GITHUB_WORKSPACE"
+          ls -a | head -20
+          cat .xb-counter 2>/dev/null || echo "no counter here"
+          if [ -d /Users/admin/.xenoci-disk ]; then
+            n=$(( $(cat .xb-counter) + 1 )); echo $n > .xb-counter; echo "counter now $n"
+          fi
