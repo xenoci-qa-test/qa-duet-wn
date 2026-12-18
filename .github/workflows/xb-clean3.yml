@@ -1,0 +1,15 @@
+name: xb-clean3
+on: workflow_dispatch
+jobs:
+  cl:
+    strategy:
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "CL ${{ matrix.n }} $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | uptime $(uptime | sed 's/.*up //; s/,.*//')"
+          echo "CL ${{ matrix.n }} tmp $(find /tmp -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' ') | users $(ls /Users | tr '\n' ' ')"
+          echo "CL ${{ matrix.n }} myprocs $(ps -U "$(id -un)" | wc -l | tr -d ' ') | booted sims $(xcrun simctl list devices booted 2>/dev/null | grep -c Booted) | qa-rt left $(xcrun simctl list devices 2>/dev/null | grep -c qa-rt)"
+          echo "CL ${{ matrix.n }} keychains $(security list-keychains | tr -d ' "' | xargs -n1 basename | tr '\n' ' ')"
