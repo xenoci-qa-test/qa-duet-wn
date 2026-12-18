@@ -1,0 +1,30 @@
+name: xb-iosfail
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  f:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: failing test on iPhone 17 (iOS 27.2)
+        shell: bash
+        run: |
+          cd tp4 || { echo "tp4 missing"; exit 1; }
+          d=$(find Tests -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          echo "test dir: $d"
+          cat > "$d/WillFailTests.swift" <<'EOF'
+          import XCTest
+          final class WillFailTests: XCTestCase {
+              func testIntentionalFailure() {
+                  XCTAssertEqual(1 + 1, 3, "intentional failure for QA")
+              }
+          }
+          EOF
+          rc=0
+          xcodebuild test -scheme tp4 -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' > ../x.txt 2>&1 || rc=$?
+          echo "xcodebuild rc=$rc"
+          grep -E 'Executed|TEST (SUCCEEDED|FAILED)|error:' ../x.txt | tail -n 6
+          rm -f ../x.txt
+          exit $rc
