@@ -1,0 +1,38 @@
+name: xb-xunitpar
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    steps:
+      - name: xunit parallel
+        run: |
+          rm -rf test-results && mkdir -p test-results
+          rm -rf tp2 && mkdir -p tp2/Sources/TpLib tp2/Tests/TpLibTests && cd tp2
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "tp2", targets: [
+            .target(name: "TpLib"),
+            .testTarget(name: "TpLibTests", dependencies: ["TpLib"])
+          ])
+          EOF
+          printf 'public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/TpLib/Lib.swift
+          cat > Tests/TpLibTests/LibTests.swift <<'EOF'
+          import XCTest
+          @testable import TpLib
+          final class LibTests: XCTestCase {
+            func testSumOk() { XCTAssertEqual(sum(1, 1), 2) }
+            func testSumWrong() { XCTAssertEqual(sum(2, 2), 5) }
+          }
+          EOF
+          rc=0
+          swift test --parallel --xunit-output ../test-results/swift.xml > ../test-out.txt 2>&1 || rc=$?
+          grep -E "error|passed|failed" ../test-out.txt | tail -n 8 || true
+          echo "swift test rc=$rc"
+          cd ..
+          ls -la test-results
+          for f in test-results/*; do echo "=== $f"; head -c 900 "$f"; echo; done
+          rm -f test-out.txt
+          exit $rc
