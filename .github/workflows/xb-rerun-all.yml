@@ -3,6 +3,9 @@ on: workflow_dispatch
 permissions:
   actions: write
   contents: read
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
   r:
     runs-on: xenobox-macos-latest
