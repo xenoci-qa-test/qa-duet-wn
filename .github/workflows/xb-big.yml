@@ -1,44 +1,21 @@
 name: xb-big
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
-    runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.s.outputs.r }}
-    steps:
-      - id: s
-        run: |
-          d=~/Library/Developer/Xcode/DerivedData/xbbig
-          rm -rf "$d"; mkdir -p "$d"
-          s=$SECONDS
-          for i in 1 2 3 4; do dd if=/dev/urandom of="$d/f$i" bs=1m count=512 2>/dev/null; done
-          sum=$(cat "$d"/f* | shasum -a 256 | cut -c1-16)
-          echo "r=write=$((SECONDS-s))s size=$(du -sm "$d" | cut -f1)MB sum=$sum end=$(date -u +%H%M%S) free=$(df -m ~/.xenoci-disk | tail -1 | awk '{print $4}')MB" >> "$GITHUB_OUTPUT"
   b:
-    needs: a
-    if: always()
     runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.s.outputs.r }}
+    timeout-minutes: 15
     steps:
-      - id: s
+      - name: make 1GB in the workspace
+        shell: bash
         run: |
-          d=~/Library/Developer/Xcode/DerivedData/xbbig
-          st=$(date -u +%H%M%S)
-          size=$(du -sm "$d" 2>/dev/null | cut -f1 || echo 0)
-          sum=$(cat "$d"/f* 2>/dev/null | shasum -a 256 | cut -c1-16)
-          rm -rf "$d"
-          echo "r=start=$st size=${size}MB sum=$sum deleted=$([ -d "$d" ] && echo no || echo yes)" >> "$GITHUB_OUTPUT"
-  c:
-    needs: [a, b]
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          A: ${{ needs.a.outputs.r }}
-          B: ${{ needs.b.outputs.r }}
-        run: |
-          d=~/Library/Developer/Xcode/DerivedData/xbbig
-          echo "BG-A $A"
-          echo "BG-B $B"
-          echo "BG-C still=$([ -d "$d" ] && du -sm "$d" | cut -f1 || echo gone)"
+          df -h . | tail -n 1
+          s=$(date +%s)
+          mkdir -p bigdata/small
+          for i in $(seq 1 2000); do head -c 262144 /dev/urandom > "bigdata/small/f$i.bin"; done
+          head -c 524288000 /dev/urandom > bigdata/one.bin
+          du -sh bigdata
+          echo "made in $(( $(date +%s)-s ))s"
+          df -h . | tail -n 1
