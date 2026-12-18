@@ -3,33 +3,17 @@ on: workflow_dispatch
 jobs:
   p:
     strategy:
-      matrix: {n: [1, 2, 3]}
+      matrix:
+        n: [1, 2, 3]
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - run: |
-          set +e
-          D=/Users/admin/.xenoci-disk
-          echo "p${{ matrix.n }}-$(date -u +%H%M%S)" >> "$D/.xb-par"; sync
-          echo "PAR p${{ matrix.n }} lines_seen=$(wc -l < "$D/.xb-par" | tr -d ' ') start=$(date -u +%H%M%S)"
-          exit 0
-  q:
-    needs: p
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    outputs:
-      res: ${{ steps.s.outputs.res }}
-    steps:
-      - id: s
+      - name: overlap and check repo disk
+        shell: bash
         run: |
-          set +e
-          D=/Users/admin/.xenoci-disk
-          keys=$(printf '%s' "$XENOCI_STICKY_CONFIG" | jq -r 'if type=="object" then keys|join(",") else type end' 2>/dev/null || echo notjson)
-          echo "res=lines=$(tr '\n' ',' < "$D/.xb-par" 2>/dev/null || echo none) cfglen=${#XENOCI_STICKY_CONFIG} cfgkeys=$keys" >> "$GITHUB_OUTPUT"
-          exit 0
-  r:
-    needs: q
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - run: echo "PAR Q[${{ needs.q.outputs.res }}]"
+          echo "job ${{ matrix.n }} start $(date -u +%H:%M:%S) runner=$RUNNER_NAME"
+          if [ -f tp4/Package.swift ]; then grep -c 'iOS(.v17)' tp4/Package.swift || echo "no iOS line"; else echo "tp4 missing"; fi
+          echo "n${{ matrix.n }}" > "par-${{ matrix.n }}.txt"
+          sleep 20
+          ls par-*.txt
+          echo "job ${{ matrix.n }} end $(date -u +%H:%M:%S)"
