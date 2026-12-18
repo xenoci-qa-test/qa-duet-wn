@@ -1,0 +1,22 @@
+name: xb-bypass
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: wrapped vs direct
+        shell: bash
+        run: |
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          b() { local s e; s=$(date +%s.%N); "$@" build 2>&1 | grep -E 'Build complete|error' || true; e=$(date +%s.%N); echo "wall $(echo "$e - $s" | bc) s : $1"; }
+          echo "link start: $(readlink .build || echo none)"
+          echo 'print("v1")' > Sources/other/main.swift; b /usr/bin/swift
+          echo 'print("v2")' > Sources/other/main.swift; b swift
+          echo 'print("v3")' > Sources/other/main.swift; b /usr/bin/swift
+          echo 'print("v4")' > Sources/other/main.swift; b swift
+          .build/debug/other
+          echo "link end: $(readlink .build || echo none)"
