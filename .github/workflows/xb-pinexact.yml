@@ -1,0 +1,29 @@
+name: xb-pinexact
+on: workflow_dispatch
+jobs:
+  b:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - name: guard exact xcode
+        shell: bash
+        run: |
+          v=$(xcodebuild -version 2>/dev/null | awk 'NR==1{print $2}')
+          echo "cpu=$(sysctl -n machdep.cpu.brand_string) xcode=$v"
+          if [ "$v" != "26.5" ]; then
+            echo "::error::wanted Xcode 26.5 but got $v"
+            exit 1
+          fi
+      - name: build and test
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE/swift-hello"
+          swift build 2>&1 | tail -2
+          swift test 2>&1 | tail -3
