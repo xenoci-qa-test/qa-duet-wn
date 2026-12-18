@@ -1,0 +1,24 @@
+name: xb-compile-err
+on: workflow_dispatch
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: build package with a deliberate compile error
+        shell: bash
+        run: |
+          mkdir -p ce/Sources/CeLib
+          cat > ce/Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "ce", targets: [.target(name: "CeLib")])
+          EOF
+          cat > ce/Sources/CeLib/Broken.swift <<'EOF'
+          public func half(_ x: Int) -> Int {
+              let y: String = x / 2
+              return y
+          }
+          EOF
+          cd ce
+          swift build
