@@ -1,26 +1,19 @@
 name: xb-cancel
 on: workflow_dispatch
-permissions:
-  actions: write
-  contents: read
 concurrency:
   group: qa-duet-wn-disk
   cancel-in-progress: false
 jobs:
-  s:
+  c:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: check marks, change disk, then cancel self
+      - name: check disk, mark, then wait to be cancelled
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "marks:"; for f in concur-mark-*.txt; do [ -f "$f" ] && { echo "$f: $(cat "$f")"; }; done
-          rm -rf big
-          echo "cancel $(date -u +%H:%M:%S)" > cancel-mark.txt
-          ls -d big 2>/dev/null || echo "big removed"
-          if command -v gh >/dev/null; then gh run cancel ${{ github.run_id }} -R ${{ github.repository }}; else curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel; fi
-          echo "cancel requested $(date -u +%H:%M:%S)"
-          sleep 120
-          echo "not cancelled after 120s"
+          echo "start $(date -u +%H:%M:%S)"
+          ls par-*.txt cancel-mark.txt 2>/dev/null || echo "no marker files"
+          echo "cancelled-run $(date -u +%H:%M:%S)" > cancel-mark.txt
+          echo "sleeping"
+          sleep 180
+          echo "not cancelled, end $(date -u +%H:%M:%S)"
