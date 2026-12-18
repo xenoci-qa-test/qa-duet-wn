@@ -1,41 +1,22 @@
 name: xb-big2
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
-    runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.s.outputs.r }}
-    steps:
-      - id: s
-        run: |
-          d=~/Library/Developer/Xcode/DerivedData/xbbig2
-          rm -rf "$d"; mkdir -p "$d"
-          s=$SECONDS
-          for i in 1 2 3 4 5 6 7 8; do dd if=/dev/urandom of="$d/f$i" bs=1m count=512 2>/dev/null; done
-          echo "r=write=$((SECONDS-s))s size=$(du -sm "$d" | cut -f1)MB end=$(date -u +%H%M%S)" >> "$GITHUB_OUTPUT"
   b:
-    needs: a
-    if: always()
     runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.s.outputs.r }}
+    timeout-minutes: 15
     steps:
-      - id: s
+      - name: check 1GB carried over, then delete it
+        shell: bash
         run: |
-          d=~/Library/Developer/Xcode/DerivedData/xbbig2
-          st=$(date -u +%H%M%S)
-          size=$(du -sm "$d" 2>/dev/null | cut -f1 || echo 0)
-          rm -rf "$d"
-          echo "r=start=$st size=${size}MB" >> "$GITHUB_OUTPUT"
-  c:
-    needs: [a, b]
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          A: ${{ needs.a.outputs.r }}
-          B: ${{ needs.b.outputs.r }}
-        run: |
-          echo "BG2-A $A"
-          echo "BG2-B $B"
-          echo "BG2-C start=$(date -u +%H%M%S)"
+          df -h . | tail -n 1
+          if [ -d bigdata ]; then
+            echo "small files: $(ls bigdata/small | wc -l)"
+            du -sh bigdata
+          else
+            echo "bigdata missing"
+          fi
+          s=$(date +%s); rm -rf bigdata; echo "deleted in $(( $(date +%s)-s ))s"
+          df -h . | tail -n 1
