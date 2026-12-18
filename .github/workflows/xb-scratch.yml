@@ -1,0 +1,23 @@
+name: xb-scratch
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: find orphan scratch
+        shell: bash
+        run: |
+          D=/Users/admin/.xenoci-disk/home/swiftpm-scratch
+          df -h /Users/admin/.xenoci-disk | tail -1
+          links=$(find "$GITHUB_WORKSPACE" -maxdepth 4 -name .build -type l -exec readlink {} \; 2>/dev/null)
+          echo "live links:"; echo "$links"
+          for d in "$D"/*; do
+            [ -d "$d" ] || continue
+            sz=$(du -sh "$d" 2>/dev/null | cut -f1)
+            if echo "$links" | grep -q "$d"; then echo "keep $sz $d"; else echo "orphan $sz $d"; rm -rf "$d"; fi
+          done
+          df -h /Users/admin/.xenoci-disk | tail -1
