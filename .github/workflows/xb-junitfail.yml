@@ -1,0 +1,24 @@
+name: xb-junitfail
+on: workflow_dispatch
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: write junit and fail
+        shell: bash
+        run: |
+          mkdir -p test-results
+          cat > test-results/junit.xml <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <testsuites tests="2" failures="1">
+            <testsuite name="QADuetTests" tests="2" failures="1">
+              <testcase classname="QADuetTests.MathTests" name="testAdd" time="0.01"/>
+              <testcase classname="QADuetTests.MathTests" name="testDivideByZero" file="Tests/QADuetTests/MathTests.swift" line="42" time="0.02">
+                <failure message="XCTAssertEqual failed: (&quot;1&quot;) is not equal to (&quot;0&quot;)">Tests/QADuetTests/MathTests.swift:42: error: XCTAssertEqual failed</failure>
+              </testcase>
+            </testsuite>
+          </testsuites>
+          EOF
+          echo "Tests/QADuetTests/MathTests.swift:42: error: -[QADuetTests.MathTests testDivideByZero] : XCTAssertEqual failed"
+          exit 1
