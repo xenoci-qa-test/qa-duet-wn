@@ -1,0 +1,20 @@
+name: xb-rerun2
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: rerun failed jobs of xb-rerun
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh run view 50202743237 -R "$GITHUB_REPOSITORY" --json status,conclusion,attempt
+          gh run rerun 50202743237 --failed -R "$GITHUB_REPOSITORY"
+          sleep 5
+          gh run view 50202743237 -R "$GITHUB_REPOSITORY" --json status,attempt
