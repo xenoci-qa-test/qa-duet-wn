@@ -1,19 +1,29 @@
 name: xb-queue
 on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
 jobs:
-  q:
+  a:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
+    concurrency:
+      group: qa-duet-wn-queue
+      cancel-in-progress: false
     steps:
-      - name: bump queued counter
+      - name: first in line
         shell: bash
         run: |
-          set -o pipefail
-          cd "$GITHUB_WORKSPACE"
-          N=$(cat .xb-counter 2>/dev/null || echo 0)
-          echo "before=$N run=$GITHUB_RUN_ID"
-          echo $((N+1)) > .xb-counter
-          sleep 15
+          echo "a start $(date -u +%H:%M:%S) runner=$RUNNER_NAME"
+          sleep 40
+          echo "a end $(date -u +%H:%M:%S)"
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    concurrency:
+      group: qa-duet-wn-queue
+      cancel-in-progress: false
+    steps:
+      - name: second in line
+        shell: bash
+        run: |
+          echo "b start $(date -u +%H:%M:%S) runner=$RUNNER_NAME"
+          sleep 5
+          echo "b end $(date -u +%H:%M:%S)"
