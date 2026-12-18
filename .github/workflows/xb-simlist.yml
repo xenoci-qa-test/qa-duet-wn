@@ -1,0 +1,30 @@
+name: xb-simlist
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: machine, Xcode and simulators
+        shell: bash
+        run: |
+          sysctl -n machdep.cpu.brand_string; sysctl -n hw.memsize
+          sw_vers
+          ls -d /Applications/Xcode*.app 2>/dev/null
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | grep -E "iPhone|iPad" | head -40
+      - name: boot and shut down one simulator
+        shell: bash
+        run: |
+          udid=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE "[0-9A-F-]{36}")
+          echo "udid=$udid"
+          [ -n "$udid" ] || { echo "no iPhone 17"; exit 0; }
+          t0=$(date +%s)
+          xcrun simctl bootstatus "$udid" -b; rc=$?
+          t1=$(date +%s)
+          echo "boot rc=$rc seconds=$((t1-t0))"
+          xcrun simctl shutdown "$udid"
