@@ -1,0 +1,24 @@
+name: xb-cancel-write
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  k:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: write a file per second, cancel own run after 10s
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -f cw-*.txt
+          (sleep 10; curl -s -o /dev/null -w "cancel http=%{http_code}\n" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel") &
+          for i in $(seq 1 60); do echo "$i $(date -u +%H:%M:%S)" > "cw-$i.txt"; sleep 1; done
+          echo "not cancelled"
