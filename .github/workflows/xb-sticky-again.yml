@@ -1,0 +1,21 @@
+name: xb-sticky-again
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: check inherited tp4 and rebuild
+        shell: bash
+        run: |
+          du -sh . 2>/dev/null | cut -f1 | sed 's/^/workspace size: /'
+          if [ ! -d tp4 ]; then echo "tp4 missing (lost again)"; exit 0; fi
+          echo "tp4 present"
+          ls tp4/.build 2>/dev/null | head -n 5 || echo "no .build"
+          cd tp4
+          s=$(date +%s); swift build; rc=$?; echo "swift build rc=$rc $(( $(date +%s)-s ))s"
+          s=$(date +%s); swift test --parallel --xunit-output ../xunit.xml; rc=$?; echo "swift test rc=$rc $(( $(date +%s)-s ))s"
+          exit $rc
