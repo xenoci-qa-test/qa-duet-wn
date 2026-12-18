@@ -1,0 +1,34 @@
+name: xb-manifestcache
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: first build local manifest cache
+        shell: bash
+        run: |
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null || echo "user swiftpm cache: none"
+          echo 'print("a1")' > Sources/other/main.swift
+          s=$(date +%s.%N); /usr/bin/swift build --manifest-cache local 2>&1 | grep -E 'Build complete|error' || true; e=$(date +%s.%N)
+          echo "first wall $(echo "$e - $s" | bc) s"
+          ls -d .build/manifest.db .build/manifests 2>/dev/null || ls .build | head -n 20
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: next job first build
+        shell: bash
+        run: |
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null || echo "user swiftpm cache: none"
+          echo 'print("b1")' > Sources/other/main.swift
+          s=$(date +%s.%N); /usr/bin/swift build --manifest-cache local 2>&1 | grep -E 'Build complete|error' || true; e=$(date +%s.%N)
+          echo "first wall $(echo "$e - $s" | bc) s"
+          s=$(date +%s.%N); /usr/bin/swift build --manifest-cache local 2>&1 | grep -E 'Build complete|error' || true; e=$(date +%s.%N)
+          echo "second wall $(echo "$e - $s" | bc) s"
