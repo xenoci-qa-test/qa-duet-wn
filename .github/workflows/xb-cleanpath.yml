@@ -1,0 +1,29 @@
+name: xb-cleanpath
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: clean attempts
+        shell: bash
+        run: |
+          D=/Users/admin/.xenoci-disk/home/swiftpm-scratch
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          echo "link start: $(readlink .build || echo none)"
+          swift package clean 2>&1 | tail -n 2
+          [ -e "$D/0023681b23ea729e/debug/dp1" ] && echo "after clean: STALE dp1 still in scratch" || echo "after clean: dp1 gone"
+          ls -1 "$D/0023681b23ea729e/checkouts" 2>/dev/null || echo "after clean: no checkouts"
+          du -sh "$D"/* 2>/dev/null || true
+          rm -rf .build
+          echo "after rm .build: link $(readlink .build 2>/dev/null || echo none)"
+          [ -d "$D/0023681b23ea729e" ] && echo "scratch dir survives rm .build" || echo "scratch dir removed"
+          s=$(date +%s.%N); swift build 2>&1 | tail -n 3; e=$(date +%s.%N)
+          echo "build_s=$(echo "$e - $s" | bc)"
+          echo "link after build: $(readlink .build || echo none)"
+          [ -e .build/debug/dp1 ] && echo "STALE dp1 came back" || echo "dp1 not visible"
+          du -sh "$D"/* 2>/dev/null || true
+          df -h /Users/admin/.xenoci-disk | tail -n 1
