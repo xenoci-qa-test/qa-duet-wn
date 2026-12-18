@@ -1,35 +1,26 @@
 name: xb-testfail
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
   t:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 10
     steps:
-      - run: |
-          rm -rf tf && mkdir -p tf/Sources/Calc tf/Tests/CalcTests && cd tf
-          cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(
-            name: "Calc",
-            targets: [
-              .target(name: "Calc"),
-              .testTarget(name: "CalcTests", dependencies: ["Calc"])
-            ]
-          )
-          EOF
-          cat > Sources/Calc/Calc.swift <<'EOF'
-          public func sum(_ a: Int, _ b: Int) -> Int { a + b }
-          EOF
-          cat > Tests/CalcTests/CalcTests.swift <<'EOF'
+      - name: add a failing test and run swift test
+        shell: bash
+        run: |
+          [ -d tp4 ] || { echo "tp4 missing"; exit 0; }
+          cat > tp4/Tests/Tp4LibTests/FailTests.swift <<'EOF'
           import XCTest
-          import Calc
-          final class CalcTests: XCTestCase {
-            func testSumPasses() { XCTAssertEqual(Calc.sum(2, 2), 4) }
-            func testSumFailsOnPurpose() { XCTAssertEqual(Calc.sum(2, 2), 5, "intentional failure") }
+          @testable import Tp4Lib
+          final class FailTests: XCTestCase {
+              func testSumWrong() { XCTAssertEqual(sum(2, 2), 5, "deliberate failure") }
           }
           EOF
-          s=$(date +%s)
-          swift test 2>&1 | tail -20
-          rc=${PIPESTATUS[0]}
-          echo "TF rc=$rc secs=$(( $(date +%s)-s ))"
+          cd tp4
+          swift test --parallel --xunit-output ../xunit.xml; rc=$?
+          rm -f Tests/Tp4LibTests/FailTests.swift
+          echo "swift test rc=$rc"
           exit $rc
