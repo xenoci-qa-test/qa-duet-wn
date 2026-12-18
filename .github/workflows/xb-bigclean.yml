@@ -1,0 +1,18 @@
+name: xb-bigclean
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  d:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: delete the big file
+        shell: bash
+        run: |
+          df -h . | tail -n 1
+          ls -lh big.bin 2>/dev/null || echo "big.bin missing"
+          rm -f big.bin
+          sync
+          df -h . | tail -n 1
