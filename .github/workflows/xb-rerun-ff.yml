@@ -1,0 +1,20 @@
+name: xb-rerun-ff
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  k:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: re-run failed jobs of xb-failfast run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -s -o /tmp/r.txt -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/50389071576/rerun-failed-jobs")
+          echo "rerun-failed-jobs http=$code at $(date -u +%H:%M:%S)"
+          head -c 300 /tmp/r.txt; echo
