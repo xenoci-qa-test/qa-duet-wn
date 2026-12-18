@@ -1,0 +1,21 @@
+name: xb-iosbuildfail
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  e:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: xcodebuild with a compile error
+        shell: bash
+        run: |
+          cd tp4 || { echo "tp4 missing"; exit 1; }
+          d=$(find Sources -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          cat > "$d/BrokenIOS.swift" <<'EOF'
+          public struct BrokenIOS {
+              public var count: Int = "three"
+          }
+          EOF
+          xcodebuild build -scheme tp4 -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2'
