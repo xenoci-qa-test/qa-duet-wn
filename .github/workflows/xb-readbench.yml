@@ -1,0 +1,35 @@
+name: xb-readbench
+on: workflow_dispatch
+jobs:
+  make:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          head -c 1073741824 /dev/urandom > rb.bin
+          echo "RB make $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | $(ls -lh rb.bin | awk '{print $5}')"
+  r1:
+    needs: make
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          s=$(date +%s); cat rb.bin > /dev/null
+          echo "RB r1 $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | read $(( $(date +%s) - s ))s"
+  r2:
+    needs: r1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          s=$(date +%s); cat rb.bin > /dev/null
+          echo "RB r2 $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | read $(( $(date +%s) - s ))s"
+  r3:
+    needs: r2
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          s=$(date +%s); cat rb.bin > /dev/null
+          echo "RB r3 $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB | read $(( $(date +%s) - s ))s"
+          rm -f rb.bin
