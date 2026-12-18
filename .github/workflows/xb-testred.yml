@@ -5,7 +5,9 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - run: |
+      - shell: bash
+        run: |
+          set -o pipefail
           mkdir -p /tmp/tr/Sources/TR /tmp/tr/Tests/TRTests && cd /tmp/tr
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
