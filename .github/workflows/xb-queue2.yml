@@ -1,0 +1,27 @@
+name: xb-queue2
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  hold:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: kick xb-queue then hold disk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          gh workflow run xb-queue.yml -R "$GITHUB_REPOSITORY" --ref main
+          echo "kicked xb-queue at $(date -u +%T)"
+          N=$(cat .xb-counter 2>/dev/null || echo 0)
+          echo "before=$N run=$GITHUB_RUN_ID"
+          echo $((N+1)) > .xb-counter
+          sleep 30
+          echo "release at $(date -u +%T)"
