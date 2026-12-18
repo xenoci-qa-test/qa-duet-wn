@@ -29,12 +29,17 @@ jobs:
             func testSumWrong() { XCTAssertEqual(sum(2, 2), 5) }
           }
           EOF
-          xcodebuild -list || true
+          xcodebuild -list -json > ../list.json 2>/dev/null || true
+          cat ../list.json
+          SCHEME=$(python3 -c "import json;d=json.load(open('../list.json'));print((d.get('workspace') or d.get('project'))['schemes'][0])")
+          echo "scheme from list: [$SCHEME]"
+          echo "which xcodebuild: $(command -v xcodebuild)"
           rc=0
-          xcodebuild test -scheme TpLib -destination 'platform=macOS' -resultBundlePath ../test-results/r.xcresult > ../xb-out.txt 2>&1 || rc=$?
-          grep -E "error:|Test Suite|TEST (SUCCEEDED|FAILED)|Executed" ../xb-out.txt | tail -n 10 || true
+          xcodebuild test -scheme "$SCHEME" -destination 'platform=macOS' -resultBundlePath ../test-results/r.xcresult > ../xb-out.txt 2>&1 || rc=$?
+          if [ $rc -ne 0 ]; then head -n 20 ../xb-out.txt; fi
+          grep -E "error:|TEST (SUCCEEDED|FAILED)|Executed" ../xb-out.txt | tail -n 10 || true
           echo "xcodebuild rc=$rc"
           cd ..
           ls -la test-results
-          rm -f xb-out.txt
+          rm -f xb-out.txt list.json
           exit $rc
