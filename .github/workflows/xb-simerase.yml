@@ -1,0 +1,22 @@
+name: xb-simerase
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  e:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: boot, erase, boot again
+        shell: bash
+        run: |
+          udid=$(xcrun simctl list devices available | grep -E 'iPhone 17 \(' | grep -v Pro | tail -n 1 | grep -oE '[0-9A-F-]{36}')
+          echo "udid=$udid"
+          du -sh ~/Library/Developer/CoreSimulator/Devices/$udid 2>/dev/null | cut -f1 | sed 's/^/sim data before: /'
+          s=$(date +%s); xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1; echo "boot1 $(( $(date +%s)-s ))s"
+          xcrun simctl shutdown "$udid"
+          s=$(date +%s); xcrun simctl erase "$udid"; echo "erase $(( $(date +%s)-s ))s"
+          du -sh ~/Library/Developer/CoreSimulator/Devices/$udid 2>/dev/null | cut -f1 | sed 's/^/sim data after erase: /'
+          s=$(date +%s); xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1; echo "boot2 $(( $(date +%s)-s ))s"
+          xcrun simctl shutdown "$udid"
