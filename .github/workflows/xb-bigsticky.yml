@@ -1,0 +1,28 @@
+name: xb-bigsticky
+on: workflow_dispatch
+jobs:
+  first:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          s=$(date +%s)
+          if [ -d sw/.git ]; then git -C sw fetch -q origin; echo "BS1 had repo"; else git clone -q https://github.com/apple/swift.git sw; echo "BS1 cloned"; fi
+          echo "BS1 $(( $(date +%s) - s ))s | size $(du -sh sw | cut -f1)"
+  second:
+    needs: first
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          s=$(date +%s)
+          if [ -d sw/.git ]; then git -C sw fetch -q origin; echo "BS2 had repo"; else git clone -q https://github.com/apple/swift.git sw; echo "BS2 cloned"; fi
+          echo "BS2 $(( $(date +%s) - s ))s | size $(du -sh sw | cut -f1)"
+  cleanup:
+    needs: second
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          rm -rf sw
+          echo "BS3 removed $(date -u +%T)"
