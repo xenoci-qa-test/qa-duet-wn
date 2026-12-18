@@ -1,15 +1,18 @@
 name: xb-supersede
 on: workflow_dispatch
 concurrency:
-  group: xb-supersede
+  group: qa-duet-wn-supersede
   cancel-in-progress: true
 jobs:
-  work:
+  s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - run: |
-          echo "SS start ${{ github.run_id }} $(date -u +%T) | prev $(cat ss.txt 2>/dev/null || echo none)"
-          echo "${{ github.run_id }}" > ss.txt
+      - name: mark and wait
+        shell: bash
+        run: |
+          ls supersede-mark-* 2>/dev/null || echo "no supersede marks"
+          echo "run ${{ github.run_id }} $(date -u +%H:%M:%S)" > supersede-mark-${{ github.run_id }}.txt
+          echo "wrote mark for run ${{ github.run_id }}"
           sleep 60
-          echo "SS end ${{ github.run_id }} $(date -u +%T)"
+          echo "run ${{ github.run_id }} finished $(date -u +%H:%M:%S)"
