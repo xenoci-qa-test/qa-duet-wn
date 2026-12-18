@@ -1,22 +1,37 @@
 name: xb-xcresult
 on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  xr:
+  s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 25
     steps:
-      - run: |
-          rm -rf /tmp/ca /tmp/TestResults.xcresult && git clone -q --depth 1 https://github.com/nalexn/clean-architecture-swiftui /tmp/ca
-          cd /tmp/ca
-          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -resultBundlePath /tmp/TestResults.xcresult CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -3
-          echo "XR bundle: $(du -sh /tmp/TestResults.xcresult | cut -f1)"
-          exit ${PIPESTATUS[0]}
-      - if: always()
-        run: echo "XR upload start $(date -u +%H:%M:%S)"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcresult
-          path: /tmp/TestResults.xcresult
-      - if: always()
-        run: echo "XR upload end $(date -u +%H:%M:%S)"
+      - name: xcodebuild xcresult
+        run: |
+          rm -rf test-results && mkdir -p test-results
+          rm -rf tp3 && mkdir -p tp3/Sources/TpLib tp3/Tests/TpLibTests && cd tp3
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "tp3", platforms: [.macOS(.v14)], targets: [
+            .target(name: "TpLib"),
+            .testTarget(name: "TpLibTests", dependencies: ["TpLib"])
+          ])
+          EOF
+          printf 'public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/TpLib/Lib.swift
+          cat > Tests/TpLibTests/LibTests.swift <<'EOF'
+          import XCTest
+          @testable import TpLib
+          final class LibTests: XCTestCase {
+            func testSumOk() { XCTAssertEqual(sum(1, 1), 2) }
+            func testSumWrong() { XCTAssertEqual(sum(2, 2), 5) }
+          }
+          EOF
+          rc=0
+          xcodebuild test -scheme tp3 -destination 'platform=macOS' -resultBundlePath ../test-results/r.xcresult > ../xb-out.txt 2>&1 || rc=$?
+          grep -E "error:|Test Suite|TEST (SUCCEEDED|FAILED)|Executed" ../xb-out.txt | tail -n 10 || true
+          echo "xcodebuild rc=$rc"
+          cd ..
+          ls -la test-results
+          rm -f xb-out.txt
+          exit $rc
