@@ -1,0 +1,17 @@
+name: xb-bigfile
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: write a 1.5GB file to the repo disk
+        shell: bash
+        run: |
+          df -h . | tail -n 1
+          s=$(date +%s); mkfile -n 1536m big.bin || dd if=/dev/urandom of=big.bin bs=1m count=1536; echo "write $(( $(date +%s)-s ))s"
+          ls -lh big.bin
+          df -h . | tail -n 1
