@@ -1,0 +1,45 @@
+name: xb-warm
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  j1:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: create package and cold build
+        shell: bash
+        run: |
+          rm -rf tp4 && mkdir -p tp4/Sources/Tp4Lib tp4/Tests/Tp4LibTests && cd tp4
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "tp4", platforms: [.macOS(.v14)], products: [.library(name: "Tp4Lib", targets: ["Tp4Lib"])], targets: [
+            .target(name: "Tp4Lib"),
+            .testTarget(name: "Tp4LibTests", dependencies: ["Tp4Lib"])
+          ])
+          EOF
+          printf 'public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Tp4Lib/Lib.swift
+          cat > Tests/Tp4LibTests/LibTests.swift <<'EOF'
+          import XCTest
+          @testable import Tp4Lib
+          final class LibTests: XCTestCase {
+            func testSumOk() { XCTAssertEqual(sum(1, 1), 2) }
+            func testSumZero() { XCTAssertEqual(sum(0, 0), 0) }
+          }
+          EOF
+          s=$(date +%s); swift build --build-tests > ../b.txt 2>&1; echo "cold build rc=$? $(( $(date +%s)-s ))s"; tail -n 1 ../b.txt; rm -f ../b.txt
+  j2:
+    needs: j1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: warm build and test
+        shell: bash
+        run: |
+          rm -rf test-results && mkdir -p test-results
+          cd tp4 || { echo "tp4 missing"; exit 1; }
+          ls -d .build && echo "inherited .build"
+          s=$(date +%s); swift build --build-tests > ../b.txt 2>&1; echo "warm build rc=$? $(( $(date +%s)-s ))s"; tail -n 1 ../b.txt; rm -f ../b.txt
+          swift test --parallel --xunit-output ../test-results/swift.xml 2>&1 | tail -n 3
