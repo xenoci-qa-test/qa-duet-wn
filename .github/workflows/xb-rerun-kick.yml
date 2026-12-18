@@ -1,0 +1,24 @@
+name: xb-rerun-kick
+on:
+  workflow_run:
+    workflows: [xb-rerun]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  k:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: re-run failed jobs of xb-rerun
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs")
+          echo "rerun request for $RUN_ID http=$code at $(date -u +%H:%M:%S)"
