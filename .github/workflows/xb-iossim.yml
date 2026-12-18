@@ -1,19 +1,22 @@
 name: xb-iossim
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  sim:
+  s:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - run: |
-          echo "IS xcode $(xcodebuild -version | head -1) | $(xcode-select -p)"
-          dev=$(xcrun simctl list devices available | grep -m1 'iPhone' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-          echo "IS device $(xcrun simctl list devices available | grep -m1 'iPhone' | xargs)"
-          mkdir -p sim && cd sim
-          [ -f Package.swift ] || swift package init --type library --name SimLib
-          s=$(date +%s)
-          xcodebuild test -scheme SimLib -destination "id=$dev" -quiet 2>&1 | tail -5
-          echo "IS test exit ${PIPESTATUS[0]} in $(( $(date +%s) - s ))s"
+      - name: test package on an iOS simulator by name
+        shell: bash
+        run: |
+          cd tp4 || { echo "tp4 missing"; exit 1; }
+          sed -i '' 's/platforms: \[.macOS(.v14)\]/platforms: [.macOS(.v14), .iOS(.v17)]/' Package.swift
+          grep platforms Package.swift
+          rc=0
+          xcodebuild test -scheme tp4 -destination 'platform=iOS Simulator,name=iPhone 17 Pro' > ../x.txt 2>&1 || rc=$?
+          grep -E 'multiple matching|Using the first|destination|Test Suite .* (passed|failed)|Executed|TEST (SUCCEEDED|FAILED)|error:' ../x.txt | head -n 15
+          echo "xcodebuild rc=$rc"
+          rm -f ../x.txt
+          exit $rc
