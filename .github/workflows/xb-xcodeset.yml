@@ -1,0 +1,14 @@
+name: xb-xcodeset
+on: workflow_dispatch
+jobs:
+  xs:
+    strategy:
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "XS ${{ matrix.n }} $(sysctl -n machdep.cpu.brand_string) $(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          echo "XS ${{ matrix.n }} apps $(ls -d /Applications/Xcode*.app 2>/dev/null | xargs -n1 basename | tr '\n' ' ')"
+          echo "XS ${{ matrix.n }} default $(xcodebuild -version 2>&1 | head -1) | $(xcode-select -p)"
