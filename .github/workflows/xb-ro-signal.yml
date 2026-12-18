@@ -1,0 +1,15 @@
+name: xb-ro-signal
+on: workflow_dispatch
+jobs:
+  e:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: look for a read-only signal
+        shell: bash
+        run: |
+          env | grep -iE '^(XENO|XENOCI|XENOBOX)' | sed 's/=.*TOKEN.*/=<hidden>/' | sort || echo "no xeno env"
+          mount | grep -i xenoci || echo "no xenoci mount line"
+          touch "w-$GITHUB_RUN_ID.txt" && echo "write ok"
+          sleep 15
+          ls w-*.txt race-*.txt 2>/dev/null
