@@ -1,0 +1,24 @@
+name: xb-bigcancel
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  mut:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: delete big then cancel self
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          du -sh big/swift 2>/dev/null || echo "no big repo"
+          rm -rf big/swift .xb-big-head
+          echo "deleted at $(date -u +%FT%TZ)"
+          gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
+          sleep 120
