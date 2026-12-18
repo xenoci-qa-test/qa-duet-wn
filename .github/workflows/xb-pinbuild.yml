@@ -1,0 +1,23 @@
+name: xb-pinbuild
+on: workflow_dispatch
+jobs:
+  b:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - name: build and test with xcode 26.5
+        shell: bash
+        run: |
+          set -o pipefail
+          sysctl -n machdep.cpu.brand_string
+          xcodebuild -version | head -1
+          swift --version 2>&1 | head -1
+          cd "$GITHUB_WORKSPACE/swift-hello" || { echo "no swift-hello"; exit 1; }
+          time swift build 2>&1 | tail -2
+          swift test 2>&1 | tail -3 || true
