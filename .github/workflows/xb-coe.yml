@@ -1,15 +1,21 @@
 name: xb-coe
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  ce:
+  f:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: |
-          echo "CE start $(date -u +%H:%M:%S) seen: $(ls ce-*.txt or-*.txt 2>/dev/null | tr '\n' ' ')"
-          echo "ce ${{ github.run_id }}" > ce-${{ github.run_id }}.txt
-      - continue-on-error: true
+      - name: failing step allowed to fail
+        continue-on-error: true
+        shell: bash
         run: |
-          echo "CE failing step"
+          echo "about to fail"
           exit 3
-      - run: echo "CE after $(date -u +%H:%M:%S)"
+      - name: leave a marker
+        shell: bash
+        run: |
+          echo "$GITHUB_RUN_ID" > coe-mark.txt
+          ls coe-mark.txt race-*.txt
