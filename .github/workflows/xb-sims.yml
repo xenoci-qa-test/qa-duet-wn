@@ -1,0 +1,15 @@
+name: xb-sims
+on: workflow_dispatch
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: list Xcode, SDKs and simulators
+        shell: bash
+        run: |
+          xcodebuild -version
+          ls -d /Applications/Xcode*.app
+          xcodebuild -showsdks | grep -E 'iphoneos|iphonesimulator|macosx'
+          s=$(date +%s); xcrun simctl list devices available | grep -E 'iPhone|iPad' | head -n 20; echo "simctl list took $(( $(date +%s)-s ))s"
+          xcrun simctl list runtimes | tail -n 5
