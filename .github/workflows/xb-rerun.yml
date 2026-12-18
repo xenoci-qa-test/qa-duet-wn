@@ -1,17 +1,17 @@
 name: xb-rerun
 on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  r:
+  s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
       - name: rerun check
-        shell: bash
         run: |
-          set -o pipefail
-          echo "attempt=$GITHUB_RUN_ATTEMPT run=$GITHUB_RUN_ID"
-          ls -la .xb-partial-* .xb-rerun-* 2>/dev/null || echo "no markers"
-          echo "attempt $GITHUB_RUN_ATTEMPT $(date -u +%FT%TZ)" > .xb-rerun-$GITHUB_RUN_ATTEMPT
-          if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then echo "qa intentional first-attempt failure"; exit 4; fi
-          echo "rerun ok"
+          echo "run_id=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"
+          echo "pwd=$(pwd)"
+          if [ -f rerun-mark.txt ]; then echo "mark found:"; cat rerun-mark.txt; else echo "mark not found"; fi
+          echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT at $(date -u +%H:%M:%S)" >> rerun-mark.txt
+          ls -la | head -n 30
+          if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then echo "attempt 1: failing on purpose"; exit 1; fi
+          echo "attempt $GITHUB_RUN_ATTEMPT: pass"
