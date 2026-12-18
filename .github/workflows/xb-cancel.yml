@@ -1,5 +1,8 @@
 name: xb-cancel
 on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
 concurrency:
   group: qa-duet-wn-disk
   cancel-in-progress: false
@@ -8,12 +11,17 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: check disk, mark, then wait to be cancelled
+      - name: mark, cancel own run, then wait
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "start $(date -u +%H:%M:%S)"
-          ls par-*.txt cancel-mark.txt 2>/dev/null || echo "no marker files"
+          ls par-*.txt 2>/dev/null; ls cancel-mark.txt 2>/dev/null || echo "no cancel-mark yet"
           echo "cancelled-run $(date -u +%H:%M:%S)" > cancel-mark.txt
-          echo "sleeping"
-          sleep 180
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel")
+          echo "cancel request http=$code at $(date -u +%H:%M:%S)"
+          sleep 120
           echo "not cancelled, end $(date -u +%H:%M:%S)"
