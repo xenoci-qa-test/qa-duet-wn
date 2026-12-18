@@ -1,0 +1,34 @@
+name: xb-fail-big
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  f:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: write 300MB then fail
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkfile -n 300m failfill.bin
+          date -u > failfill.stamp
+          cat failfill.stamp
+          exit 1
+  c:
+    needs: f
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: did the failed job save
+        shell: bash
+        run: |
+          set -o pipefail
+          cd "$GITHUB_WORKSPACE"
+          ls -la failfill.bin failfill.stamp || echo "failed job not saved"
+          cat failfill.stamp 2>/dev/null || true
+          rm -f failfill.bin failfill.stamp
+          df -h /Users/admin/.xenoci-disk | tail -1
