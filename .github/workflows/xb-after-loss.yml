@@ -1,0 +1,18 @@
+name: xb-after-loss
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: what survived
+        shell: bash
+        run: |
+          pwd
+          ls -A | head -n 20
+          [ -d tp4 ] && echo "tp4 present" || echo "tp4 missing"
+          ls par-2.txt cancel-mark.txt stop-mark.txt 2>/dev/null || echo "marks missing"
+          du -sh . 2>/dev/null | cut -f1 | sed 's/^/workspace size: /'
