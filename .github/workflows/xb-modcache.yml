@@ -1,0 +1,36 @@
+name: xb-modcache
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: build with module cache on disk
+        shell: bash
+        run: |
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          du -sh "$(getconf DARWIN_USER_CACHE_DIR)org.llvm.clang" 2>/dev/null || echo "default module cache: none"
+          echo 'print("m1")' > Sources/other/main.swift
+          s=$(date +%s.%N); /usr/bin/swift build -Xswiftc -module-cache-path -Xswiftc "$PWD/.mcache" 2>&1 | grep -E 'Build complete|error' || true; e=$(date +%s.%N)
+          echo "first wall $(echo "$e - $s" | bc) s"
+          du -sh .mcache 2>/dev/null || echo ".mcache missing"
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: next job first build
+        shell: bash
+        run: |
+          cd dp1 || { echo "dp1 missing"; exit 1; }
+          du -sh .mcache 2>/dev/null || echo ".mcache missing"
+          du -sh "$(getconf DARWIN_USER_CACHE_DIR)org.llvm.clang" 2>/dev/null || echo "default module cache: none"
+          echo 'print("m2")' > Sources/other/main.swift
+          s=$(date +%s.%N); /usr/bin/swift build -Xswiftc -module-cache-path -Xswiftc "$PWD/.mcache" 2>&1 | grep -E 'Build complete|error' || true; e=$(date +%s.%N)
+          echo "first wall $(echo "$e - $s" | bc) s"
+          echo 'print("m3")' > Sources/other/main.swift
+          s=$(date +%s.%N); /usr/bin/swift build -Xswiftc -module-cache-path -Xswiftc "$PWD/.mcache" 2>&1 | grep -E 'Build complete|error' || true; e=$(date +%s.%N)
+          echo "second wall $(echo "$e - $s" | bc) s"
