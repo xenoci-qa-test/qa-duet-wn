@@ -1,0 +1,20 @@
+name: xb-cleanup2
+on:
+  workflow_dispatch:
+jobs:
+  clean:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: remove big clone and old xcode build
+        shell: bash
+        run: |
+          echo "before: $(du -sh . | cut -f1)"
+          rm -rf bigclone
+          ls sap/.build 2>/dev/null
+          for d in sap/.build/*; do
+            if [ -L "$d" ]; then continue; fi
+            if ls "$d" 2>/dev/null | grep -q debug && [ -f sap/.build/workspace-state.json ]; then :; fi
+          done
+          du -sh sap/.build/* 2>/dev/null
+          echo "after: $(du -sh . | cut -f1)"
