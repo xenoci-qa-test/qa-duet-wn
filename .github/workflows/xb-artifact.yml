@@ -1,39 +1,19 @@
 name: xb-artifact
 on: workflow_dispatch
 jobs:
-  up:
+  a:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: make file
+      - name: make a 50MB file outside the workspace disk
         shell: bash
         run: |
-          set -o pipefail
-          mkdir -p /tmp/art
-          head -c 52428800 /dev/urandom > /tmp/art/blob.bin
-          shasum -a 256 /tmp/art/blob.bin | tee /tmp/art/blob.sha
-          echo "up start $(date -u +%T)"
-      - uses: actions/upload-artifact@v4
+          mkdir -p "$RUNNER_TEMP/art"
+          dd if=/dev/urandom of="$RUNNER_TEMP/art/blob-50m.bin" bs=1m count=50 2>&1 | tail -1
+          shasum -a 256 "$RUNNER_TEMP/art/blob-50m.bin"
+      - name: upload
+        uses: actions/upload-artifact@v4
         with:
           name: xb-blob
-          path: /tmp/art/
+          path: ${{ runner.temp }}/art/blob-50m.bin
           retention-days: 1
-  down:
-    needs: up
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps:
-      - name: mark
-        run: echo "down start $(date -u +%T)"
-      - uses: actions/download-artifact@v4
-        with:
-          name: xb-blob
-          path: /tmp/got
-      - name: verify
-        shell: bash
-        run: |
-          set -o pipefail
-          echo "down end $(date -u +%T)"
-          ls -la /tmp/got
-          cat /tmp/got/blob.sha
-          shasum -a 256 /tmp/got/blob.bin
