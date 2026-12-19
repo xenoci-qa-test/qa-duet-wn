@@ -1,0 +1,16 @@
+name: xb-cancelcheck
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: markers
+        shell: bash
+        run: |
+          for f in xb-cancel-marker-no.txt xb-cancel-marker-yes.txt; do
+            if [ -e "$f" ]; then echo "kept $f: $(cat "$f")"; else echo "gone $f"; fi
+          done
