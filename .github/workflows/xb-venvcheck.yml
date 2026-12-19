@@ -1,0 +1,22 @@
+name: xb-venvcheck
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  v:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: before checkout
+        shell: bash
+        run: |
+          git log -1 --format='HEAD before checkout: %h %s' || true
+          ls -la .venv-xb/xb-fail-marker.txt 2>&1 || echo "marker gone"
+          .venv-xb/bin/python -c "import requests; print('venv ok', requests.__version__)"
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: after checkout
+        shell: bash
+        run: git log -1 --format='HEAD after checkout: %h %s'
