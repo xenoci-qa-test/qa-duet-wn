@@ -19,4 +19,5 @@ jobs:
           clean: false
       - name: after checkout
         shell: bash
-        run: git log -1 --format='HEAD after checkout: %h %s'
+        run: |
+          git log -1 --format='HEAD after checkout: %h %s'
