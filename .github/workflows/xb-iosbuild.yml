@@ -8,24 +8,27 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
     steps:
+      - name: what survived the first checkout
+        shell: bash
+        run: |
+          ls -la
+          [ -d tp4 ] && echo "tp4 present" || echo "tp4 GONE"
       - uses: actions/checkout@v4
         with:
           clean: false
-      - name: build and test swift-hello for the simulator
+      - name: build and test the swift-hello package for the simulator
         shell: bash
         run: |
           set +e +o pipefail
-          proj=$(find swift-hello -maxdepth 3 -name "*.xcodeproj" | head -1)
-          echo "project=$proj"
-          [ -n "$proj" ] || { ls -la swift-hello; echo "no xcodeproj"; exit 0; }
-          xcodebuild -list -project "$proj" | sed -n '1,30p'
-          scheme=$(xcodebuild -list -project "$proj" -json | python3 -c "import json,sys;print(json.load(sys.stdin)['project']['schemes'][0])")
+          cd swift-hello
+          xcodebuild -list | sed -n '1,20p'
+          scheme=$(xcodebuild -list -json | python3 -c "import json,sys;d=json.load(sys.stdin);w=d.get('workspace') or d.get('project') or {};print(w.get('schemes',[''])[0])")
           echo "scheme=$scheme"
           t0=$(date +%s)
-          xcodebuild -project "$proj" -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' build-for-testing > /tmp/b.log 2>&1
+          xcodebuild -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' build-for-testing > /tmp/b.log 2>&1
           brc=$?; t1=$(date +%s)
-          echo "build-for-testing rc=$brc seconds=$((t1-t0))"; tail -5 /tmp/b.log
-          xcodebuild -project "$proj" -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' test-without-building > /tmp/t.log 2>&1
+          echo "build-for-testing rc=$brc seconds=$((t1-t0))"; grep -E "error:|BUILD|TEST BUILD" /tmp/b.log | tail -5
+          xcodebuild -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' test-without-building > /tmp/t.log 2>&1
           trc=$?; t2=$(date +%s)
           echo "test rc=$trc seconds=$((t2-t1))"; grep -E "Executed|TEST (SUCCEEDED|FAILED)|error:" /tmp/t.log | tail -8
           du -sh ~/Library/Developer/Xcode/DerivedData 2>/dev/null
