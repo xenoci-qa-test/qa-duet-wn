@@ -1,0 +1,26 @@
+name: xb-xcclean
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: clean, then build again
+        shell: bash
+        run: |
+          set +e +o pipefail
+          cd pods-app
+          dd=$(ls -d ~/Library/Developer/Xcode/DerivedData/Dummy-* 2>/dev/null | head -1)
+          echo "BEFORE DerivedData ${dd:-none} $( [ -n "$dd" ] && du -shL "$dd" | cut -f1) link=$([ -L ~/Library/Developer/Xcode/DerivedData ] && echo yes || echo no)"
+          xcodebuild clean -workspace Dummy.xcworkspace -scheme SwiftyJSON -destination 'generic/platform=iOS Simulator' > /tmp/clean.log 2>&1
+          echo "clean rc=$?"
+          echo "AFTER CLEAN $( [ -n "$dd" ] && du -shL "$dd" 2>/dev/null | cut -f1)"
+          start=$(date +%s)
+          xcodebuild build -workspace Dummy.xcworkspace -scheme SwiftyJSON -destination 'generic/platform=iOS Simulator' > /tmp/build.log 2>&1
+          rc=$?
+          echo "build rc=$rc seconds=$(( $(date +%s) - start )) swiftcompile=$(grep -c '^SwiftCompile' /tmp/build.log)"
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" /tmp/build.log | tail -3
+          exit $rc
