@@ -1,0 +1,21 @@
+name: xb-bigdel
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  d:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: delete the big file
+        shell: bash
+        run: |
+          set +e +o pipefail
+          df -h . | tail -1
+          ls -l big 2>/dev/null
+          rm -rf big
+          sync
+          echo "deleted big/ at $(date -u +%H:%M:%S)"
+          df -h . | tail -1
+          exit 0
