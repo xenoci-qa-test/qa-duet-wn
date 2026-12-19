@@ -1,0 +1,27 @@
+name: xb-bigmirror
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  m:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: mirror on repo disk
+        shell: bash
+        run: |
+          s=$(date +%s)
+          if [ -d .xb-swift.git ]; then
+            echo "mirror kept"
+            git -C .xb-swift.git fetch --quiet --depth 1 origin main
+          else
+            echo "mirror new"
+            git clone --quiet --bare --depth 1 https://github.com/apple/swift.git .xb-swift.git
+          fi
+          m=$(date +%s)
+          rm -rf "$RUNNER_TEMP/swift"
+          git clone --quiet --shared .xb-swift.git "$RUNNER_TEMP/swift"
+          e=$(date +%s)
+          echo "mirror $((m - s))s, local checkout $((e - m))s"
+          du -sh .xb-swift.git
