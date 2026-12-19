@@ -1,0 +1,46 @@
+name: xb-testjunit3
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: make package
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pkg/Sources/XB" "$RUNNER_TEMP/pkg/Tests/XBTests"
+          cd "$RUNNER_TEMP/pkg"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "XB",
+            targets: [
+              .target(name: "XB"),
+              .testTarget(name: "XBTests", dependencies: ["XB"])
+            ]
+          )
+          EOF
+          cat > Sources/XB/XB.swift <<'EOF'
+          public func xbSum(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/XBTests/XBTests.swift <<'EOF'
+          import XCTest
+          @testable import XB
+          final class XBTests: XCTestCase {
+            func testPasses() { XCTAssertEqual(xbSum(1, 1), 2) }
+            func testFailsOnPurpose() { XCTAssertEqual(xbSum(2, 2), 5, "xb deliberate failure") }
+          }
+          EOF
+      - name: swift test parallel with junit
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/test-results"
+          cd "$RUNNER_TEMP/pkg"
+          swift test --parallel --xunit-output "$GITHUB_WORKSPACE/test-results/junit.xml" 2>&1 | tail -15
+      - name: show junit
+        if: always()
+        shell: bash
+        run: |
+          ls -la "$GITHUB_WORKSPACE/test-results" || true
+          head -c 1500 "$GITHUB_WORKSPACE/test-results/junit.xml" || true
