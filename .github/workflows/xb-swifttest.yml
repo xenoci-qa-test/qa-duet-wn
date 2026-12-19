@@ -13,7 +13,7 @@ jobs:
           swift package init --type library --name Calc
           rm -rf Tests/CalcTests && mkdir -p Tests/CalcTests
           printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Calc/Calc.swift
-          printf 'import XCTest\n@testable import Calc\nfinal class CalcTests: XCTestCase {\n  func testAdd() { XCTAssertEqual(add(2, 2), 4) }\n}\n' > Tests/CalcTests/CalcTests.swift
+          printf 'import XCTest\n@testable import Calc\nfinal class CalcTests: XCTestCase {\n  func testAdd() { XCTAssertEqual(Calc.add(2, 2), 4) }\n}\n' > Tests/CalcTests/CalcTests.swift
           start=$(date +%s)
           swift build
           echo "build took $(( $(date +%s) - start ))s"
@@ -21,6 +21,7 @@ jobs:
           swift test
           echo "test took $(( $(date +%s) - start ))s"
   fail:
+    needs: pass
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
@@ -32,5 +33,5 @@ jobs:
           swift package init --type library --name Calc
           rm -rf Tests/CalcTests && mkdir -p Tests/CalcTests
           printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Calc/Calc.swift
-          printf 'import XCTest\n@testable import Calc\nfinal class CalcTests: XCTestCase {\n  func testAddWrong() { XCTAssertEqual(add(2, 2), 5) }\n}\n' > Tests/CalcTests/CalcTests.swift
+          printf 'import XCTest\n@testable import Calc\nfinal class CalcTests: XCTestCase {\n  func testAddWrong() { XCTAssertEqual(Calc.add(2, 2), 5) }\n}\n' > Tests/CalcTests/CalcTests.swift
           swift test
