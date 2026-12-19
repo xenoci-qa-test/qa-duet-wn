@@ -1,44 +1,31 @@
 name: xb-pods2
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
+  p:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
-    outputs:
-      res: ${{ steps.s.outputs.res }}
     steps:
-      - id: s
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: make Dummy.xcodeproj then pod install
+        shell: bash
         run: |
-          cd "$RUNNER_TEMP"; rm -rf app
-          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app && cd app
-          P=$(ls -d *.xcodeproj | head -1); T=$(xcodebuild -list -project "$P" -json | jq -r '.project.targets[0]')
-          printf "platform :ios, '15.0'\nproject '%s'\ntarget '%s' do\n  pod 'Alamofire', '5.9.1'\nend\n" "$P" "$T" > Podfile
-          had=$(ls ~/Library/Caches/CocoaPods/Pods/Release 2>/dev/null | grep -ci alamofire || true)
-          t0=$(date +%s); rc=0; pod install > ../pod.log 2>&1 || rc=$?; t1=$(date +%s)
-          after=$(ls ~/Library/Caches/CocoaPods/Pods/Release 2>/dev/null | grep -ci alamofire || true)
-          err=$(grep -iE 'error|\[!\]' ../pod.log | head -1 | cut -c1-150 || true)
-          echo "res=T=$T had=$had after=$after rc=$rc t=$((t1-t0))s err=[$err]" >> "$GITHUB_OUTPUT"
-  b:
-    needs: a
-    if: always()
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 15
-    outputs:
-      res: ${{ steps.s.outputs.res }}
-    steps:
-      - id: s
-        run: |
-          cd "$RUNNER_TEMP"; rm -rf app
-          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app && cd app
-          P=$(ls -d *.xcodeproj | head -1); T=$(xcodebuild -list -project "$P" -json | jq -r '.project.targets[0]')
-          printf "platform :ios, '15.0'\nproject '%s'\ntarget '%s' do\n  pod 'Alamofire', '5.9.1'\nend\n" "$P" "$T" > Podfile
-          had=$(ls ~/Library/Caches/CocoaPods/Pods/Release 2>/dev/null | grep -ci alamofire || true)
-          t0=$(date +%s); rc=0; pod install > ../pod.log 2>&1 || rc=$?; t1=$(date +%s)
-          err=$(grep -iE 'error|\[!\]' ../pod.log | head -1 | cut -c1-150 || true)
-          echo "res=had=$had rc=$rc t=$((t1-t0))s err=[$err]" >> "$GITHUB_OUTPUT"
-  r:
-    needs: [a, b]
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - run: echo "PODS2 A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}]"
+          set +e +o pipefail
+          cd pods-app
+          ls -la
+          if [ -d Pods ]; then echo "PODS ALREADY HERE (from disk)"; du -sh Pods; fi
+          for r in /usr/bin/ruby "$(command -v ruby)"; do
+            echo "== $r"; "$r" -v; "$r" -e "require 'xcodeproj'; puts Xcodeproj::VERSION" 2>&1 | tail -2
+          done
+          ruby -e "require 'xcodeproj'; p=Xcodeproj::Project.new('Dummy.xcodeproj'); p.new_target(:application,'Dummy',:ios,'15.0'); p.save; puts 'project made'" 2>&1 | tail -5
+          ls -d Dummy.xcodeproj || { echo "NO PROJECT"; exit 3; }
+          start=$(date +%s)
+          pod install 2>&1 | tail -25
+          rc=${PIPESTATUS[0]}
+          echo "pod install rc=$rc seconds=$(( $(date +%s) - start ))"
+          ls Pods 2>/dev/null | head
+          exit $rc
