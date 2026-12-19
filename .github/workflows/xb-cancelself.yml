@@ -1,0 +1,34 @@
+name: xb-cancelself
+on:
+  workflow_dispatch:
+    inputs:
+      second:
+        description: "second run"
+        required: false
+        default: "no"
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: xb-cancelself
+  cancel-in-progress: true
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: write marker and maybe dispatch again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SECOND: ${{ inputs.second }}
+        run: |
+          echo "run second=$SECOND start $(date -u +%H:%M:%S)"
+          echo "cancel-run second=$SECOND $(date -u +%H:%M:%S)" > xb-cancel-marker-$SECOND.txt
+          ls xb-cancel-marker-* 2>/dev/null || true
+          if [ "$SECOND" = "no" ]; then
+            gh workflow run xb-cancelself.yml -R "$GITHUB_REPOSITORY" -f second=yes
+            echo "dispatched second $(date -u +%H:%M:%S)"
+          fi
+          sleep 60
+          echo "end $(date -u +%H:%M:%S)"
