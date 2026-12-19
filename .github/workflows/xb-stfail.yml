@@ -1,0 +1,32 @@
+name: xb-stfail
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: make package
+        shell: bash
+        run: |
+          rm -rf stpkg && mkdir -p stpkg/Sources/Calc stpkg/Tests/CalcTests
+          cat > stpkg/Package.swift <<'EOF'
+          // swift-tools-version:6.0
+          import PackageDescription
+          let package = Package(name: "Calc",
+            targets: [.target(name: "Calc"), .testTarget(name: "CalcTests", dependencies: ["Calc"])])
+          EOF
+          cat > stpkg/Sources/Calc/Calc.swift <<'EOF'
+          public enum Calc {
+            public static func mul(_ a: Int, _ b: Int) -> Int { a * b + 1 }
+          }
+          EOF
+          cat > stpkg/Tests/CalcTests/CalcTests.swift <<'EOF'
+          import Testing
+          @testable import Calc
+          @Test func multiplies() { #expect(Calc.mul(3, 4) == 12) }
+          @Test func zero() { #expect(Calc.mul(0, 5) == 0) }
+          EOF
+      - name: swift test (should fail)
+        shell: bash
+        run: swift test --package-path stpkg 2>&1 | tail -15
