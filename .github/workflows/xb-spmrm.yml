@@ -1,0 +1,25 @@
+name: xb-spmrm
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  r:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: remove the linked .build and see what is left
+        shell: bash
+        run: |
+          set +e +o pipefail
+          cd ext/nio || { echo "NO NIO ON DISK"; exit 3; }
+          if [ -L .build ]; then echo ".build is a link"; else echo ".build is not a link"; fi
+          echo "BEFORE .build $(du -shL .build 2>/dev/null | cut -f1)"
+          rm -rf .build
+          ls -la .build 2>/dev/null || echo ".build GONE"
+          start=$(date +%s)
+          swift package resolve > /tmp/resolve.log 2>&1
+          echo "resolve rc=$? seconds=$(( $(date +%s) - start ))"
+          tail -3 /tmp/resolve.log
+          if [ -L .build ]; then echo ".build is a link again"; else echo ".build is a plain folder now"; fi
+          echo "AFTER .build $(du -shL .build 2>/dev/null | cut -f1)"
