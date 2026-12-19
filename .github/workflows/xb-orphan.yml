@@ -1,22 +1,28 @@
 name: xb-orphan
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
+  o:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - run: |
-          rm -f .orphan-late .orphan-early
-          echo early > .orphan-early
-          nohup bash -c 'sleep 8; echo "late $(date -u +%T)" > .orphan-late' >/dev/null 2>&1 &
-          echo "OR a spawned pid $! at $(date -u +%T)"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          sleep 10
-          echo "OR b early: $(cat .orphan-early 2>/dev/null || echo none)"
-          echo "OR b late: $(cat .orphan-late 2>/dev/null || echo none)"
-          echo "OR b sleepers: $(pgrep -fl 'sleep 8' || echo none)"
+      - name: look at what the last orphan left
+        shell: bash
+        run: |
+          if [ -f orphan.log ]; then
+            echo "orphan.log lines: $(wc -l < orphan.log)"
+            tail -2 orphan.log
+            ls -la orphan-blob.bin 2>/dev/null
+          else
+            echo "NO ORPHAN LOG YET"
+          fi
+          rm -f orphan.log orphan-blob.bin
+      - name: leave a writer running in the background
+        shell: bash
+        run: |
+          nohup bash -c 'for i in $(seq 1 600); do echo "tick $i $(date -u +%H:%M:%S)" >> orphan.log; dd if=/dev/urandom bs=1m count=5 >> orphan-blob.bin 2>/dev/null; sleep 1; done' > /dev/null 2>&1 &
+          echo "started writer pid $!"
+          sleep 5
+          echo "lines so far: $(wc -l < orphan.log)"
