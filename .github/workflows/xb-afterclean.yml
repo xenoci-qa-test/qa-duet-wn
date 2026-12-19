@@ -1,0 +1,21 @@
+name: xb-afterclean
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: what survived
+        shell: bash
+        run: |
+          for p in .venv-xb .xb-swift.git test-results xb-parallel-2.txt; do
+            if [ -e "$p" ]; then echo "kept $p $(du -sh "$p" | cut -f1)"; else echo "gone $p"; fi
+          done
+          git log -1 --format='HEAD %h %s' || true
+          du -sh . 2>/dev/null || true
+      - name: fail if venv gone
+        shell: bash
+        run: test -x .venv-xb/bin/python
