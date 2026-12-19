@@ -1,0 +1,18 @@
+name: xb-rerunread
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  rerun:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: rerun the read-only xb-spmxcode run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run rerun 50554437897 -R ${{ github.repository }}
+          echo "rerun requested at $(date -u +%H:%M:%S)"
