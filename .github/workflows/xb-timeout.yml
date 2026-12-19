@@ -8,10 +8,13 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
-      - name: run past the job timeout
+      - name: write 800MB, then sleep past the timeout
         shell: bash
         run: |
-          echo "start $(date -u +%H:%M:%S)"
-          echo "timeout-test $(date -u +%H:%M:%S)" > timeout-mark.txt
-          sleep 120
-          echo "should not reach here $(date -u +%H:%M:%S)"
+          set +e +o pipefail
+          ls -l big 2>/dev/null && echo "big/ still here before timeout test"
+          mkdir -p big
+          dd if=/dev/urandom of=big/timeout-800m.bin bs=1m count=800 2>/dev/null
+          date -u +%FT%TZ > big/timeout-created.txt
+          echo "wrote 800MB at $(cat big/timeout-created.txt), sleeping"
+          sleep 300
