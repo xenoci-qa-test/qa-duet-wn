@@ -1,0 +1,29 @@
+name: xb-python2
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: before
+        shell: bash
+        run: |
+          echo "start $(date -u +%H:%M:%S)"
+          ls -la "$RUNNER_TOOL_CACHE" 2>&1 || echo "no toolcache"
+          ls /Library/Frameworks/Python.framework/Versions 2>&1 || true
+          env | grep -i -E '^(http|https|no)_proxy|cache|mirror' | sed 's/=.*@/=***@/' || true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: probe
+        shell: bash
+        run: |
+          echo "after setup $(date -u +%H:%M:%S)"
+          U="https://github.com/actions/python-versions/releases/download/3.13.17-39711892467/python-3.13.17-darwin-arm64.tar.gz"
+          for i in 1 2; do
+            curl -sSL -o /tmp/py.tgz -D /tmp/h$i.txt -w "try$i code=%{http_code} size=%{size_download} time=%{time_total}s speed=%{speed_download}\n" "$U"
+            grep -i -E '^(HTTP|x-cache|x-served|via|age|server|cf-cache|x-xeno)' /tmp/h$i.txt || true
+          done
+          time pip install --quiet requests
+          pip config list || true
+          pip download --no-deps -d /tmp/pd requests -v 2>&1 | grep -i -E 'index|http' | head -5
