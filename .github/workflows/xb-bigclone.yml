@@ -1,20 +1,18 @@
 name: xb-bigclone
 on: workflow_dispatch
 jobs:
-  c1:
+  c:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - run: |
-          rm -rf /tmp/nio && s=$(date +%s)
-          git clone -q https://github.com/apple/swift-nio.git /tmp/nio
-          echo "BC1 clone $(( $(date +%s) - s ))s | commits $(git -C /tmp/nio rev-list --count HEAD) | size $(du -sh /tmp/nio | cut -f1)"
-  c2:
-    needs: c1
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps:
-      - run: |
-          rm -rf /tmp/nio && s=$(date +%s)
-          git clone -q https://github.com/apple/swift-nio.git /tmp/nio
-          echo "BC2 clone $(( $(date +%s) - s ))s | commits $(git -C /tmp/nio rev-list --count HEAD) | size $(du -sh /tmp/nio | cut -f1)"
+      - name: clone apple/swift depth 1
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          s=$(date +%s)
+          git clone --depth 1 https://github.com/apple/swift.git swift 2>&1 | tail -3
+          e=$(date +%s)
+          echo "clone $((e - s))s"
+          du -sh swift
+          git -C swift count-objects -vH
+          df -h "$RUNNER_TEMP" | tail -1
