@@ -1,0 +1,33 @@
+name: xb-venv
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  v:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: find python
+        shell: bash
+        run: |
+          which -a python3 || true
+          python3 --version
+          ls /opt/homebrew/bin/python3* 2>/dev/null || true
+      - name: venv
+        shell: bash
+        run: |
+          s=$(date +%s)
+          if [ -x .venv-xb/bin/python ]; then
+            echo "venv kept: $(.venv-xb/bin/python --version)"
+          else
+            echo "venv new"
+            python3 -m venv .venv-xb
+          fi
+          .venv-xb/bin/pip install --quiet requests
+          .venv-xb/bin/python -c "import requests; print('requests', requests.__version__)"
+          du -sh .venv-xb
+          echo "venv step $(( $(date +%s) - s ))s"
