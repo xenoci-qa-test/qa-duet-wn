@@ -1,18 +1,14 @@
 name: xb-timeout
 on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
 jobs:
   t:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
-      - name: write then sleep
+      - name: write marker then sleep past limit
         shell: bash
         run: |
-          echo "timeout-run $(date -u +%H:%M:%S)" > .venv-xb/xb-timeout-marker.txt
-          ls -la .venv-xb/xb-timeout-marker.txt
-          echo "sleep start $(date -u +%H:%M:%S)"
-          sleep 120
-          echo "should not reach"
+          echo "start $(date -u +%H:%M:%S)"
+          echo "timeout-run $(date -u +%H:%M:%S)" > xb-timeout-marker.txt
+          sleep 90
+          echo "should not reach $(date -u +%H:%M:%S)"
