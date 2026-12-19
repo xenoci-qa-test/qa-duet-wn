@@ -6,16 +6,23 @@ concurrency:
 jobs:
   x:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: list and pick old xcode
+      - name: which probe file survived, and pick old Xcode versions
         shell: bash
         run: |
-          set -o pipefail
-          ls -d /Applications/Xcode*.app || true
-          xcodebuild -version
-          echo "--- DEVELOPER_DIR=26.1 ---"
-          DEVELOPER_DIR=/Applications/Xcode_26.1.app/Contents/Developer xcodebuild -version || echo "26.1 select failed"
-          echo "--- xcode-select 26.2 ---"
-          sudo xcode-select -s /Applications/Xcode_26.2.app || echo "26.2 select failed"
-          xcodebuild -version
+          set +e +o pipefail
+          ls probe-*.txt 2>/dev/null || echo "no probe files"
+          sysctl -n machdep.cpu.brand_string
+          for v in 26.0 26.3 26.4 27.0 27.2; do
+            app=/Applications/Xcode_$v.app
+            if [ -e "$app" ]; then
+              real=$(cd "$app" 2>/dev/null && pwd -P)
+              ver=$(DEVELOPER_DIR=$app/Contents/Developer xcodebuild -version 2>&1 | head -1)
+              echo "asked $v -> $ver (path $real)"
+            else
+              echo "asked $v -> no $app"
+            fi
+          done
+          rm -f probe-*.txt
+          exit 0
