@@ -1,0 +1,24 @@
+name: xb-spmreset
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  r:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: who is swift, and does reset clear the cache
+        shell: bash
+        run: |
+          set +e +o pipefail
+          which -a swift
+          file "$(command -v swift)" | head -1
+          cd ext/nio || { echo "NO NIO ON DISK"; exit 3; }
+          echo "BEFORE .build $(du -shL .build 2>/dev/null | cut -f1) link=$([ -L .build ] && echo yes || echo no)"
+          swift package reset > /tmp/reset.log 2>&1; echo "reset rc=$?"; tail -3 /tmp/reset.log
+          echo "AFTER RESET .build $(du -shL .build 2>/dev/null | cut -f1) link=$([ -L .build ] && echo yes || echo no)"
+          start=$(date +%s)
+          swift package resolve > /tmp/resolve.log 2>&1
+          echo "resolve rc=$? seconds=$(( $(date +%s) - start ))"
+          echo "AFTER RESOLVE .build $(du -shL .build 2>/dev/null | cut -f1) link=$([ -L .build ] && echo yes || echo no)"
