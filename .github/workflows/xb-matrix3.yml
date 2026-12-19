@@ -1,0 +1,23 @@
+name: xb-matrix3
+on: workflow_dispatch
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: which Mac, which tools, which disk mode
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "matrix n=${{ matrix.n }} start=$(date -u +%H:%M:%S)"
+          sysctl -n machdep.cpu.brand_string; echo "mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          ls -d /Applications/Xcode*.app
+          which git; git --version
+          touch "probe-${{ matrix.n }}.txt" && echo "workspace writable" || echo "workspace NOT writable"
+          sleep 20
+          echo "end=$(date -u +%H:%M:%S)"
+          exit 0
