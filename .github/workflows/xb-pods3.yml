@@ -1,30 +1,31 @@
 name: xb-pods3
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
   p:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
-    outputs:
-      res: ${{ steps.s.outputs.res }}
+    timeout-minutes: 20
     steps:
-      - id: s
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: reuse pods and build SwiftyJSON
+        shell: bash
         run: |
-          C=~/Library/Caches/CocoaPods
-          pre=$(find "$C/" -maxdepth 3 2>/dev/null | sed "s#^$HOME/Library/Caches/CocoaPods/##" | head -8 | tr '\n' ',' || true)
-          px=$(env | grep -i proxy | cut -d= -f1 | tr '\n' ',' || true)
-          cd "$RUNNER_TEMP"; rm -rf app
-          git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui app && cd app
-          P=$(ls -d *.xcodeproj | head -1); T=$(xcodebuild -list -project "$P" -json | jq -r '.project.targets[0]')
-          printf "platform :ios, '15.0'\nproject '%s'\ntarget '%s' do\n  pod 'Alamofire', '5.9.1'\nend\n" "$P" "$T" > Podfile
-          t0=$(date +%s); rc=0; pod install > ../pod.log 2>&1 || rc=$?; t1=$(date +%s)
-          err=$(grep -A4 'Error installing' ../pod.log | tr '\n`' ' _' | cut -c1-300 || true)
-          post=$(find "$C/" -maxdepth 3 2>/dev/null | sed "s#^$HOME/Library/Caches/CocoaPods/##" | head -8 | tr '\n' ',' || true)
-          echo "res=rc=$rc t=$((t1-t0))s px=[$px] pre=[$pre] post=[$post] err=[$err]" | tr '`' '_' >> "$GITHUB_OUTPUT"
-  r:
-    needs: p
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          R: ${{ needs.p.outputs.res }}
-        run: echo "PODS3 $R"
+          set +e +o pipefail
+          cd pods-app
+          ls -la
+          [ -d Pods ] && echo "PODS KEPT" || echo "PODS GONE"
+          [ -d Dummy.xcworkspace ] && echo "WORKSPACE KEPT" || echo "WORKSPACE GONE"
+          ls -d ~/.cocoapods/repos/* 2>/dev/null || echo "NO SPEC REPO CACHE"
+          start=$(date +%s)
+          pod install 2>&1 | tail -15
+          echo "pod install rc=${PIPESTATUS[0]} seconds=$(( $(date +%s) - start ))"
+          xcodebuild -list -workspace Dummy.xcworkspace 2>&1 | tail -15
+          start=$(date +%s)
+          xcodebuild build -workspace Dummy.xcworkspace -scheme SwiftyJSON -destination 'generic/platform=iOS Simulator' 2>&1 | tail -15
+          rc=${PIPESTATUS[0]}
+          echo "build rc=$rc seconds=$(( $(date +%s) - start ))"
+          exit $rc
