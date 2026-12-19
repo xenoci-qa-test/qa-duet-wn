@@ -1,0 +1,23 @@
+name: xb-spmdirect
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  r:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: resolve with /usr/bin/swift directly
+        shell: bash
+        run: |
+          set +e +o pipefail
+          cd ext/nio || { echo "NO NIO ON DISK"; exit 3; }
+          echo "BEFORE .build $(du -shL .build 2>/dev/null | cut -f1) link=$([ -L .build ] && echo yes || echo no)"
+          rm -rf .build
+          start=$(date +%s)
+          /usr/bin/swift package resolve > /tmp/resolve.log 2>&1
+          echo "direct resolve rc=$? seconds=$(( $(date +%s) - start ))"
+          tail -4 /tmp/resolve.log
+          echo "AFTER .build $(du -sh .build 2>/dev/null | cut -f1) link=$([ -L .build ] && echo yes || echo no)"
+          ls .build/checkouts 2>/dev/null
