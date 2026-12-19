@@ -1,0 +1,31 @@
+name: xb-node
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  n:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install and test node-hello
+        shell: bash
+        run: |
+          set +e +o pipefail
+          cd node-hello
+          ls
+          node --version; npm --version
+          npm config get registry
+          t0=$(date +%s)
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          rc=$?; t1=$(date +%s)
+          echo "install rc=$rc seconds=$((t1-t0))"
+          npm test --if-present; echo "test rc=$?"
+          du -sh node_modules 2>/dev/null
+          exit $rc
