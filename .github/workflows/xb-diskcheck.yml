@@ -1,0 +1,23 @@
+name: xb-diskcheck
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  c:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: did the timed-out job keep its files
+        shell: bash
+        run: |
+          set +e +o pipefail
+          df -h . | tail -1
+          ls -la big 2>/dev/null || echo "no big/ folder"
+          if [ -f big/timeout-800m.bin ]; then
+            echo "TIMED-OUT JOB WAS SAVED (written $(cat big/timeout-created.txt 2>/dev/null))"
+            rm -rf big
+            exit 5
+          fi
+          echo "timed-out job was discarded"
+          exit 0
