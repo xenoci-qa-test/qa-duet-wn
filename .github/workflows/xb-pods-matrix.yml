@@ -1,0 +1,29 @@
+name: xb-pods-matrix
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: build while sharing the disk
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "job ${{ matrix.n }}"
+          touch "pods-app/matrix-${{ matrix.n }}-${{ github.run_id }}.marker" && echo "WRITE OK" || echo "WRITE FAILED"
+          ls pods-app/*.marker 2>/dev/null
+          ls -d ~/Library/Developer/Xcode/DerivedData/Dummy-* 2>/dev/null || echo "NO DERIVEDDATA"
+          cd pods-app
+          start=$(date +%s)
+          xcodebuild build -workspace Dummy.xcworkspace -scheme SwiftyJSON -destination 'generic/platform=iOS Simulator' > /tmp/build.log 2>&1
+          rc=$?
+          echo "build rc=$rc seconds=$(( $(date +%s) - start )) swiftcompile=$(grep -c '^SwiftCompile' /tmp/build.log)"
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" /tmp/build.log | tail -5
+          exit $rc
