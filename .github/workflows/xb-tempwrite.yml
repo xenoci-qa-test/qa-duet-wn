@@ -1,0 +1,23 @@
+name: xb-tempwrite
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: write 1.5GB then delete
+        shell: bash
+        run: |
+          set +e +o pipefail
+          df -h . | tail -1
+          start=$(date +%s)
+          dd if=/dev/urandom of=tmp-1500m.bin bs=1m count=1500 2>&1 | tail -1
+          echo "write seconds=$(( $(date +%s) - start ))"
+          df -h . | tail -1
+          rm -f tmp-1500m.bin
+          sync
+          df -h . | tail -1
+          ls tmp-* 2>/dev/null || echo "TEMP GONE"
