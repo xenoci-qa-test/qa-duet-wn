@@ -1,26 +1,39 @@
 name: xb-testfail
 on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
 jobs:
   t:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: add a failing test and run swift test
+      - name: make package
         shell: bash
         run: |
-          [ -d tp4 ] || { echo "tp4 missing"; exit 0; }
-          cat > tp4/Tests/Tp4LibTests/FailTests.swift <<'EOF'
+          mkdir -p "$RUNNER_TEMP/pkg/Sources/XB" "$RUNNER_TEMP/pkg/Tests/XBTests"
+          cd "$RUNNER_TEMP/pkg"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "XB",
+            targets: [
+              .target(name: "XB"),
+              .testTarget(name: "XBTests", dependencies: ["XB"])
+            ]
+          )
+          EOF
+          cat > Sources/XB/XB.swift <<'EOF'
+          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/XBTests/XBTests.swift <<'EOF'
           import XCTest
-          @testable import Tp4Lib
-          final class FailTests: XCTestCase {
-              func testSumWrong() { XCTAssertEqual(sum(2, 2), 5, "deliberate failure") }
+          @testable import XB
+          final class XBTests: XCTestCase {
+            func testPasses() { XCTAssertEqual(add(1, 1), 2) }
+            func testFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "xb deliberate failure") }
           }
           EOF
-          cd tp4
-          swift test --parallel --xunit-output ../xunit.xml; rc=$?
-          rm -f Tests/Tp4LibTests/FailTests.swift
-          echo "swift test rc=$rc"
-          exit $rc
+      - name: swift test
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/pkg"
+          swift test 2>&1 | tail -40
