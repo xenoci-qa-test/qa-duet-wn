@@ -22,14 +22,14 @@ jobs:
           )
           EOF
           cat > Sources/XB/XB.swift <<'EOF'
-          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          public func xbSum(_ a: Int, _ b: Int) -> Int { a + b }
           EOF
           cat > Tests/XBTests/XBTests.swift <<'EOF'
           import XCTest
           @testable import XB
           final class XBTests: XCTestCase {
-            func testPasses() { XCTAssertEqual(add(1, 1), 2) }
-            func testFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "xb deliberate failure") }
+            func testPasses() { XCTAssertEqual(xbSum(1, 1), 2) }
+            func testFailsOnPurpose() { XCTAssertEqual(xbSum(2, 2), 5, "xb deliberate failure") }
           }
           EOF
       - name: swift test
