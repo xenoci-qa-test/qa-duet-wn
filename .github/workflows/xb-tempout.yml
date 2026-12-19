@@ -1,0 +1,23 @@
+name: xb-tempout
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: write 1.5GB outside the workspace then delete
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "RUNNER_TEMP=$RUNNER_TEMP"
+          for d in "$RUNNER_TEMP" /tmp; do
+            echo "== $d"; df -h "$d" | tail -1
+            dd if=/dev/urandom of="$d/tmp-750m.bin" bs=1m count=750 2>&1 | tail -1
+            df -h "$d" | tail -1
+            rm -f "$d/tmp-750m.bin"
+          done
+          sync
+          df -h . | tail -1
