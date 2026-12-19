@@ -1,14 +1,38 @@
 name: xb-burst
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "yes only on the first run"
+        default: "yes"
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  m:
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6]
+  b:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 10
     steps:
-      - run: |
-          echo "BURST n=${{ matrix.n }} start=$(date -u +%H%M%S) cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
-          sleep 20
-          echo "BURST n=${{ matrix.n }} end=$(date -u +%H%M%S)"
+      - name: dispatch two more, then hold the disk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e +o pipefail
+          echo "run ${{ github.run_id }} seed=${{ inputs.seed }} start=$(date -u +%H:%M:%S)"
+          if [ "${{ inputs.seed }}" = "yes" ]; then
+            for i in 1 2; do
+              curl -s -o /dev/null -w "dispatch $i http=%{http_code}\n" -X POST \
+                -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${{ github.repository }}/actions/workflows/xb-burst.yml/dispatches" \
+                -d '{"ref":"main","inputs":{"seed":"no"}}'
+              sleep 3
+            done
+          fi
+          echo "burst-${{ github.run_id }}" > "burst-${{ github.run_id }}.marker"
+          sleep 45
+          ls burst-*.marker
+          echo "end=$(date -u +%H:%M:%S)"
