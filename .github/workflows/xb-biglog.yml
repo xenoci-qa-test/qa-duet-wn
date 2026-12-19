@@ -1,11 +1,19 @@
 name: xb-biglog
 on: workflow_dispatch
 jobs:
-  bl:
+  l:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: |
-          for i in $(seq 1 20000); do echo "BL line $i padding-padding-padding-padding"; done
-          echo "BL real error: config file missing at step end" >&2
-          exit 3
+      - name: first marker
+        shell: bash
+        run: echo "XB-FIRST-MARKER $(date -u +%H:%M:%S)"
+      - name: big output
+        shell: bash
+        run: |
+          for i in $(seq 1 2000); do
+            echo "xb line $i 0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz"
+          done
+      - name: last marker
+        shell: bash
+        run: echo "XB-LAST-MARKER $(date -u +%H:%M:%S)"
