@@ -8,18 +8,17 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: resolve swift-nio dependencies
+      - name: resolve swift-nio dependencies again
         shell: bash
         run: |
           set +e +o pipefail
           cd ext/nio || { echo "NO NIO ON DISK"; exit 3; }
           for d in .build ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm; do
-            [ -e "$d" ] && echo "BEFORE $d $(du -sh "$d" 2>/dev/null | cut -f1)" || echo "BEFORE $d none"
+            if [ -L "$d" ]; then echo "$d is a link"; else echo "$d is not a link"; fi
+            [ -e "$d" ] && echo "BEFORE $d $(du -shL "$d" 2>/dev/null | cut -f1)" || echo "BEFORE $d none"
           done
+          ls .build/checkouts 2>/dev/null || echo "NO CHECKOUTS"
           start=$(date +%s)
           swift package resolve 2>&1 | tail -8
           echo "resolve rc=${PIPESTATUS[0]} seconds=$(( $(date +%s) - start ))"
-          for d in .build ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm; do
-            [ -e "$d" ] && echo "AFTER $d $(du -sh "$d" 2>/dev/null | cut -f1)" || echo "AFTER $d none"
-          done
-          ls .build/checkouts 2>/dev/null
+          du -shL .build 2>/dev/null
