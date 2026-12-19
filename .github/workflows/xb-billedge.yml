@@ -1,0 +1,17 @@
+name: xb-billedge
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        s: [50, 70]
+    steps:
+      - name: sleep
+        shell: bash
+        run: |
+          echo "sleep ${{ matrix.s }} start $(date -u +%H:%M:%S)"
+          sleep ${{ matrix.s }}
+          echo "end $(date -u +%H:%M:%S)"
