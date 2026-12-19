@@ -1,19 +1,32 @@
 name: xb-iosbuild
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  ib:
+  i:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
     steps:
-      - run: |
-          echo "IB host: $(sysctl -n machdep.cpu.brand_string)"
-          rm -rf /tmp/ca && git clone -q --depth 1 https://github.com/nalexn/clean-architecture-swiftui /tmp/ca
-          cd /tmp/ca
-          proj=$(ls -d *.xcodeproj | head -1); echo "IB project: $proj"
-          scheme=$(xcodebuild -list -project "$proj" | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}'); echo "IB scheme: $scheme"
-          echo "IB dd before: $(ls ~/Library/Developer/Xcode/DerivedData 2>/dev/null | wc -l | tr -d ' ') dirs"
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: build and test swift-hello for the simulator
+        shell: bash
+        run: |
+          set +e +o pipefail
+          proj=$(find swift-hello -maxdepth 3 -name "*.xcodeproj" | head -1)
+          echo "project=$proj"
+          [ -n "$proj" ] || { ls -la swift-hello; echo "no xcodeproj"; exit 0; }
+          xcodebuild -list -project "$proj" | sed -n '1,30p'
+          scheme=$(xcodebuild -list -project "$proj" -json | python3 -c "import json,sys;print(json.load(sys.stdin)['project']['schemes'][0])")
+          echo "scheme=$scheme"
           t0=$(date +%s)
-          xcodebuild build -project "$proj" -scheme "$scheme" -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -5
-          rc=${PIPESTATUS[0]}
-          echo "IB build_s: $(( $(date +%s) - t0 )) rc: $rc"
-          exit $rc
+          xcodebuild -project "$proj" -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' build-for-testing > /tmp/b.log 2>&1
+          brc=$?; t1=$(date +%s)
+          echo "build-for-testing rc=$brc seconds=$((t1-t0))"; tail -5 /tmp/b.log
+          xcodebuild -project "$proj" -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' test-without-building > /tmp/t.log 2>&1
+          trc=$?; t2=$(date +%s)
+          echo "test rc=$trc seconds=$((t2-t1))"; grep -E "Executed|TEST (SUCCEEDED|FAILED)|error:" /tmp/t.log | tail -8
+          du -sh ~/Library/Developer/Xcode/DerivedData 2>/dev/null
+          exit $brc
