@@ -1,0 +1,21 @@
+name: xb-venvfail
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  v:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: mark
+        shell: bash
+        run: |
+          echo "fail-run $(date -u +%H:%M:%S)" > .venv-xb/xb-fail-marker.txt
+          ls -la .venv-xb/xb-fail-marker.txt
+      - name: install missing package
+        shell: bash
+        run: .venv-xb/bin/pip install xb-no-such-package-qa-duet-0000
