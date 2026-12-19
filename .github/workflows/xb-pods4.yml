@@ -1,0 +1,40 @@
+name: xb-pods4
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: raise deployment target and build
+        shell: bash
+        run: |
+          set +e +o pipefail
+          cd pods-app
+          cat > Podfile <<'EOF'
+          platform :ios, '15.0'
+          project 'Dummy.xcodeproj'
+          target 'Dummy' do
+            pod 'SwiftyJSON', '5.0.2'
+          end
+          post_install do |installer|
+            installer.pods_project.targets.each do |t|
+              t.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0' }
+            end
+          end
+          EOF
+          sed -i '' 's/^          //' Podfile
+          cat Podfile
+          pod install 2>&1 | tail -8
+          echo "pod install rc=${PIPESTATUS[0]}"
+          ls -d ~/Library/Developer/Xcode/DerivedData/Dummy-* 2>/dev/null || echo "NO DERIVEDDATA YET"
+          start=$(date +%s)
+          xcodebuild build -workspace Dummy.xcworkspace -scheme SwiftyJSON -destination 'generic/platform=iOS Simulator' 2>&1 | grep -E "error:|warning: The|BUILD|Compiling|SwiftCompile" | tail -15
+          rc=${PIPESTATUS[0]}
+          echo "build rc=$rc seconds=$(( $(date +%s) - start ))"
+          exit $rc
