@@ -1,20 +1,21 @@
 name: xb-bigclone2
 on: workflow_dispatch
 jobs:
-  c1:
+  c:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
-      - run: |
-          rm -rf /tmp/sw && s=$(date +%s)
-          git clone -q https://github.com/apple/swift.git /tmp/sw
-          echo "BB1 clone $(( $(date +%s) - s ))s | commits $(git -C /tmp/sw rev-list --count HEAD) | size $(du -sh /tmp/sw | cut -f1)"
-  c2:
-    needs: c1
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 20
-    steps:
-      - run: |
-          rm -rf /tmp/sw && s=$(date +%s)
-          git clone -q https://github.com/apple/swift.git /tmp/sw
-          echo "BB2 clone $(( $(date +%s) - s ))s | commits $(git -C /tmp/sw rev-list --count HEAD) | size $(du -sh /tmp/sw | cut -f1)"
+      - name: split timing
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          s=$(date +%s)
+          git clone --quiet --depth 1 --no-checkout https://github.com/apple/swift.git swift
+          m=$(date +%s)
+          git -C swift checkout --quiet HEAD
+          e=$(date +%s)
+          echo "fetch $((m - s))s, checkout $((e - m))s"
+          s=$(date +%s)
+          curl -sSL -o swift.tgz -w "tarball code=%{http_code} size=%{size_download} speed=%{speed_download}\n" https://codeload.github.com/apple/swift/tar.gz/refs/heads/main
+          e=$(date +%s)
+          echo "tarball $((e - s))s"
