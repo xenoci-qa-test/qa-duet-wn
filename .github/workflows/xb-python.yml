@@ -1,0 +1,20 @@
+name: xb-python
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: start
+        shell: bash
+        run: echo "start $(date -u +%H:%M:%S)"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: check
+        shell: bash
+        run: |
+          echo "end $(date -u +%H:%M:%S)"
+          which python
+          python --version
+          echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
