@@ -1,0 +1,21 @@
+name: xb-billfail
+on: workflow_dispatch
+jobs:
+  b:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        outcome: [pass, fail]
+    steps:
+      - name: sleep then end
+        shell: bash
+        run: |
+          echo "start $(date -u +%H:%M:%S)"
+          sleep 40
+          echo "end $(date -u +%H:%M:%S)"
+          if [ "${{ matrix.outcome }}" = "fail" ]; then
+            echo "failing on purpose"
+            exit 1
+          fi
