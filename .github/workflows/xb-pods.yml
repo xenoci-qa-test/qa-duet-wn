@@ -1,39 +1,26 @@
 name: xb-pods
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
+  p:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    outputs:
-      res: ${{ steps.s.outputs.res }}
+    timeout-minutes: 15
     steps:
-      - id: s
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: pod install twice-friendly
+        shell: bash
         run: |
-          cd "$RUNNER_TEMP"
-          v=$(pod --version 2>/dev/null || echo none)
-          l1=$(readlink ~/Library/Caches/CocoaPods || echo dir); l2=$(readlink ~/.cocoapods || echo dir)
-          had=$(ls ~/.cocoapods/repos/trunk 2>/dev/null | wc -l | tr -d ' ')
-          t0=$(date +%s); rc=0; pod spec which Alamofire >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
-          after=$(ls ~/.cocoapods/repos/trunk 2>/dev/null | wc -l | tr -d ' ')
-          echo "res=v=$v l1=${l1##*/.xenoci-disk/} l2=${l2##*/.xenoci-disk/} had=$had after=$after rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
-  b:
-    needs: a
-    if: always()
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    outputs:
-      res: ${{ steps.s.outputs.res }}
-    steps:
-      - id: s
-        run: |
-          cd "$RUNNER_TEMP"
-          l2=$(readlink ~/.cocoapods || echo dir)
-          had=$(ls ~/.cocoapods/repos/trunk 2>/dev/null | wc -l | tr -d ' ')
-          t0=$(date +%s); rc=0; pod spec which Alamofire >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
-          echo "res=l2=${l2##*/.xenoci-disk/} had=$had rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
-  r:
-    needs: [a, b]
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - run: echo "PODS A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}]"
+          set +e +o pipefail
+          cd pods-app
+          ls -la
+          which pod && pod --version
+          [ -d Pods ] && echo "Pods folder already here ($(du -sh Pods | cut -f1))" || echo "no Pods folder yet"
+          t0=$(date +%s)
+          pod install --verbose 2>&1 | grep -E "Downloading|Using|Installing|-> |Pod installation complete|error|CDN|git clone|xenobox|mirror" | head -40
+          rc=${PIPESTATUS[0]}; t1=$(date +%s)
+          echo "pod install rc=$rc seconds=$((t1-t0))"
+          exit $rc
