@@ -1,0 +1,25 @@
+name: xb-memtest
+on: workflow_dispatch
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: hold 9GB of memory
+        shell: bash
+        run: |
+          mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+          echo "job ${{ matrix.n }} mem ${mem}GB cpu $(sysctl -n hw.ncpu)"
+          start=$(date +%s)
+          python3 -c "
+          import time
+          b = bytearray(9 * 1024**3)
+          for i in range(0, len(b), 4096): b[i] = 1
+          time.sleep(10)
+          print('held 9GB ok')
+          "
+          echo "job ${{ matrix.n }} mem ${mem}GB took $(( $(date +%s) - start ))s"
