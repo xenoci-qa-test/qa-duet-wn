@@ -1,0 +1,28 @@
+name: xb-netspeed2
+on: workflow_dispatch
+jobs:
+  n:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: downloads from two sources
+        shell: bash
+        run: |
+          set +e +o pipefail
+          for u in \
+            "https://nodejs.org/dist/v22.11.0/node-v22.11.0-darwin-arm64.tar.gz" \
+            "https://codeload.github.com/git/git/tar.gz/refs/tags/v2.47.0"; do
+            curl -sL -o /dev/null -w "http=%{http_code} bytes=%{size_download} secs=%{time_total} Bps=%{speed_download} $u\n" "$u"
+          done
+          mkdir -p "$RUNNER_TEMP/art"
+          dd if=/dev/urandom of="$RUNNER_TEMP/art/blob-50m.bin" bs=1m count=50 2>/dev/null
+          echo "upload start $(date -u +%H:%M:%S)"
+      - name: upload again
+        uses: actions/upload-artifact@v4
+        with:
+          name: xb-blob-2
+          path: ${{ runner.temp }}/art/blob-50m.bin
+          retention-days: 1
+      - name: upload end
+        shell: bash
+        run: echo "upload end $(date -u +%H:%M:%S)"
