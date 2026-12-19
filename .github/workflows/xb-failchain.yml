@@ -1,0 +1,32 @@
+name: xb-failchain
+on: workflow_dispatch
+jobs:
+  first:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: timeout marker should be gone
+        shell: bash
+        continue-on-error: true
+        run: |
+          if [ -f xb-timeout-marker.txt ]; then echo "timeout marker KEPT: $(cat xb-timeout-marker.txt)"; exit 1; else echo "timeout marker gone"; fi
+      - name: fail on purpose
+        shell: bash
+        run: |
+          echo "failing on purpose $(date -u +%H:%M:%S)"
+          exit 3
+  after:
+    needs: first
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "should be skipped"
+  always-after:
+    needs: first
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "runs even after failure $(date -u +%H:%M:%S)"
