@@ -1,23 +1,24 @@
 name: xb-bigrepo
 on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
 jobs:
-  s:
+  big:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
     steps:
-      - name: make a big working folder
+      - name: write or check 2GB
         shell: bash
         run: |
-          df -h . | tail -n 1
-          rm -rf big && mkdir -p big/small
-          s=$(date +%s)
-          mkfile -n 1500m big/blob.bin
-          for i in $(seq 1 200); do mkdir -p big/small/d$i; for j in $(seq 1 100); do echo "$i-$j" > big/small/d$i/f$j.txt; done; done
-          e=$(date +%s)
-          echo "made in $((e-s))s"
-          du -sh big
-          find big -type f | wc -l
-          df -h . | tail -n 1
+          df -h . | tail -1
+          if [ -f big/part-4.bin ]; then
+            echo "big kept: $(du -sh big | cut -f1)"
+            start=$(date +%s)
+            shasum -a 256 big/part-*.bin | tail -2
+            echo "read took $(( $(date +%s) - start ))s"
+          else
+            echo "big missing, writing"
+            mkdir -p big
+            start=$(date +%s)
+            for i in 1 2 3 4; do dd if=/dev/urandom of=big/part-$i.bin bs=1m count=512 2>/dev/null; done
+            echo "write took $(( $(date +%s) - start ))s size $(du -sh big | cut -f1)"
+          fi
+          df -h . | tail -1
