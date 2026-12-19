@@ -5,18 +5,26 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: always ok
+      - name: always ok and write steady marker
         shell: bash
-        run: echo "steady attempt ${{ github.run_attempt }}"
+        run: |
+          echo "steady attempt ${{ github.run_attempt }} $(date -u +%H:%M:%S)"
+          echo "steady ${{ github.run_id }}" > xb-rerun-steady.txt
   flaky:
+    needs: steady
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: fail on first attempt
+      - name: check markers then fail on first attempt
         shell: bash
         run: |
-          echo "flaky attempt ${{ github.run_attempt }}"
+          echo "flaky attempt ${{ github.run_attempt }} $(date -u +%H:%M:%S)"
+          echo "steady marker: $(cat xb-rerun-steady.txt 2>/dev/null || echo missing)"
+          echo "flaky marker: $(cat xb-rerun-flaky.txt 2>/dev/null || echo missing)"
           if [ "${{ github.run_attempt }}" = "1" ]; then
+            echo "flaky ${{ github.run_id }} attempt1" > xb-rerun-flaky.txt
             echo "failing on purpose"
             exit 1
           fi
+          if [ -f xb-rerun-flaky.txt ]; then echo "attempt1 write was KEPT"; exit 2; fi
+          echo "attempt1 write was dropped, ok"
