@@ -1,0 +1,19 @@
+name: xb-hwcheck
+on: workflow_dispatch
+jobs:
+  h:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: fail if fewer than 10 cpus
+        shell: bash
+        run: |
+          cpu=$(sysctl -n hw.ncpu)
+          mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+          echo "job ${{ matrix.n }} cpu $cpu mem ${mem}GB"
+          sleep 20
+          [ "$cpu" -ge 10 ] || { echo "LOW SPEC RUNNER cpu $cpu mem ${mem}GB"; exit 1; }
