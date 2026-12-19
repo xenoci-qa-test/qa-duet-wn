@@ -1,0 +1,23 @@
+name: xb-bigrepo3
+on: workflow_dispatch
+jobs:
+  big:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: hello
+        shell: bash
+        run: echo "step started $(date -u +%H:%M:%S)"
+      - name: write 2GB in parts
+        shell: bash
+        run: |
+          df -h . | tail -1
+          mkdir -p big3
+          start=$(date +%s)
+          for i in 1 2 3 4; do
+            if [ -f big3/part-$i.bin ]; then echo "part $i kept"; continue; fi
+            dd if=/dev/urandom of=big3/part-$i.bin bs=1m count=512 2>/dev/null
+            echo "part $i done $(date -u +%H:%M:%S)"
+          done
+          echo "total $(( $(date +%s) - start ))s size $(du -sh big3 | cut -f1)"
+          df -h . | tail -1
