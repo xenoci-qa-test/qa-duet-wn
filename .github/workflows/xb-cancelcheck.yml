@@ -1,16 +1,17 @@
 name: xb-cancelcheck
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  c:
+  check:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: markers
+      - name: check cancelled writes were dropped
         shell: bash
         run: |
-          for f in xb-cancel-marker-no.txt xb-cancel-marker-yes.txt; do
-            if [ -e "$f" ]; then echo "kept $f: $(cat "$f")"; else echo "gone $f"; fi
-          done
+          bad=0
+          if [ -f xb-cancelmark.txt ]; then echo "cancel marker KEPT"; bad=1; else echo "cancel marker dropped"; fi
+          if [ -f cancelbig ]; then echo "cancelbig KEPT $(du -sh cancelbig)"; bad=1; else echo "cancelbig dropped"; fi
+          if [ -f xb-longlived.txt ]; then echo "longlived marker kept, made $(date -u -r $(cat xb-longlived.txt) +%H:%M:%S)"; else echo "longlived marker missing"; fi
+          du -sh . 2>/dev/null | tail -1
+          exit $bad
