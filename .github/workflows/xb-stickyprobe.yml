@@ -1,0 +1,25 @@
+name: xb-stickyprobe
+on:
+  workflow_dispatch:
+    inputs:
+      expect:
+        description: "expect marker (yes/no)"
+        required: false
+        default: "no"
+jobs:
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: check long-lived marker
+        shell: bash
+        run: |
+          now=$(date -u +%s)
+          if [ -f xb-longlived.txt ]; then
+            made=$(cat xb-longlived.txt)
+            echo "marker kept, made $(date -u -r $made +%H:%M:%S), age $(( (now - made) / 60 )) min"
+          else
+            echo "$now" > xb-longlived.txt
+            echo "marker missing, wrote new one at $(date -u +%H:%M:%S)"
+            if [ "${{ inputs.expect }}" = "yes" ]; then echo "DISK WAS RESET"; exit 1; fi
+          fi
