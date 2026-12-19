@@ -1,0 +1,22 @@
+name: xb-cancelcheck2
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  gone-no:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: cancelled run marker must be gone
+        shell: bash
+        run: test ! -e xb-cancel-marker-no.txt
+  kept-yes:
+    needs: gone-no
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: successful run marker must be kept
+        shell: bash
+        run: test -e xb-cancel-marker-yes.txt
