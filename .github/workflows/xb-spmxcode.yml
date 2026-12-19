@@ -1,0 +1,24 @@
+name: xb-spmxcode
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: which swift
+        shell: bash
+        run: |
+          xcodebuild -version | head -1
+          swift --version 2>&1 | head -1
+          if [ -d sap/.build ]; then echo ".build kept $(du -sh sap/.build | cut -f1)"; else echo ".build missing"; fi
+      - name: swift build with other Xcode
+        shell: bash
+        run: |
+          s=$(date +%s); swift build --package-path sap 2>&1 | tail -3; echo "build took $(( $(date +%s) - s ))s"
+      - name: swift test with other Xcode
+        shell: bash
+        run: |
+          s=$(date +%s); swift test --package-path sap 2>&1 | tail -3; echo "test took $(( $(date +%s) - s ))s"
