@@ -5,17 +5,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
       - name: build and time
         shell: bash
         run: |
-          echo "job ${{ matrix.n }} cpu $(sysctl -n hw.ncpu) mem $(( $(sysctl -n hw.memsize) / 1073741824 ))GB model $(sysctl -n machdep.cpu.brand_string)"
+          cpu=$(sysctl -n hw.ncpu)
           rm -rf hw${{ matrix.n }} && mkdir hw${{ matrix.n }} && cd hw${{ matrix.n }}
           swift package init --type library --name Heavy >/dev/null
-          for i in $(seq 1 40); do printf 'public struct S%d { public var a: [Int] = (0..<100).map { $0 * %d }; public init() {} ; public func f() -> Int { a.reduce(0, +) } }\n' $i $i >> Sources/Heavy/Gen.swift; done
+          for i in $(seq 1 200); do printf 'public struct S%d { public var a: [Int] = (0..<100).map { $0 * %d }; public init() {} ; public func f() -> Int { a.reduce(0, +) } }\n' $i $i >> Sources/Heavy/Gen.swift; done
           start=$(date +%s)
           swift build -c release >/dev/null
-          echo "job ${{ matrix.n }} release build $(( $(date +%s) - start ))s"
+          t=$(( $(date +%s) - start ))
+          echo "job ${{ matrix.n }} cpu $cpu release build ${t}s"
+          [ "$t" -le 20 ] || { echo "SLOW BUILD cpu $cpu ${t}s"; exit 1; }
