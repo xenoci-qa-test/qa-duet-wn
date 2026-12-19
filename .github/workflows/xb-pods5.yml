@@ -1,0 +1,29 @@
+name: xb-pods5
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  p:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: incremental rebuild
+        shell: bash
+        run: |
+          set +e +o pipefail
+          sw_vers
+          cd pods-app
+          git status --short | head
+          ls -d ~/Library/Developer/Xcode/DerivedData/Dummy-* 2>/dev/null && du -sh ~/Library/Developer/Xcode/DerivedData/Dummy-* || echo "NO DERIVEDDATA"
+          start=$(date +%s)
+          xcodebuild build -workspace Dummy.xcworkspace -scheme SwiftyJSON -destination 'generic/platform=iOS Simulator' > /tmp/build.log 2>&1
+          rc=$?
+          echo "build rc=$rc seconds=$(( $(date +%s) - start ))"
+          echo "SwiftCompile lines: $(grep -c '^SwiftCompile' /tmp/build.log)"
+          echo "CompileSwift lines: $(grep -c 'CompileSwift' /tmp/build.log)"
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" /tmp/build.log | tail -5
+          exit $rc
