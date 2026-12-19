@@ -1,18 +1,23 @@
 name: xb-bigclone
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  c:
+  clone:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: clone apple/swift depth 1
+      - name: hello
+        run: echo "start $(date -u +%H:%M:%S)"
+      - name: clone big public repo
         shell: bash
         run: |
-          cd "$RUNNER_TEMP"
-          s=$(date +%s)
-          git clone --depth 1 https://github.com/apple/swift.git swift 2>&1 | tail -3
-          e=$(date +%s)
-          echo "clone $((e - s))s"
-          du -sh swift
-          git -C swift count-objects -vH
-          df -h "$RUNNER_TEMP" | tail -1
+          if [ -d bigclone/.git ]; then
+            echo "bigclone kept from earlier run"
+            cd bigclone && s=$(date +%s); git fetch --depth 1 origin main 2>&1 | tail -3; echo "fetch took $(( $(date +%s) - s ))s"
+          else
+            s=$(date +%s)
+            git clone --depth 1 https://github.com/apple/swift.git bigclone 2>&1 | tail -3
+            echo "clone took $(( $(date +%s) - s ))s"
+          fi
+          du -sh bigclone
+          df -h . | tail -1
