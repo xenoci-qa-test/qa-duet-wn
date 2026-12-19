@@ -1,0 +1,23 @@
+name: xb-bigrepo2
+on: workflow_dispatch
+jobs:
+  big:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: hello
+        shell: bash
+        run: echo "step started $(date -u +%H:%M:%S)"
+      - name: write or check 512MB
+        shell: bash
+        run: |
+          echo "write step $(date -u +%H:%M:%S)"
+          df -h . | tail -1
+          if [ -f big2/part-2.bin ]; then
+            echo "big2 kept: $(du -sh big2 | cut -f1)"
+          else
+            mkdir -p big2
+            start=$(date +%s)
+            for i in 1 2; do dd if=/dev/urandom of=big2/part-$i.bin bs=1m count=256 2>/dev/null; echo "part $i done $(date -u +%H:%M:%S)"; done
+            echo "write took $(( $(date +%s) - start ))s size $(du -sh big2 | cut -f1)"
+          fi
