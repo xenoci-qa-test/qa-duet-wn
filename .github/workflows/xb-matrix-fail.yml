@@ -1,0 +1,22 @@
+name: xb-matrix-fail
+on: workflow_dispatch
+jobs:
+  m:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - name: mark and maybe fail
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "job ${{ matrix.n }}"
+          env | grep -iE '^(XENO|STICKY|REPO_DISK)' | cut -d= -f1 | sort
+          ls *.marker 2>/dev/null | head
+          echo "${{ matrix.n }}" > "mf-${{ matrix.n }}-${{ github.run_id }}.marker"
+          sleep 10
+          if [ "${{ matrix.n }}" = "1" ]; then echo "failing on purpose"; exit 4; fi
+          echo "job 2 ok"
