@@ -1,50 +1,25 @@
 name: xb-spm
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    outputs:
-      res: ${{ steps.s.outputs.res }}
-    steps:
-      - id: s
-        run: |
-          C=/Users/admin/Library/Caches/org.swift.swiftpm
-          link=$(readlink "$C" || echo dir); had=$(ls "$C/repositories" 2>/dev/null | grep -ci argument || true)
-          mkdir pk && cd pk
-          cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(name: "pk", dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0")], targets: [.executableTarget(name: "pk", dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")])])
-          EOF
-          mkdir -p Sources/pk && echo 'print("hi")' > Sources/pk/main.swift
-          t0=$(date +%s); rc=0; swift package resolve >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
-          after=$(ls "$C/repositories" 2>/dev/null | grep -ci argument || true)
-          echo "res=link=${link##*/.xenoci-disk/} had=$had after=$after rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
-  b:
-    needs: a
-    if: always()
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    outputs:
-      res: ${{ steps.s.outputs.res }}
-    steps:
-      - id: s
-        run: |
-          C=/Users/admin/Library/Caches/org.swift.swiftpm
-          link=$(readlink "$C" || echo dir); had=$(ls "$C/repositories" 2>/dev/null | grep -ci argument || true)
-          mkdir pk && cd pk
-          cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(name: "pk", dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0")], targets: [.executableTarget(name: "pk", dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")])])
-          EOF
-          mkdir -p Sources/pk && echo 'print("hi")' > Sources/pk/main.swift
-          t0=$(date +%s); rc=0; swift package resolve >/dev/null 2>&1 || rc=$?; t1=$(date +%s)
-          echo "res=link=${link##*/.xenoci-disk/} had=$had rc=$rc t=$((t1-t0))s" >> "$GITHUB_OUTPUT"
   r:
-    needs: [a, b]
-    if: always()
     runs-on: xenobox-macos-latest
+    timeout-minutes: 15
     steps:
-      - run: echo "SPM A[${{ needs.a.outputs.res }}] B[${{ needs.b.outputs.res }}]"
+      - name: resolve swift-nio dependencies
+        shell: bash
+        run: |
+          set +e +o pipefail
+          cd ext/nio || { echo "NO NIO ON DISK"; exit 3; }
+          for d in .build ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm; do
+            [ -e "$d" ] && echo "BEFORE $d $(du -sh "$d" 2>/dev/null | cut -f1)" || echo "BEFORE $d none"
+          done
+          start=$(date +%s)
+          swift package resolve 2>&1 | tail -8
+          echo "resolve rc=${PIPESTATUS[0]} seconds=$(( $(date +%s) - start ))"
+          for d in .build ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm; do
+            [ -e "$d" ] && echo "AFTER $d $(du -sh "$d" 2>/dev/null | cut -f1)" || echo "AFTER $d none"
+          done
+          ls .build/checkouts 2>/dev/null
