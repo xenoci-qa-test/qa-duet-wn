@@ -1,31 +1,22 @@
 name: xb-supersede
-on:
-  workflow_dispatch:
-    inputs:
-      child:
-        description: second run
-        default: "no"
-permissions:
-  actions: write
-  contents: read
+on: workflow_dispatch
 concurrency:
   group: qa-duet-wn-supersede
   cancel-in-progress: true
 jobs:
   s:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: mark, maybe start the next run, wait
+      - name: write, then wait to be superseded
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "child=${{ inputs.child }} run=${{ github.run_id }} start $(date -u +%H:%M:%S)"
-          ls supersede-mark-* 2>/dev/null || echo "no supersede marks"
-          echo "run ${{ github.run_id }} child=${{ inputs.child }}" > supersede-mark-${{ github.run_id }}.txt
-          if [ "${{ inputs.child }}" != "yes" ]; then
-            gh workflow run xb-supersede.yml -R ${{ github.repository }} -f child=yes && echo "started child run $(date -u +%H:%M:%S)"
-          fi
-          sleep 60
-          echo "run ${{ github.run_id }} finished $(date -u +%H:%M:%S)"
+          set +e +o pipefail
+          echo "run=${{ github.run_id }} start=$(date -u +%H:%M:%S)"
+          ls supersede-*.marker 2>/dev/null || echo "no markers yet"
+          dd if=/dev/urandom of=supersede-big.bin bs=1m count=400 2>/dev/null
+          echo "${{ github.run_id }}" > "supersede-${{ github.run_id }}.marker"
+          echo "wrote marker for ${{ github.run_id }}"
+          sleep 45
+          rm -f supersede-big.bin
+          echo "finished ${{ github.run_id }} at $(date -u +%H:%M:%S)"
