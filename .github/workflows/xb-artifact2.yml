@@ -1,0 +1,38 @@
+name: xb-artifact2
+on: workflow_dispatch
+jobs:
+  up:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: make 50MB
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/art"
+          head -c 52428800 /dev/urandom > "$RUNNER_TEMP/art/blob.bin"
+          echo "up start $(date -u +%H:%M:%S)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xb-blob
+          path: ${{ runner.temp }}/art/blob.bin
+          retention-days: 1
+      - name: done
+        shell: bash
+        run: echo "up end $(date -u +%H:%M:%S)"
+  down:
+    needs: up
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: start
+        shell: bash
+        run: echo "down start $(date -u +%H:%M:%S)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: xb-blob
+          path: ${{ runner.temp }}/got
+      - name: done
+        shell: bash
+        run: |
+          echo "down end $(date -u +%H:%M:%S)"
+          ls -la "$RUNNER_TEMP/got"
