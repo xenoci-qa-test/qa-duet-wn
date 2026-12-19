@@ -1,0 +1,44 @@
+name: xb-testpass
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  t:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: make package
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pkg/Sources/XB" "$RUNNER_TEMP/pkg/Tests/XBTests"
+          cd "$RUNNER_TEMP/pkg"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "XB",
+            targets: [
+              .target(name: "XB"),
+              .testTarget(name: "XBTests", dependencies: ["XB"])
+            ]
+          )
+          EOF
+          cat > Sources/XB/XB.swift <<'EOF'
+          public func xbSum(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/XBTests/XBTests.swift <<'EOF'
+          import XCTest
+          @testable import XB
+          final class XBTests: XCTestCase {
+            func testPasses() { XCTAssertEqual(xbSum(1, 1), 2) }
+            func testAlsoPasses() { XCTAssertEqual(xbSum(2, 2), 4) }
+          }
+          EOF
+      - name: swift test parallel with junit
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/test-results"
+          cd "$RUNNER_TEMP/pkg"
+          swift test --parallel --xunit-output "$GITHUB_WORKSPACE/test-results/junit.xml" 2>&1 | tail -8
+          du -sh ~/Library/Developer/Xcode/DerivedData 2>/dev/null || true
