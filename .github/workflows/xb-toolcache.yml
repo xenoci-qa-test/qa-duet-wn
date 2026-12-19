@@ -1,26 +1,25 @@
 name: xb-toolcache
 on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
 jobs:
-  a:
+  t:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    env:
+      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.toolcache
     steps:
-      - run: |
-          echo "TCA before $(ls /Users/runner/hostedtoolcache 2>&1 | tr '\n' ' ')"
+      - name: show tool cache before
+        shell: bash
+        run: |
+          echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
+          ls "$RUNNER_TOOL_CACHE/node" 2>/dev/null || echo "no node in tool cache yet"
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - run: |
-          echo "TCA after $(ls /Users/runner/hostedtoolcache/node 2>&1 | tr '\n' ' ')"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          echo "TCB before $(ls /Users/runner/hostedtoolcache/node 2>&1 | tr '\n' ' ')"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - run: |
-          echo "TCB after $(node --version)"
+          node-version: 22
+      - name: node version
+        shell: bash
+        run: |
+          which node; node --version
+          du -sh "$RUNNER_TOOL_CACHE" 2>/dev/null
