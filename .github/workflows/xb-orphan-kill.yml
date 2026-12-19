@@ -1,0 +1,35 @@
+name: xb-orphan-kill
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  o:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: look at what the last orphan left
+        shell: bash
+        run: |
+          if [ -f orphan.log ]; then
+            echo "orphan.log lines: $(wc -l < orphan.log)"
+            tail -1 orphan.log
+            ls -la orphan-blob.bin 2>/dev/null
+          else
+            echo "NO ORPHAN LOG"
+          fi
+          rm -f orphan.log orphan-blob.bin
+      - name: leave a writer running
+        shell: bash
+        run: |
+          nohup bash -c 'for i in $(seq 1 600); do echo "tick $i $(date -u +%H:%M:%S)" >> orphan.log; dd if=/dev/urandom bs=1m count=5 >> orphan-blob.bin 2>/dev/null; sleep 1; done' > /dev/null 2>&1 &
+          echo $! > "$RUNNER_TEMP/writer.pid"
+          sleep 5
+      - name: stop the writer myself
+        if: always()
+        shell: bash
+        run: |
+          pid=$(cat "$RUNNER_TEMP/writer.pid")
+          kill "$pid" 2>/dev/null; sleep 2
+          kill -0 "$pid" 2>/dev/null && echo "WRITER STILL ALIVE" || echo "WRITER STOPPED"
+          echo "final lines: $(wc -l < orphan.log)  last: $(tail -1 orphan.log)"
