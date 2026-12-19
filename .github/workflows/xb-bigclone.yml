@@ -13,7 +13,7 @@ jobs:
         run: |
           if [ -d bigclone/.git ]; then
             echo "bigclone kept from earlier run"
-            cd bigclone && s=$(date +%s); git fetch --depth 1 origin main 2>&1 | tail -3; echo "fetch took $(( $(date +%s) - s ))s"
+            s=$(date +%s); git -C bigclone fetch --depth 1 origin main 2>&1 | tail -3; echo "fetch took $(( $(date +%s) - s ))s"
           else
             s=$(date +%s)
             git clone --depth 1 https://github.com/apple/swift.git bigclone 2>&1 | tail -3
@@ -21,3 +21,4 @@ jobs:
           fi
           du -sh bigclone
           df -h . | tail -1
+          if [ -f xb-longlived.txt ]; then echo "longlived marker kept, made $(date -u -r $(cat xb-longlived.txt) +%H:%M:%S)"; else echo "longlived marker missing"; fi
