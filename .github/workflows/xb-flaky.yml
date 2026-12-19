@@ -1,20 +1,41 @@
 name: xb-flaky
-on: workflow_dispatch
-env:
-  SP: /Users/admin/Library/Caches/org.swift.swiftpm
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [xb-flaky]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
 jobs:
-  f:
+  steady:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - name: attempt
-        env:
-          ATT: ${{ github.run_attempt }}
+      - name: always ok
+        shell: bash
+        run: echo "steady attempt ${{ github.run_attempt }}"
+  flaky:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: fail on first attempt
+        shell: bash
         run: |
-          prev=$(ls "$SP"/xbflaky-* 2>/dev/null | tr '\n' ' ' || true)
-          echo "FLAKY attempt=$ATT prev=[${prev}]"
-          echo "$ATT" > "$SP/xbflaky-${{ github.run_id }}-$ATT"
-          if [ "$ATT" = "1" ]; then
-            echo "error: intentional failure on first attempt (QA)" >&2
-            exit 7
+          echo "flaky attempt ${{ github.run_attempt }}"
+          if [ "${{ github.run_attempt }}" = "1" ]; then
+            echo "failing on purpose"
+            exit 1
           fi
-          echo "FLAKY passed on attempt $ATT"
+  rerun:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: rerun failed jobs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run rerun ${{ github.event.workflow_run.id }} --failed -R "$GITHUB_REPOSITORY"
