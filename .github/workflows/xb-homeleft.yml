@@ -1,0 +1,21 @@
+name: xb-homeleft
+on: workflow_dispatch
+jobs:
+  h:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: check what earlier jobs left outside the workspace, then leave some
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "== left from before"
+          ls -la ~/xb-home-marker.txt 2>/dev/null && cat ~/xb-home-marker.txt || echo "NO HOME MARKER"
+          git config --global --get xb.marker || echo "NO GIT CONFIG MARKER"
+          defaults read com.xenoci.qa marker 2>/dev/null || echo "NO DEFAULTS MARKER"
+          ls ~ | head -30
+          echo "== leaving markers"
+          echo "run ${{ github.run_id }} $(date -u +%H:%M:%S)" > ~/xb-home-marker.txt
+          git config --global xb.marker "run-${{ github.run_id }}"
+          defaults write com.xenoci.qa marker "run-${{ github.run_id }}"
+          echo "done"
