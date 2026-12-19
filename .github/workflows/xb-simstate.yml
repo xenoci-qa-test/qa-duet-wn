@@ -1,0 +1,28 @@
+name: xb-simstate
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  s:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: check, boot, leave a file in the simulator
+        shell: bash
+        run: |
+          set +e +o pipefail
+          prev=$(cat simstate-udid.txt 2>/dev/null)
+          echo "previous udid: ${prev:-none}"
+          udid=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
+          echo "this udid: $udid"
+          [ -n "$prev" ] && [ "$prev" = "$udid" ] && echo "SAME DEVICE" || echo "DIFFERENT OR FIRST"
+          data="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data"
+          ls "$data/simstate-note.txt" 2>/dev/null && echo "SIM FILE KEPT" || echo "SIM FILE NOT THERE"
+          start=$(date +%s)
+          xcrun simctl boot "$udid" 2>&1 | tail -2
+          xcrun simctl bootstatus "$udid" -b > /dev/null 2>&1
+          echo "boot seconds=$(( $(date +%s) - start ))"
+          echo "run ${{ github.run_id }}" > "$data/simstate-note.txt"
+          echo "$udid" > simstate-udid.txt
+          xcrun simctl shutdown "$udid"
