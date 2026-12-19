@@ -1,0 +1,30 @@
+name: xb-extrepo
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  e:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: note what is already there
+        shell: bash
+        run: |
+          [ -d ext/nio/.git ] && echo "NIO ALREADY ON DISK ($(du -sh ext/nio | cut -f1))" || echo "NIO NOT ON DISK"
+          echo "start $(date -u +%H:%M:%S)"
+      - name: full clone of a public repo
+        uses: actions/checkout@v4
+        with:
+          repository: apple/swift-nio
+          path: ext/nio
+          fetch-depth: 0
+          clean: false
+      - name: how big and how long
+        shell: bash
+        run: |
+          echo "end $(date -u +%H:%M:%S)"
+          cd ext/nio
+          echo "commits: $(git rev-list --count HEAD)"
+          du -sh .git
+          git remote -v | head -1
