@@ -1,14 +1,11 @@
 name: xb-container
 on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
 jobs:
-  c:
+  k:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     container:
       image: alpine:3.20
     steps:
-      - name: inside container
-        run: uname -a
+      - name: this should not run on macOS
+        run: echo "inside container"
