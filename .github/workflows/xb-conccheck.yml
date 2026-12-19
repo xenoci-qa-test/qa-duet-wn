@@ -1,0 +1,42 @@
+name: xb-conccheck
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: marker a
+        shell: bash
+        continue-on-error: true
+        run: test -f xb-conc-a.txt && cat xb-conc-a.txt
+      - name: marker b
+        shell: bash
+        continue-on-error: true
+        run: test -f xb-conc-b.txt && cat xb-conc-b.txt
+      - name: marker c
+        shell: bash
+        continue-on-error: true
+        run: test -f xb-conc-c.txt && cat xb-conc-c.txt
+  kept-a:
+    needs: check
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: test -f xb-conc-a.txt
+  kept-b:
+    needs: kept-a
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: test -f xb-conc-b.txt
+  kept-c:
+    needs: kept-b
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: test -f xb-conc-c.txt
