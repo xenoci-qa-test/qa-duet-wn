@@ -1,0 +1,21 @@
+name: xb-spmbuild
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: get package
+        shell: bash
+        run: |
+          if [ -d sap/.git ]; then echo "sap kept"; else git clone --depth 1 https://github.com/apple/swift-argument-parser.git sap 2>&1 | tail -1; fi
+          if [ -d sap/.build ]; then echo ".build kept $(du -sh sap/.build | cut -f1)"; else echo ".build missing"; fi
+      - name: swift build
+        shell: bash
+        run: |
+          s=$(date +%s); swift build --package-path sap 2>&1 | tail -3; echo "build took $(( $(date +%s) - s ))s"
+      - name: swift test
+        shell: bash
+        run: |
+          s=$(date +%s); swift test --package-path sap 2>&1 | tail -5; echo "test took $(( $(date +%s) - s ))s"
