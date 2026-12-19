@@ -1,0 +1,25 @@
+name: xb-stdout
+on: workflow_dispatch
+concurrency:
+  group: qa-duet-wn-disk
+  cancel-in-progress: false
+jobs:
+  o:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: is tool output clean
+        shell: bash
+        run: |
+          set +e +o pipefail
+          bad=0
+          xcrun --show-sdk-version > /tmp/a.txt 2>/dev/null
+          echo "xcrun first line: $(head -1 /tmp/a.txt)"
+          xcodebuild -showsdks -json > /tmp/b.json 2>/dev/null
+          echo "showsdks first line: $(head -c 80 /tmp/b.json)"
+          python3 -c "import json;json.load(open('/tmp/b.json'));print('showsdks JSON ok')" || { echo "showsdks JSON BROKEN"; bad=1; }
+          xcodebuild -version > /tmp/c.txt 2>/dev/null
+          echo "xcodebuild -version first line: $(head -1 /tmp/c.txt)"
+          head -1 /tmp/c.txt | grep -q '^Xcode ' || { echo "xcodebuild -version POLLUTED"; bad=1; }
+          [ $bad = 1 ] && exit 9
+          exit 0
