@@ -1,0 +1,30 @@
+name: xb-chain3
+on:
+  workflow_dispatch:
+jobs:
+  one:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "${{ github.run_id }}-one" > xb-chain.txt && cat xb-chain.txt
+  two:
+    needs: one
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          got=$(cat xb-chain.txt 2>/dev/null || echo none)
+          echo "two sees: $got"
+          [ "$got" = "${{ github.run_id }}-one" ] || { echo "CHAIN BROKEN at two"; exit 1; }
+          echo "${{ github.run_id }}-two" > xb-chain.txt
+  three:
+    needs: two
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          got=$(cat xb-chain.txt 2>/dev/null || echo none)
+          echo "three sees: $got"
+          [ "$got" = "${{ github.run_id }}-two" ] || { echo "CHAIN BROKEN at three"; exit 1; }
