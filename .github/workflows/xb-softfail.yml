@@ -1,28 +1,21 @@
 name: xb-softfail
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  s:
+  soft:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: write marker
+      - name: check previous soft marker
         shell: bash
         run: |
-          ls softfail-*.marker 2>/dev/null || echo "NO SOFTFAIL MARKER YET"
-          echo "${{ github.run_id }}" > "softfail-${{ github.run_id }}.marker"
-      - name: fail but continue
+          if [ -f xb-softmark.txt ]; then echo "soft marker KEPT, made $(cat xb-softmark.txt)"; else echo "soft marker missing"; fi
+      - name: write marker then fail (allowed)
         continue-on-error: true
         shell: bash
         run: |
-          echo "this step fails on purpose"
-          exit 6
-      - name: runs only if a step failed
-        if: failure()
-        shell: bash
-        run: echo "FAILURE BRANCH RAN"
-      - name: last step
-        shell: bash
-        run: echo "job finished; outcome of soft step = ${{ steps.soft.outcome }}"
+          date -u +%H:%M:%S > xb-softmark.txt
+          echo "wrote soft marker, now failing on purpose"
+          exit 5
+      - name: after failure
+        run: echo "job continues after allowed failure"
