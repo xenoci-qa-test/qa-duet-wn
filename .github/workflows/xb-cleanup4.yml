@@ -1,0 +1,14 @@
+name: xb-cleanup4
+on:
+  workflow_dispatch:
+jobs:
+  clean:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: remove sap and cerr
+        shell: bash
+        run: |
+          du -sh . sap cerr 2>/dev/null || true
+          rm -rf sap cerr
+          du -sh .
