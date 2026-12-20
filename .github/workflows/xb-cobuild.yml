@@ -1,0 +1,15 @@
+name: xb-cobuild
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift build swift-hello
+        shell: bash
+        run: |
+          ls swift-hello
+          [ -d swift-hello/.build ] && echo ".build present after checkout" || echo ".build missing after checkout"
+          s=$(date +%s); swift build --package-path swift-hello 2>&1 | tail -3; echo "build took $(( $(date +%s) - s ))s"
