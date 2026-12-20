@@ -1,35 +1,15 @@
 name: xb-iosbuild
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  i:
+  iosbuild:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
     steps:
-      - name: what survived the first checkout
+      - name: Build DequeModule for the iOS simulator
         shell: bash
         run: |
-          ls -la
-          [ -d tp4 ] && echo "tp4 present" || echo "tp4 GONE"
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - name: build and test the swift-hello package for the simulator
-        shell: bash
-        run: |
-          set +e +o pipefail
-          cd swift-hello
-          xcodebuild -list | sed -n '1,20p'
-          scheme=$(xcodebuild -list -json | python3 -c "import json,sys;d=json.load(sys.stdin);w=d.get('workspace') or d.get('project') or {};print(w.get('schemes',[''])[0])")
-          echo "scheme=$scheme"
-          t0=$(date +%s)
-          xcodebuild -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' build-for-testing > /tmp/b.log 2>&1
-          brc=$?; t1=$(date +%s)
-          echo "build-for-testing rc=$brc seconds=$((t1-t0))"; grep -E "error:|BUILD|TEST BUILD" /tmp/b.log | tail -5
-          xcodebuild -scheme "$scheme" -destination 'platform=iOS Simulator,name=iPhone 17' test-without-building > /tmp/t.log 2>&1
-          trc=$?; t2=$(date +%s)
-          echo "test rc=$trc seconds=$((t2-t1))"; grep -E "Executed|TEST (SUCCEEDED|FAILED)|error:" /tmp/t.log | tail -8
-          du -sh ~/Library/Developer/Xcode/DerivedData 2>/dev/null
-          exit $brc
+          cd big/swift-collections
+          s=$(date +%s)
+          xcodebuild build -scheme DequeModule -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' 2>&1 | tail -4
+          echo "ios build took $(( $(date +%s) - s ))s"
