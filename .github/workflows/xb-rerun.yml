@@ -1,21 +1,16 @@
 name: xb-rerun
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  r:
+  flaky:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: fail on first attempt, pass on second
+      - name: Fail on first attempt only
         shell: bash
         run: |
-          echo "attempt=$GITHUB_RUN_ATTEMPT runner=$RUNNER_NAME $(date -u +%H:%M:%S)"
-          ls rerun-mark.txt 2>/dev/null && cat rerun-mark.txt || echo "no rerun-mark"
-          echo "attempt $GITHUB_RUN_ATTEMPT" > rerun-mark.txt
-          if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then
-            echo "::error file=.github/workflows/xb-rerun.yml,line=1::intentional first-attempt failure"
-            exit 3
-          fi
-          echo "passed on attempt $GITHUB_RUN_ATTEMPT"
+          echo "attempt ${{ github.run_attempt }}"
+          echo "attempt ${{ github.run_attempt }} at $(date -u +%H:%M:%S)" >> rerun-mark.txt
+          cat rerun-mark.txt
+          if [ "${{ github.run_attempt }}" = "1" ]; then echo "failing on purpose"; exit 1; fi
+          echo "passed on rerun"
