@@ -1,35 +1,33 @@
 name: xb-queuecancel
 on:
   workflow_dispatch:
-    inputs:
-      second:
-        description: "second run"
-        required: false
-        default: "no"
 permissions:
   actions: write
   contents: read
-concurrency:
-  group: xb-queuecancel
-  cancel-in-progress: false
 jobs:
-  q:
+  hold:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: hold a runner
+        shell: bash
+        run: |
+          echo "hold ${{ matrix.n }} started $(date -u +%T)"
+          sleep 60
+  canceller:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: dispatch second then cancel it while queued
+      - name: cancel whole run after 25s
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SECOND: ${{ inputs.second }}
         run: |
-          echo "run second=$SECOND start $(date -u +%H:%M:%S)"
-          if [ "$SECOND" = "no" ]; then
-            gh workflow run xb-queuecancel.yml -R "$GITHUB_REPOSITORY" -f second=yes
-            sleep 15
-            id=$(gh run list -R "$GITHUB_REPOSITORY" -w xb-queuecancel -L 5 --json databaseId,status -q '[.[] | select(.status=="pending" or .status=="queued")][0].databaseId')
-            echo "queued second run: $id"
-            [ -n "$id" ] && gh run cancel "$id" -R "$GITHUB_REPOSITORY" && echo "cancelled $id $(date -u +%H:%M:%S)"
-            sleep 10
-          fi
-          echo "end $(date -u +%H:%M:%S)"
+          sleep 25
+          echo "cancelling run ${{ github.run_id }} at $(date -u +%T)"
+          gh run cancel ${{ github.run_id }} --repo ${{ github.repository }}
+          sleep 30
