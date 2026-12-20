@@ -1,16 +1,13 @@
 name: xb-timeoutcheck
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  v:
+  check:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: check
+      - name: Fail if the cancelled job's marker was dropped
         shell: bash
         run: |
-          git log -1 --format='HEAD now: %h %s' || true
-          ls -la .venv-xb/xb-timeout-marker.txt 2>&1 || echo "timeout marker gone"
-          .venv-xb/bin/python -c "import requests; print('venv ok', requests.__version__)"
+          ls -la timeout-mark.txt conc-mark-*.txt 2>/dev/null || true
+          test -f timeout-mark.txt
