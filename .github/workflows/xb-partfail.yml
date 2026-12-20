@@ -1,0 +1,19 @@
+name: xb-partfail
+on:
+  workflow_dispatch:
+jobs:
+  part:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - name: fail only part 2 on its first attempt
+        shell: bash
+        run: |
+          echo "part ${{ matrix.n }} attempt ${{ github.run_attempt }} $(date -u +%T)"
+          sleep 10
+          if [ "${{ matrix.n }}" = "2" ] && [ "${{ github.run_attempt }}" = "1" ]; then echo "intentional failure in part 2" >&2; exit 4; fi
+          echo "part ${{ matrix.n }} ok"
