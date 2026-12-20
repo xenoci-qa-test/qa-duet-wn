@@ -1,0 +1,20 @@
+name: xb-bignio
+on:
+  workflow_dispatch:
+jobs:
+  big:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Clone or update a big public repo
+        shell: bash
+        run: |
+          s=$(date +%s)
+          if [ -d nio/.git ]; then
+            echo "nio inherited"; git -C nio fetch --quiet origin
+          else
+            echo "nio missing, cloning"; git clone --quiet https://github.com/apple/swift-nio.git nio
+          fi
+          echo "git took $(( $(date +%s) - s ))s"
+          du -sh nio
+          git -C nio log --oneline | wc -l
