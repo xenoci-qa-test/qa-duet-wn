@@ -1,0 +1,25 @@
+name: xb-concA2
+on:
+  workflow_dispatch:
+concurrency:
+  group: xb-conc-shared
+  cancel-in-progress: true
+permissions:
+  actions: write
+  contents: read
+jobs:
+  long:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: run, then start concB which should cancel this run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "concA2 started $(date -u +%T)"
+          date -u +%FT%TZ > xb-concA.txt
+          sleep 30
+          gh workflow run xb-concB.yml --repo ${{ github.repository }} --ref main && echo "concB dispatched $(date -u +%T)"
+          sleep 120
+          echo "concA2 should not reach here"
