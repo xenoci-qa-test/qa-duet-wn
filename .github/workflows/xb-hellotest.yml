@@ -1,0 +1,16 @@
+name: xb-hellotest
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: swift test swift-hello
+        shell: bash
+        run: |
+          ls swift-hello/Tests 2>/dev/null || echo "no Tests folder"
+          s=$(date +%s); swift test --package-path swift-hello 2>&1 | tail -15; echo "test took $(( $(date +%s) - s ))s"
