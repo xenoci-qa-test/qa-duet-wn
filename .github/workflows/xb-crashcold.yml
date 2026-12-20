@@ -1,0 +1,19 @@
+name: xb-crashcold
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: xcodebuild Crash with empty derivedDataPath vs default
+        shell: bash
+        working-directory: Crash
+        run: |
+          dd="$RUNNER_TEMP/dd-cold"; rm -rf "$dd"
+          s=$(date +%s); xcodebuild -scheme Boom-Package -destination 'generic/platform=iOS Simulator' -derivedDataPath "$dd" build 2>&1 | grep -E "BUILD (SUCCEEDED|FAILED)|error:" | tail -3; echo "cold build took $(( $(date +%s) - s ))s"
+          s=$(date +%s); xcodebuild -scheme Boom-Package -destination 'generic/platform=iOS Simulator' build 2>&1 | grep -E "BUILD (SUCCEEDED|FAILED)|error:" | tail -3; echo "default build took $(( $(date +%s) - s ))s"
+          du -sh "$dd" ~/Library/Developer/Xcode/DerivedData 2>/dev/null
