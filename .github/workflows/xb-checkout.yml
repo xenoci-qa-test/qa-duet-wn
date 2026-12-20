@@ -1,28 +1,23 @@
 name: xb-checkout
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  c:
+  co:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - name: before checkout
         shell: bash
         run: |
-          ls -la tp4/.build 2>/dev/null | head -n 3 || echo "no .build"
-          ls cancel-mark.txt stop-mark.txt 2>/dev/null || echo "some marks missing"
+          pwd
+          ls -a | head -30
+          [ -f xb-longlived.txt ] && echo "longlived present before checkout" || echo "longlived missing before checkout"
+          [ -d sap ] && echo "sap present before checkout" || echo "sap missing before checkout"
       - uses: actions/checkout@v4
-        with:
-          clean: false
-      - name: after checkout (clean false)
+      - name: after checkout
         shell: bash
         run: |
-          ls cancel-mark.txt stop-mark.txt 2>/dev/null || echo "marks gone after checkout"
-          git status --short | head -n 5
-          if [ -d tp4 ]; then
-            cd tp4 && s=$(date +%s) && swift build 2>&1 | tail -n 1 && echo "build $(( $(date +%s)-s ))s"
-          else
-            echo "tp4 gone"
-          fi
+          ls -a | head -30
+          [ -f xb-longlived.txt ] && echo "longlived present after checkout" || echo "longlived GONE after checkout"
+          [ -d sap ] && echo "sap present after checkout" || echo "sap GONE after checkout"
+          git status --short | head -10
