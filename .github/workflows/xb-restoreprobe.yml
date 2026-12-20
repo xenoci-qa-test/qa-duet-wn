@@ -1,0 +1,12 @@
+name: xb-restoreprobe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if the inherited disk is empty
+        shell: bash
+        run: |
+          ls -d big/swift-collections && test -f supersede-mark.txt
