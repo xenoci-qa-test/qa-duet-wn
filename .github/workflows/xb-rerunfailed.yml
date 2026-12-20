@@ -1,19 +1,18 @@
 name: xb-rerunfailed
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
 jobs:
-  r:
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3]
+  rerun:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: fail n=2 on first attempt
+      - name: rerun failed and cancelled jobs of xb-queuecancel
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "n=${{ matrix.n }} attempt=${{ github.run_attempt }} $(date -u +%H:%M:%S)"
-          if [ "${{ matrix.n }}" = "2" ] && [ "${{ github.run_attempt }}" = "1" ]; then
-            echo "failing on purpose"; exit 1
-          fi
-          echo "ok"
+          gh run view 50566288457 --repo ${{ github.repository }} --json status,conclusion,jobs --jq '.status, .conclusion, (.jobs[] | "\(.name) \(.conclusion)")'
+          gh run rerun 50566288457 --failed --repo ${{ github.repository }} && echo "rerun requested $(date -u +%T)"
