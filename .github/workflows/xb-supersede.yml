@@ -1,39 +1,17 @@
 name: xb-supersede
 on:
   workflow_dispatch:
-    inputs:
-      chain:
-        description: "start a second run that cancels this one"
-        default: "yes"
-permissions:
-  actions: write
-  contents: read
 concurrency:
-  group: qa-duet-wn-supersede
+  group: xb-supersede
   cancel-in-progress: true
 jobs:
-  s:
+  wait:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: write, start the next run, then wait to be cancelled
+      - name: Mark the disk, then wait long enough to be superseded
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set +e +o pipefail
-          echo "run=${{ github.run_id }} chain=${{ inputs.chain }} start=$(date -u +%H:%M:%S)"
-          ls supersede-*.marker 2>/dev/null || echo "no markers yet"
-          rm -f supersede-*.marker
-          dd if=/dev/urandom of=supersede-big.bin bs=1m count=400 2>/dev/null
-          echo "${{ github.run_id }}" > "supersede-${{ github.run_id }}.marker"
-          if [ "${{ inputs.chain }}" = "yes" ]; then
-            code=$(curl -s -o /tmp/d.txt -w '%{http_code}' -X POST \
-              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/xb-supersede.yml/dispatches" \
-              -d '{"ref":"main","inputs":{"chain":"no"}}')
-            echo "dispatched second run http=$code at $(date -u +%H:%M:%S)"
-            sleep 120
-          fi
-          rm -f supersede-big.bin
-          echo "finished ${{ github.run_id }} at $(date -u +%H:%M:%S)"
+          echo "${GITHUB_RUN_ID} $(date -u +%H:%M:%S)" >> supersede-mark.txt
+          cat supersede-mark.txt
+          sleep 90
