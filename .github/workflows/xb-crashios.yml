@@ -1,0 +1,21 @@
+name: xb-crashios
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: xcodebuild Crash package for iOS Simulator
+        shell: bash
+        working-directory: Crash
+        run: |
+          scheme=$(xcodebuild -list 2>/dev/null | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
+          echo "scheme=$scheme"
+          s=$(date +%s)
+          xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' build 2>&1 | grep -E "BUILD (SUCCEEDED|FAILED)|error:|DerivedData" | tail -5
+          echo "xcodebuild took $(( $(date +%s) - s ))s"
+          ls -d ~/Library/Developer/Xcode/DerivedData/* 2>/dev/null | head -5
