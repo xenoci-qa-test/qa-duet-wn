@@ -1,0 +1,16 @@
+name: xb-sapbuild2
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: clone or reuse swift-argument-parser, build and test
+        shell: bash
+        run: |
+          [ -f swift-hello/Tests/HelloTests/FailingTests.swift ] && echo "FailingTests.swift KEPT" || echo "FailingTests.swift absent"
+          if [ -d sap/.git ]; then echo "sap present ($(du -sh sap | cut -f1))"; git -C sap fetch --depth 1 origin && git -C sap reset --hard FETCH_HEAD; else s=$(date +%s); git clone --depth 1 https://github.com/apple/swift-argument-parser sap; echo "clone took $(( $(date +%s) - s ))s"; fi
+          s=$(date +%s); swift build --package-path sap 2>&1 | tail -2; echo "build took $(( $(date +%s) - s ))s"
+          s=$(date +%s); swift test --package-path sap 2>&1 | grep -E "Executed [0-9]+ tests|error:" | tail -3; echo "test took $(( $(date +%s) - s ))s"
+          du -sh sap
