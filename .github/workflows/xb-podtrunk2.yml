@@ -1,0 +1,16 @@
+name: xb-podtrunk2
+on:
+  workflow_dispatch:
+jobs:
+  trunk2:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check trunk persisted and time a fresh pod lookup
+        shell: bash
+        run: |
+          echo "repos before: [$(ls ~/.cocoapods/repos 2>/dev/null)]"
+          du -shL ~/.cocoapods/repos 2>/dev/null || true
+          s=$(date +%s); pod spec cat SwiftyJSON --version=5.0.2 >/dev/null 2>&1 && echo "SwiftyJSON ok"; echo "cached spec cat took $(( $(date +%s) - s ))s"
+          s=$(date +%s); pod spec cat Alamofire --version=5.9.1 2>&1 | head -3; echo "fresh spec cat took $(( $(date +%s) - s ))s"
+          du -shL ~/.cocoapods/repos
