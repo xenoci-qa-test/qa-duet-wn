@@ -1,35 +1,15 @@
 name: xb-bigfile
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  b:
+  bigfile:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: create the big file once, then check it stays
+      - name: Write a 1 GB file into the workspace
         shell: bash
         run: |
-          set +e +o pipefail
-          f=big/blob-800m.bin
-          if [ -f "$f" ]; then
-            echo "big file present: $(ls -l $f | awk '{print $5}') bytes"
-            t0=$(date +%s); shasum -a 256 "$f" | cut -c1-16; t1=$(date +%s)
-            echo "read seconds=$((t1-t0))"
-            cat big/sha.txt
-            exit 0
-          fi
-          if [ -f big/created.txt ]; then
-            echo "BIG FILE LOST (created at $(cat big/created.txt))"
-            exit 7
-          fi
-          mkdir -p big
-          t0=$(date +%s)
-          dd if=/dev/urandom of="$f" bs=1m count=800 2>/dev/null
-          t1=$(date +%s)
-          echo "write seconds=$((t1-t0))"
-          shasum -a 256 "$f" | cut -c1-16 > big/sha.txt
-          date -u +%FT%TZ > big/created.txt
-          cat big/sha.txt
+          df -h . | tail -1
+          s=$(date +%s); mkfile -n 1g big-1g.bin; dd if=/dev/urandom of=big-1g.bin bs=1m count=1024 2>/dev/null; echo "write took $(( $(date +%s) - s ))s"
+          ls -lh big-1g.bin
           df -h . | tail -1
