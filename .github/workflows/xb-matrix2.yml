@@ -1,0 +1,18 @@
+name: xb-matrix2
+on:
+  workflow_dispatch:
+jobs:
+  twin:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [a, b]
+    steps:
+      - name: write side mark
+        shell: bash
+        run: |
+          ls xb-matrix-*.txt 2>/dev/null || echo "no earlier matrix marks"
+          date -u +%FT%TZ > xb-matrix-${{ matrix.side }}.txt; echo "wrote xb-matrix-${{ matrix.side }}.txt"
+          sleep 15
