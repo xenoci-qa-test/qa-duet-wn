@@ -1,0 +1,18 @@
+name: xb-podconc
+on:
+  workflow_dispatch:
+jobs:
+  fetch:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        pod: [Moya, RxSwift]
+    steps:
+      - name: Fetch ${{ matrix.pod }} concurrently
+        shell: bash
+        run: |
+          du -shL ~/.cocoapods/repos
+          s=$(date +%s); pod spec cat ${{ matrix.pod }} >/dev/null 2>&1 && echo "${{ matrix.pod }} ok"; echo "${{ matrix.pod }} took $(( $(date +%s) - s ))s"
+          du -shL ~/.cocoapods/repos
+          sleep 20
