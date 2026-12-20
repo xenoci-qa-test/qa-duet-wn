@@ -2,13 +2,13 @@ name: xb-timeout
 on:
   workflow_dispatch:
 jobs:
-  slow:
+  timeout:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
-      - name: write mark then sleep past timeout
+      - name: Write a marker, then run past the one-minute timeout
         shell: bash
         run: |
-          date -u +%FT%TZ > xb-timeoutmark.txt; echo "wrote xb-timeoutmark.txt"
-          for i in $(seq 1 18); do echo "tick $i"; sleep 10; done
-          echo "should not reach here"
+          date -u +%H:%M:%S > timeout-mark.txt
+          echo "mark $(cat timeout-mark.txt)"
+          for i in $(seq 1 12); do echo "tick $i $(date -u +%H:%M:%S)"; sleep 10; done
