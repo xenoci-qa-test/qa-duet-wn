@@ -1,0 +1,17 @@
+name: xb-repoerr
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: break a committed swift-hello file and build
+        shell: bash
+        run: |
+          f=$(ls swift-hello/Sources/*/*.swift | head -1); echo "editing $f"
+          printf 'let brokenValue: Int = "oops"\n' >> "$f"
+          swift build --package-path swift-hello
