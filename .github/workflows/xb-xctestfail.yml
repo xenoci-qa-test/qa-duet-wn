@@ -1,0 +1,23 @@
+name: xb-xctestfail
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: add a failing XCTest and run
+        shell: bash
+        run: |
+          cat > swift-hello/Tests/HelloTests/FailingTests.swift <<'EOF'
+          import XCTest
+          final class FailingTests: XCTestCase {
+              func testIntentionalFailure() {
+                  XCTAssertEqual(1 + 1, 3, "intentional QA failure")
+              }
+          }
+          EOF
+          swift test --package-path swift-hello
