@@ -1,0 +1,15 @@
+name: xb-diskprobe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report what the disk holds, always succeed
+        shell: bash
+        run: |
+          ls -d big/swift-collections 2>/dev/null && echo "clone present" || echo "clone missing"
+          ls conc-mark-*.txt cancel-mark.txt 2>/dev/null || echo "no markers"
+          date -u +%H:%M:%S > probe-mark.txt
+          echo "probe mark $(cat probe-mark.txt)"
