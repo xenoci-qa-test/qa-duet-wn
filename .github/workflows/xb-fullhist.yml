@@ -1,0 +1,25 @@
+name: xb-fullhist
+on:
+  workflow_dispatch:
+jobs:
+  fetch:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: note state before checkout
+        shell: bash
+        run: |
+          [ -d ext/swift-collections/.git ] && echo "ext present ($(du -sh ext/swift-collections | cut -f1))" || echo "ext absent"
+          echo "start $(date -u +%T)"
+      - uses: actions/checkout@v4
+        with:
+          repository: apple/swift-collections
+          path: ext/swift-collections
+          fetch-depth: 0
+          clean: false
+      - name: size and history
+        shell: bash
+        run: |
+          echo "after checkout $(date -u +%T)"
+          git -C ext/swift-collections rev-list --count HEAD
+          du -sh ext/swift-collections
