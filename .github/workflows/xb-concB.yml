@@ -1,0 +1,17 @@
+name: xb-concB
+on:
+  workflow_dispatch:
+concurrency:
+  group: xb-conc-shared
+  cancel-in-progress: true
+jobs:
+  short:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: short job in the same concurrency group
+        shell: bash
+        run: |
+          sleep 20
+          echo "concB started after wait $(date -u +%T)"
+          [ -f xb-concA.txt ] && echo "xb-concA.txt KEPT" || echo "xb-concA.txt absent"
