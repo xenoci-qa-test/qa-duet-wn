@@ -2,23 +2,21 @@ name: xb-bigclone
 on:
   workflow_dispatch:
 jobs:
-  clone:
+  bigclone:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: hello
-        run: echo "start $(date -u +%H:%M:%S)"
-      - name: clone big public repo
+      - name: Clone a public repository with full history into the workspace
         shell: bash
         run: |
-          if [ -d bigclone/.git ]; then
-            echo "bigclone kept from earlier run"
-            s=$(date +%s); git -C bigclone fetch --depth 1 origin main 2>&1 | tail -3; echo "fetch took $(( $(date +%s) - s ))s"
-          else
-            s=$(date +%s)
-            git clone --depth 1 https://github.com/apple/swift.git bigclone 2>&1 | tail -3
-            echo "clone took $(( $(date +%s) - s ))s"
-          fi
-          du -sh bigclone
           df -h . | tail -1
-          if [ -f xb-longlived.txt ]; then echo "longlived marker kept, made $(date -u -r $(cat xb-longlived.txt) +%H:%M:%S)"; else echo "longlived marker missing"; fi
+          if [ -d big/swift-collections/.git ]; then
+            echo "clone already here"
+            s=$(date +%s); git -C big/swift-collections fetch --quiet origin; echo "fetch took $(( $(date +%s) - s ))s"
+          else
+            mkdir -p big
+            s=$(date +%s); git clone --quiet https://github.com/apple/swift-collections.git big/swift-collections; echo "clone took $(( $(date +%s) - s ))s"
+          fi
+          git -C big/swift-collections rev-list --count HEAD
+          du -sh big/swift-collections
+          df -h . | tail -1
