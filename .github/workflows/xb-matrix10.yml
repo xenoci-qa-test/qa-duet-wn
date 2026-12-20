@@ -1,0 +1,18 @@
+name: xb-matrix10
+on:
+  workflow_dispatch:
+jobs:
+  ten:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: hold a runner
+        shell: bash
+        run: |
+          echo "ten ${{ matrix.n }} started $(date -u +%T)"
+          sleep 30
+          echo "ten ${{ matrix.n }} done $(date -u +%T)"
