@@ -1,0 +1,16 @@
+name: xb-podcurl
+on:
+  workflow_dispatch:
+jobs:
+  curl:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Split CDN time into proxy and pod overhead
+        shell: bash
+        run: |
+          for u in https://cdn.cocoapods.org/CocoaPods-version.yml https://cdn.cocoapods.org/all_pods_versions_d_a_4.txt https://cdn.cocoapods.org/Specs/d/a/4/Alamofire/5.9.1/Alamofire.podspec.json; do
+            curl -s -o /dev/null -w "%{http_code} dns=%{time_namelookup}s connect=%{time_connect}s tls=%{time_appconnect}s first_byte=%{time_starttransfer}s total=%{time_total}s size=%{size_download} $u\n" "$u"
+          done
+          s=$(date +%s); pod spec cat Alamofire --version=5.9.1 >/dev/null 2>&1 && echo "Alamofire ok"; echo "cached Alamofire spec cat took $(( $(date +%s) - s ))s"
+          s=$(date +%s); pod spec cat Kingfisher --version=8.1.0 >/dev/null 2>&1 && echo "Kingfisher ok"; echo "fresh Kingfisher spec cat took $(( $(date +%s) - s ))s"
