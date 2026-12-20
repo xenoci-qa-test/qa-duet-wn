@@ -1,0 +1,14 @@
+name: xb-biglogfail
+on:
+  workflow_dispatch:
+jobs:
+  log:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: print 200k lines then fail
+        shell: bash
+        run: |
+          seq 1 200000 | awk '{print "line " $1 " of 200000 padding-padding-padding"}'
+          echo "error: build step failed at Sources/App/Main.swift:42" >&2
+          exit 3
