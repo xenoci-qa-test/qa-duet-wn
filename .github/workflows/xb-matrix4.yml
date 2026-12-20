@@ -1,0 +1,18 @@
+name: xb-matrix4
+on:
+  workflow_dispatch:
+jobs:
+  quad:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - name: hold a runner
+        shell: bash
+        run: |
+          echo "quad ${{ matrix.n }} started $(date -u +%T)"
+          sleep 40
+          echo "quad ${{ matrix.n }} done $(date -u +%T)"
