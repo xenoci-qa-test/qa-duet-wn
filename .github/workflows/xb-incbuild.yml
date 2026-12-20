@@ -1,0 +1,26 @@
+name: xb-incbuild
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: Make package once
+        shell: bash
+        run: |
+          if [ ! -f pkg/Package.swift ]; then
+            mkdir -p pkg && cd pkg && swift package init --type library --name IncPkg
+            echo "package created"
+          else
+            echo "package inherited"; ls -d pkg/.build 2>&1 || true
+          fi
+      - name: Build and test
+        shell: bash
+        working-directory: pkg
+        run: |
+          s=$(date +%s); swift build; echo "build took $(( $(date +%s) - s ))s"
+          s=$(date +%s); swift test; echo "test took $(( $(date +%s) - s ))s"
