@@ -1,0 +1,16 @@
+name: xb-cleanfail
+on:
+  workflow_dispatch:
+jobs:
+  clean:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: delete many then fail on purpose
+        shell: bash
+        run: |
+          echo "before: $(find many -type f 2>/dev/null | wc -l | tr -d ' ') files"
+          rm -rf many
+          echo "after rm: $(find many -type f 2>/dev/null | wc -l | tr -d ' ') files"
+          echo "failing on purpose so the delete should be dropped"
+          exit 2
