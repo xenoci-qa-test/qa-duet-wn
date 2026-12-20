@@ -1,0 +1,15 @@
+name: xb-podfail
+on:
+  workflow_dispatch:
+jobs:
+  podfail:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch a new pod, then fail on a missing pod
+        shell: bash
+        run: |
+          du -shL ~/.cocoapods/repos
+          s=$(date +%s); pod spec cat SnapKit --version=5.7.1 >/dev/null 2>&1 && echo "SnapKit ok"; echo "fresh SnapKit took $(( $(date +%s) - s ))s"
+          du -shL ~/.cocoapods/repos
+          pod spec cat XbNoSuchPodZz42 --version=1.0.0
