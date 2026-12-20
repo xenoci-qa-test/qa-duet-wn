@@ -1,13 +1,25 @@
 name: xb-checkout2
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  ck:
+  co:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: |
-          echo "CK before files=$(ls | wc -l | tr -d ' ') kept=$(ls io*.txt ch-*.txt 2>/dev/null | wc -l | tr -d ' ') pkg=$(ls -d pkg 2>/dev/null || echo none) build=$(readlink pkg/.build 2>/dev/null || echo none)"
+      - name: before checkout
+        shell: bash
+        run: |
+          [ -d .git ] && echo ".git present before checkout" || echo ".git missing before checkout"
+          [ -f untracked-mark.txt ] && echo "untracked mark present before checkout" || echo "untracked mark missing before checkout"
+          [ -d build-out ] && echo "build-out present before checkout" || echo "build-out missing before checkout"
       - uses: actions/checkout@v4
-      - run: |
-          echo "CK after files=$(ls | wc -l | tr -d ' ') kept=$(ls io*.txt ch-*.txt 2>/dev/null | wc -l | tr -d ' ') pkg=$(ls -d pkg 2>/dev/null || echo none) build=$(readlink pkg/.build 2>/dev/null || echo none) head=$(git rev-parse --short HEAD)"
-          echo "ck ${{ github.run_id }}" > ck-${{ github.run_id }}.txt
+        with:
+          clean: true
+      - name: after checkout, leave files for next run
+        shell: bash
+        run: |
+          [ -f untracked-mark.txt ] && echo "untracked mark KEPT through checkout" || echo "untracked mark not present after checkout"
+          [ -d build-out ] && echo "build-out KEPT through checkout" || echo "build-out not present after checkout"
+          date -u +%H:%M:%S > untracked-mark.txt
+          mkdir -p build-out && date -u +%H:%M:%S > build-out/stamp.txt
+          echo "wrote untracked-mark.txt and build-out/stamp.txt"
