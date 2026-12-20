@@ -1,0 +1,14 @@
+name: xb-seqB
+on:
+  workflow_dispatch:
+jobs:
+  reader:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: check big file then remove it
+        shell: bash
+        run: |
+          echo "seqB step start $(date -u +%T)"
+          [ -f xb-seqbig.bin ] && echo "xb-seqbig.bin KEPT ($(du -sh xb-seqbig.bin | cut -f1))" || echo "xb-seqbig.bin absent"
+          rm -f xb-seqbig.bin; echo "removed"

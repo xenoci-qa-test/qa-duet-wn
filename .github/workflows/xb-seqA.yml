@@ -1,0 +1,20 @@
+name: xb-seqA
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  writer:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: write 300MB then start seqB right before finishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkfile -n 300m xb-seqbig.bin 2>/dev/null || dd if=/dev/urandom of=xb-seqbig.bin bs=1m count=300
+          dd if=/dev/urandom of=xb-seqbig.bin bs=1m count=300 conv=notrunc 2>/dev/null
+          ls -la xb-seqbig.bin
+          gh workflow run xb-seqB.yml --repo ${{ github.repository }} --ref main && echo "seqB dispatched $(date -u +%T)"
