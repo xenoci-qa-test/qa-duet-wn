@@ -1,0 +1,16 @@
+name: xb-collbuild
+on:
+  workflow_dispatch:
+jobs:
+  collbuild:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Build and test one module of the inherited clone
+        shell: bash
+        run: |
+          cd big/swift-collections
+          ls -d .build 2>/dev/null && du -sh .build || echo "no .build yet"
+          s=$(date +%s); swift build --target DequeModule 2>&1 | tail -3; echo "build took $(( $(date +%s) - s ))s"
+          s=$(date +%s); swift test --filter DequeTests 2>&1 | tail -5; echo "test took $(( $(date +%s) - s ))s"
+          du -sh .build
