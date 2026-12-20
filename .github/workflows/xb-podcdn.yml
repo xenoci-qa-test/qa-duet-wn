@@ -1,0 +1,14 @@
+name: xb-podcdn
+on:
+  workflow_dispatch:
+jobs:
+  cdn:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: CocoaPods CDN access and cache persistence
+        shell: bash
+        run: |
+          [ -d ~/.cocoapods/repos ] && echo "~/.cocoapods/repos present: $(ls ~/.cocoapods/repos)" || echo "~/.cocoapods/repos absent"
+          [ -d ~/Library/Caches/CocoaPods ] && echo "pod cache present ($(du -shL ~/Library/Caches/CocoaPods | cut -f1))" || echo "pod cache absent"
+          s=$(date +%s); pod spec cat SwiftyJSON --version=5.0.2 2>&1 | head -5; echo "spec cat took $(( $(date +%s) - s ))s"
