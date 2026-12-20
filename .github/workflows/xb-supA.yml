@@ -1,0 +1,17 @@
+name: xb-supA
+on:
+  workflow_dispatch:
+concurrency:
+  group: xb-supersede
+  cancel-in-progress: true
+jobs:
+  wait:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: A marks the disk, then waits to be superseded
+        shell: bash
+        run: |
+          echo "A ${GITHUB_RUN_ID} $(date -u +%H:%M:%S)" >> supersede-mark.txt
+          cat supersede-mark.txt
+          sleep 90

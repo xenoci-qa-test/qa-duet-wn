@@ -1,0 +1,16 @@
+name: xb-supB
+on:
+  workflow_dispatch:
+concurrency:
+  group: xb-supersede
+  cancel-in-progress: true
+jobs:
+  wait:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: B shows whether A's mark survived
+        shell: bash
+        run: |
+          cat supersede-mark.txt || true
+          echo "B ${GITHUB_RUN_ID} $(date -u +%H:%M:%S)" >> supersede-mark.txt
