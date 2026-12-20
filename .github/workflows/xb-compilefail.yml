@@ -1,23 +1,15 @@
 name: xb-compilefail
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  e:
+  compilefail:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: build with a broken source file
+      - name: Build a package with a deliberate type error
         shell: bash
         run: |
-          cd tp4 || { echo "tp4 missing"; exit 1; }
-          d=$(find Sources -mindepth 1 -maxdepth 1 -type d | head -n 1)
-          echo "source dir: $d"
-          cat > "$d/Broken.swift" <<'EOF'
-          public func brokenAdd(_ a: Int) -> Int {
-              let b: String = a
-              return b + undefinedThing
-          }
-          EOF
+          rm -rf cf && mkdir -p cf/Sources/CF && cd cf
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "CF", targets: [.target(name: "CF")])' > Package.swift
+          printf '%s\n' 'public func answer() -> Int {' '    let text: String = 42' '    return text' '}' > Sources/CF/CF.swift
           swift build
