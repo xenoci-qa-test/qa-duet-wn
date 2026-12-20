@@ -1,0 +1,17 @@
+name: xb-failover60
+on:
+  workflow_dispatch:
+jobs:
+  failover60:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the mark, run past a minute, then fail
+        shell: bash
+        run: |
+          ls -la cancel-mark.txt && echo "mark from previous job: $(cat cancel-mark.txt)" || echo "no mark"
+          date -u +%H:%M:%S
+          sleep 61
+          date -u +%H:%M:%S
+          echo "intentional failure after 61s"
+          exit 3
