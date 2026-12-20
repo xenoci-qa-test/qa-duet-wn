@@ -1,15 +1,16 @@
 name: xb-stderr
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  se:
+  err:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: |
-          for i in $(seq 1 3000); do echo "SE line $i"; done
-          echo "SE marker-A stderr before sleep" >&2
-          sleep 2
-          echo "SE marker-B stdout after sleep"
-          echo "::error title=SE::marker-C annotation"
-          echo "SE marker-D stderr last" >&2
+      - name: stdout then stderr then fail
+        shell: bash
+        run: |
+          echo "stdout line one"
+          echo "stdout line two"
+          echo "error: build step failed at Sources/App/Main.swift:42" >&2
+          echo "warning: something to stderr" >&2
           exit 4
