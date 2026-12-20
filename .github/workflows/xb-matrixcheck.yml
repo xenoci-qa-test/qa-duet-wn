@@ -1,0 +1,13 @@
+name: xb-matrixcheck
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: check matrix marks then clean up
+        shell: bash
+        run: |
+          for s in a b; do [ -f xb-matrix-$s.txt ] && echo "xb-matrix-$s.txt KEPT: $(cat xb-matrix-$s.txt)" || echo "xb-matrix-$s.txt absent"; done
+          rm -f xb-matrix-a.txt xb-matrix-b.txt xb-timeoutmark.txt; echo "cleaned"
