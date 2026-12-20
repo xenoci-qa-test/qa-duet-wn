@@ -1,0 +1,14 @@
+name: xb-podafterfail
+on:
+  workflow_dispatch:
+jobs:
+  after:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check whether the failed job's pod fetch was kept
+        shell: bash
+        run: |
+          du -shL ~/.cocoapods/repos
+          find -L ~/.cocoapods/repos/trunk/Specs -maxdepth 5 -type d \( -name SnapKit -o -name Kingfisher -o -name Alamofire \) 2>/dev/null
+          s=$(date +%s); pod spec cat SnapKit --version=5.7.1 >/dev/null 2>&1 && echo "SnapKit ok"; echo "SnapKit took $(( $(date +%s) - s ))s"
