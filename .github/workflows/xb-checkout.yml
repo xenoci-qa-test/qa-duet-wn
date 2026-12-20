@@ -2,22 +2,20 @@ name: xb-checkout
 on:
   workflow_dispatch:
 jobs:
-  co:
+  checkout:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: before checkout
+      - name: Before checkout
         shell: bash
         run: |
-          pwd
-          ls -a | head -30
-          [ -f xb-longlived.txt ] && echo "longlived present before checkout" || echo "longlived missing before checkout"
-          [ -d sap ] && echo "sap present before checkout" || echo "sap missing before checkout"
+          ls -d big/swift-collections supersede-mark.txt 2>&1 || true
+          date -u +%H:%M:%S
       - uses: actions/checkout@v4
-      - name: after checkout
+      - name: After checkout
         shell: bash
         run: |
-          ls -a | head -30
-          [ -f xb-longlived.txt ] && echo "longlived present after checkout" || echo "longlived GONE after checkout"
-          [ -d sap ] && echo "sap present after checkout" || echo "sap GONE after checkout"
-          git status --short | head -10
+          date -u +%H:%M:%S
+          ls -d big/swift-collections supersede-mark.txt 2>&1 || true
+          git log --oneline -1
+          ls .github/workflows | wc -l
