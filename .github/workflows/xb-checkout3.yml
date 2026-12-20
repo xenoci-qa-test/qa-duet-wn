@@ -2,20 +2,19 @@ name: xb-checkout3
 on:
   workflow_dispatch:
 jobs:
-  co:
+  keep:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: before checkout
+      - name: Before checkout
         shell: bash
         run: |
-          [ -f untracked-mark.txt ] && echo "untracked mark present before checkout ($(cat untracked-mark.txt))" || echo "untracked mark missing before checkout"
-          [ -f build-out/stamp.txt ] && echo "build-out present before checkout ($(cat build-out/stamp.txt))" || echo "build-out missing before checkout"
+          ls -la untracked-mark.txt build-out/stamp.txt 2>&1 || true
       - uses: actions/checkout@v4
         with:
           clean: false
-      - name: after checkout (clean false)
+      - name: After checkout
         shell: bash
         run: |
-          [ -f untracked-mark.txt ] && echo "untracked mark KEPT with clean false" || echo "untracked mark GONE with clean false"
-          [ -f build-out/stamp.txt ] && echo "build-out KEPT with clean false" || echo "build-out GONE with clean false"
+          ls -la untracked-mark.txt build-out/stamp.txt 2>&1 || true
+          git status --short | head -5
