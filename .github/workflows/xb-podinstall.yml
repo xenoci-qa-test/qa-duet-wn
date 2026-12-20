@@ -1,0 +1,20 @@
+name: xb-podinstall
+on:
+  workflow_dispatch:
+jobs:
+  pods:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: pod install in pods-app
+        shell: bash
+        working-directory: pods-app
+        run: |
+          cat Podfile
+          which pod && pod --version || echo "no cocoapods"
+          [ -d Pods ] && echo "Pods present ($(du -sh Pods | cut -f1))" || echo "Pods absent"
+          s=$(date +%s); pod install 2>&1 | tail -8; echo "pod install took $(( $(date +%s) - s ))s"
+          du -sh Pods ~/.cocoapods 2>/dev/null || true
