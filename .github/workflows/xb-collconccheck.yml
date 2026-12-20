@@ -1,0 +1,17 @@
+name: xb-collconccheck
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Which concurrent build survived
+        shell: bash
+        run: |
+          cd big/swift-collections
+          du -shL .build
+          ls .build/debug/ | grep -E 'OrderedCollections|HeapModule|DequeModule' | grep -E '\.build$|\.swiftmodule$' || true
+          for t in HeapModule OrderedCollections; do
+            s=$(date +%s); swift build --target $t 2>&1 | tail -1; echo "$t rebuild took $(( $(date +%s) - s ))s"
+          done
