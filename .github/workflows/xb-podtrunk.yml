@@ -1,0 +1,19 @@
+name: xb-podtrunk
+on:
+  workflow_dispatch:
+jobs:
+  trunk:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Register CocoaPods CDN trunk and time spec lookup
+        shell: bash
+        run: |
+          echo "repos before: [$(ls ~/.cocoapods/repos 2>/dev/null)]"
+          pod repo list 2>&1 | tail -3
+          s=$(date +%s); pod repo add-cdn trunk https://cdn.cocoapods.org/ 2>&1 | tail -3; echo "add-cdn took $(( $(date +%s) - s ))s"
+          s=$(date +%s); pod spec cat SwiftyJSON --version=5.0.2 2>&1 | head -5; echo "spec cat took $(( $(date +%s) - s ))s"
+          s=$(date +%s); pod spec cat SwiftyJSON --version=5.0.2 >/dev/null 2>&1; echo "spec cat (2nd) took $(( $(date +%s) - s ))s"
+          echo "repos after: [$(ls ~/.cocoapods/repos)]"
+          du -shL ~/.cocoapods/repos ~/Library/Caches/CocoaPods 2>/dev/null
+          ls -ld ~/.cocoapods ~/.cocoapods/repos ~/Library/Caches/CocoaPods
