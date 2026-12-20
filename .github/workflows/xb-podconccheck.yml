@@ -1,0 +1,16 @@
+name: xb-podconccheck
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Which concurrent fetch survived, then pass the one-minute mark
+        shell: bash
+        run: |
+          du -shL ~/.cocoapods/repos
+          find -L ~/.cocoapods/repos/trunk/Specs -maxdepth 5 -type d \( -name RxSwift -o -name Moya \) 2>/dev/null
+          date -u +%H:%M:%S
+          sleep 75
+          date -u +%H:%M:%S
