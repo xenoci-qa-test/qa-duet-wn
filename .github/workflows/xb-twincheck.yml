@@ -1,0 +1,13 @@
+name: xb-twincheck
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: check twin file from read-only job
+        shell: bash
+        run: |
+          [ -f xb-twin-b.txt ] && echo "xb-twin-b.txt KEPT: $(cat xb-twin-b.txt)" || echo "xb-twin-b.txt absent (read-only change dropped)"
+          ls -la | head -30
