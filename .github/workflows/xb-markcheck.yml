@@ -1,0 +1,17 @@
+name: xb-markcheck
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        who: [A, B]
+    steps:
+      - name: Fail if marker ${{ matrix.who }} did not survive
+        shell: bash
+        run: |
+          ls conc-mark-*.txt 2>/dev/null || true
+          test -f conc-mark-${{ matrix.who }}.txt

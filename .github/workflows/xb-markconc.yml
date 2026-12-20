@@ -1,0 +1,17 @@
+name: xb-markconc
+on:
+  workflow_dispatch:
+jobs:
+  mark:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        who: [A, B]
+    steps:
+      - name: Write marker ${{ matrix.who }} at the same time as the other job
+        shell: bash
+        run: |
+          rm -f conc-mark-A.txt conc-mark-B.txt
+          date -u +%H:%M:%S > conc-mark-${{ matrix.who }}.txt
+          sleep 20
