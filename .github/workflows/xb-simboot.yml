@@ -1,25 +1,17 @@
 name: xb-simboot
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  a:
+  simboot:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 10
     steps:
-      - run: |
-          echo "SB a booted before: $(xcrun simctl list devices booted | grep -c Booted)"
-          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 \(' | head -1 | grep -oE '[0-9A-F-]{36}')
-          echo "SB a device=$id"
-          s=$(date +%s); xcrun simctl bootstatus "$id" -b > /dev/null 2>&1 || true
-          echo "SB a first boot secs=$(( $(date +%s)-s ))"
-          xcrun simctl shutdown "$id" || true
-          s=$(date +%s); xcrun simctl bootstatus "$id" -b > /dev/null 2>&1 || true
-          echo "SB a second boot secs=$(( $(date +%s)-s ))"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    steps:
-      - run: |
-          echo "SB b booted before: $(xcrun simctl list devices booted | grep -c Booted)"
-          id=$(xcrun simctl list devices available | grep -E 'iPhone 17 \(' | head -1 | grep -oE '[0-9A-F-]{36}')
-          echo "SB b device=$id"
-          s=$(date +%s); xcrun simctl bootstatus "$id" -b > /dev/null 2>&1 || true
-          echo "SB b first boot secs=$(( $(date +%s)-s ))"
+      - name: Boot the default simulator and time it
+        shell: bash
+        run: |
+          xcrun simctl list devices available | grep -c "(" || true
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) for x in d[k] if x["name"]=="iPhone 17"][-1])')
+          echo "udid $udid"
+          s=$(date +%s); xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b >/dev/null; echo "boot took $(( $(date +%s) - s ))s"
+          xcrun simctl list devices booted
+          xcrun simctl shutdown "$udid"
