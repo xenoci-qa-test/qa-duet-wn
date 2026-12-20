@@ -1,30 +1,22 @@
 name: xb-compileerr
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  t:
+  build:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: make-broken-package
+      - name: build package with a compile error
+        shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/bp/Sources/Broken"
-          cd "$RUNNER_TEMP/bp"
-          cat > Package.swift <<'EOF'
+          rm -rf cerr && mkdir -p cerr/Sources/cerr
+          cat > cerr/Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(
-            name: "Broken",
-            products: [.library(name: "Broken", targets: ["Broken"])],
-            targets: [.target(name: "Broken")]
-          )
+          let package = Package(name: "cerr", targets: [.executableTarget(name: "cerr")])
           EOF
-          cat > Sources/Broken/Broken.swift <<'EOF'
-          public func answer() -> Int {
-              let s: String = 42
-              return s
-          }
+          cat > cerr/Sources/cerr/main.swift <<'EOF'
+          let count: Int = "not a number"
+          print(undefinedName)
           EOF
-      - name: xcodebuild-broken
-        run: |
-          cd "$RUNNER_TEMP/bp"
-          xcodebuild build -scheme Broken -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd"
+          swift build --package-path cerr
