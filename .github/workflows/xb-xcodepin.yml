@@ -1,0 +1,15 @@
+name: xb-xcodepin
+on:
+  workflow_dispatch:
+jobs:
+  pin:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Try to select Xcode 26.2
+        shell: bash
+        run: |
+          ls -d /Applications/Xcode_26.2*.app 2>/dev/null || echo "no Xcode 26.2 app"
+          sudo xcode-select -s /Applications/Xcode_26.2.app 2>&1 | tail -1 || true
+          xcodebuild -version
+          sysctl -n hw.memsize | awk '{printf "memory %.0f GB\n", $1/1073741824}'
