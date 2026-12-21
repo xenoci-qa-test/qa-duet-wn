@@ -1,29 +1,18 @@
 name: xb-queue
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+concurrency:
+  group: xb-queue-disk
+  cancel-in-progress: false
 jobs:
-  a:
+  q:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    concurrency:
-      group: qa-duet-wn-queue
-      cancel-in-progress: false
+    timeout-minutes: 3
     steps:
-      - name: first in line
+      - name: Show and leave a queue mark
         shell: bash
         run: |
-          echo "a start $(date -u +%H:%M:%S) runner=$RUNNER_NAME"
-          sleep 40
-          echo "a end $(date -u +%H:%M:%S)"
-  b:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    concurrency:
-      group: qa-duet-wn-queue
-      cancel-in-progress: false
-    steps:
-      - name: second in line
-        shell: bash
-        run: |
-          echo "b start $(date -u +%H:%M:%S) runner=$RUNNER_NAME"
-          sleep 5
-          echo "b end $(date -u +%H:%M:%S)"
+          echo "run ${{ github.run_id }} at $(date -u +%H:%M:%S)"
+          cat queue-mark.txt 2>/dev/null || echo "no queue mark"
+          echo "queue run ${{ github.run_id }} at $(date -u +%H:%M:%S)" > queue-mark.txt
+          sleep 15
