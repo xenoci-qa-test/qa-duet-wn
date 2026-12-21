@@ -1,0 +1,14 @@
+name: xb-tidy
+on:
+  workflow_dispatch:
+jobs:
+  tidy:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Remove test leftovers
+        shell: bash
+        run: |
+          du -sh . | tail -1
+          rm -rf dd-iosapp iosapp big-syntax BrokenPkg QAPkg xcb.log bft.log twb.log only.log noclone.log warm1.log warm2.log pair1.log pair2.log
+          du -sh . | tail -1
