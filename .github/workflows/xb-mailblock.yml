@@ -1,0 +1,18 @@
+name: xb-mailblock
+on:
+  workflow_dispatch:
+jobs:
+  net:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Mail host vs normal host
+        shell: bash
+        run: |
+          t() { s=$(date +%s); "$@" >/dev/null 2>&1 && r=ok || r=fail; echo "$r $(( $(date +%s) - s ))s : $*"; }
+          t dig +short +time=3 smtp.gmail.com
+          dig +short +time=3 smtp.gmail.com | head -3
+          t nc -z -G 3 -w 3 www.google.com 443
+          t nc -z -G 3 -w 3 smtp.gmail.com 443
+          t nc -z -G 3 -w 3 smtp.gmail.com 465
+          t nc -z -G 3 -w 3 smtp.gmail.com 587
