@@ -1,0 +1,17 @@
+name: xb-noop6
+on:
+  workflow_dispatch:
+jobs:
+  noop:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Say memory and stop
+        shell: bash
+        run: |
+          sysctl -n hw.memsize | awk '{printf "memory %.0f GB\n", $1/1073741824}'
+          echo "noop ${{ matrix.n }} step end $(date -u +%H:%M:%S)"
