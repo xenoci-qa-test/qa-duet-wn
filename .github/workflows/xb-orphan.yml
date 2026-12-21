@@ -1,28 +1,16 @@
 name: xb-orphan
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  o:
+  orphan:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
-      - name: look at what the last orphan left
+      - name: Leave a background writer
         shell: bash
         run: |
-          if [ -f orphan.log ]; then
-            echo "orphan.log lines: $(wc -l < orphan.log)"
-            tail -2 orphan.log
-            ls -la orphan-blob.bin 2>/dev/null
-          else
-            echo "NO ORPHAN LOG YET"
-          fi
-          rm -f orphan.log orphan-blob.bin
-      - name: leave a writer running in the background
-        shell: bash
-        run: |
-          nohup bash -c 'for i in $(seq 1 600); do echo "tick $i $(date -u +%H:%M:%S)" >> orphan.log; dd if=/dev/urandom bs=1m count=5 >> orphan-blob.bin 2>/dev/null; sleep 1; done' > /dev/null 2>&1 &
-          echo "started writer pid $!"
-          sleep 5
-          echo "lines so far: $(wc -l < orphan.log)"
+          cat orphan-log.txt 2>/dev/null | tail -3 || echo "no orphan log"
+          nohup bash -c 'for i in $(seq 1 60); do echo "orphan tick $i $(date -u +%H:%M:%S)" >> orphan-log.txt; sleep 5; done' > /dev/null 2>&1 &
+          disown
+          sleep 3
+          echo "step ends at $(date -u +%H:%M:%S), orphan pid $!"
