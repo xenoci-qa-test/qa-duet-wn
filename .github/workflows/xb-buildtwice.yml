@@ -1,0 +1,20 @@
+name: xb-buildtwice
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get swift-collections
+        shell: bash
+        run: |
+          if [ -d sc/.git ]; then echo "reuse existing clone"; git -C sc fetch --depth 1 origin 1.1.4 && git -C sc checkout -q FETCH_HEAD;
+          else git clone --depth 1 --branch 1.1.4 https://github.com/apple/swift-collections.git sc; fi
+      - name: Build
+        shell: bash
+        run: |
+          cd sc
+          start=$(date +%s)
+          swift build -c release --product Collections 2>&1 | tail -5
+          echo "build seconds: $(( $(date +%s) - start ))"
