@@ -4,11 +4,11 @@ on:
 jobs:
   long:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Mark then sleep
+      - name: Sleep so the job can be stopped
         shell: bash
         run: |
-          ls cancel-mark.txt 2>/dev/null && cat cancel-mark.txt || echo "no cancel mark"
-          echo "cancelme started $(date -u +%H:%M:%S)" > cancel-mark.txt
-          for i in $(seq 1 30); do echo "tick $i"; sleep 5; done
+          echo "runner $RUNNER_NAME start $(date -u +%T)"
+          for i in $(seq 1 30); do echo "tick $i $(date -u +%T)"; sleep 10; done
+          echo "finished without being stopped"
