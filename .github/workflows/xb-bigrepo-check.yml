@@ -1,0 +1,16 @@
+name: xb-bigrepo-check
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Look for the large workspace left by xb-bigrepo
+        shell: bash
+        run: |
+          echo "runner $RUNNER_NAME host $(hostname) $(date -u +%T)"
+          cd "$GITHUB_WORKSPACE"
+          du -sh . || true
+          if [ -d flutter/.git ] && [ -f bigfiles/blob4.bin ]; then echo "large workspace inherited"; exit 0; fi
+          echo "large workspace not inherited"; exit 9
