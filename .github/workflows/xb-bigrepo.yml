@@ -2,26 +2,39 @@ name: xb-bigrepo
 on:
   workflow_dispatch:
 jobs:
-  clone:
+  big:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - name: Clone big public repo
+      - name: Disk before
         shell: bash
         run: |
-          set -e
-          echo "start $(date +%T)"
-          df -h . | tail -1
-          if [ -d bigrepo/.git ]; then
-            echo "existing clone found, fetching"
-            T0=$(date +%s); git -C bigrepo fetch --quiet origin; T1=$(date +%s)
-            echo "fetch took $((T1-T0))s"
-          else
-            T0=$(date +%s); git clone --quiet https://github.com/wikimedia/wikipedia-ios.git bigrepo; T1=$(date +%s)
-            echo "clone took $((T1-T0))s"
+          echo "runner $RUNNER_NAME host $(hostname) $(date -u +%T)"
+          df -h "$GITHUB_WORKSPACE"
+          du -sh "$GITHUB_WORKSPACE" || true
+      - name: Clone a large public repository with full history
+        shell: bash
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          if [ -d flutter/.git ]; then echo "flutter already present (sticky)"; else
+            start=$(date +%s)
+            git clone --quiet https://github.com/flutter/flutter.git flutter
+            echo "clone seconds $(( $(date +%s) - start ))"
           fi
-          du -sh bigrepo
-          git -C bigrepo rev-list --count HEAD
-          xcodebuild -list -project bigrepo/Wikipedia.xcodeproj | head -20 || true
-          df -h . | tail -1
-          echo "end $(date +%T)"
+          du -sh flutter
+          git -C flutter rev-list --count HEAD
+      - name: Add 2 GB of files
+        shell: bash
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p bigfiles
+          start=$(date +%s)
+          for i in 1 2 3 4; do dd if=/dev/urandom of=bigfiles/blob$i.bin bs=1m count=512 2>/dev/null; done
+          echo "write seconds $(( $(date +%s) - start ))"
+          du -sh bigfiles
+      - name: Disk after
+        shell: bash
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          du -sh "$GITHUB_WORKSPACE"
+          echo "done $(date -u +%T)"
