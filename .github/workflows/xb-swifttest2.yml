@@ -1,49 +1,22 @@
 name: xb-swifttest2
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  a:
+  test:
     runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.t.outputs.r }}
+    timeout-minutes: 15
     steps:
-      - id: t
+      - name: Build and test, judge by outcome
+        shell: bash
         run: |
-          cd "$GITHUB_WORKSPACE"
-          had=$([ -d sa/.build ] && echo yes || echo no)
-          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
-          cd sa; s=$(date +%s); rc=0
-          swift test > /tmp/t.log 2>&1 || rc=$?
-          e=$(date +%s)
-          link=$([ -L .build ] && readlink .build | tr -cd '[:alnum:]/._-' || echo no)
-          sz=$(du -sm .build/ 2>/dev/null | cut -f1 || true)
-          xc=$(grep -E 'Executed [0-9]+ tests' /tmp/t.log | tail -1 | tr -cd '[:alnum:] .,()')
-          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB link=$link xctest=$xc" >> "$GITHUB_OUTPUT"
-  b:
-    needs: a
-    runs-on: xenobox-macos-latest
-    outputs:
-      r: ${{ steps.t.outputs.r }}
-    steps:
-      - id: t
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          had=$([ -d sa/.build ] && echo yes || echo no)
-          [ -d sa ] || git clone -q --depth 1 https://github.com/apple/swift-algorithms sa
-          cd sa; s=$(date +%s); rc=0
-          swift test > /tmp/t.log 2>&1 || rc=$?
-          e=$(date +%s)
-          link=$([ -L .build ] && readlink .build | tr -cd '[:alnum:]/._-' || echo no)
-          sz=$(du -sm .build/ 2>/dev/null | cut -f1 || true)
-          xc=$(grep -E 'Executed [0-9]+ tests' /tmp/t.log | tail -1 | tr -cd '[:alnum:] .,()')
-          echo "r=had=$had rc=$rc secs=$((e-s)) build=${sz}MB link=$link xctest=$xc" >> "$GITHUB_OUTPUT"
-  c:
-    needs: [a, b]
-    if: always()
-    runs-on: xenobox-macos-latest
-    steps:
-      - env:
-          A: ${{ needs.a.outputs.r }}
-          B: ${{ needs.b.outputs.r }}
-        run: |
-          echo "ST2 a: $A"
-          echo "ST2 b: $B"
+          set -u
+          rm -rf xbpkg && mkdir xbpkg && cd xbpkg
+          swift --version || exit 13
+          swift package init --type library --name XBPkg || exit 14
+          printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/XBPkg/XBPkg.swift
+          rm -rf Tests/XBPkgTests && mkdir -p Tests/XBPkgTests
+          printf '%s\n' 'import XCTest' '@testable import XBPkg' 'final class XBPkgTests: XCTestCase {' '  func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }' '  func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intended failure") }' '}' > Tests/XBPkgTests/XBPkgTests.swift
+          swift build || exit 11
+          if swift test 2>&1 | tee ../test.log; then echo "tests unexpectedly passed"; exit 12; fi
+          if grep -q "intended failure" ../test.log; then echo "only the intended test failed"; exit 0; fi
+          exit 12
