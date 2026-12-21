@@ -1,0 +1,21 @@
+name: xb-iosdiskspeed
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Build on disk, then from a local copy
+        shell: bash
+        run: |
+          cd iosapp
+          s=$(date +%s)
+          xcodebuild build-for-testing -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath ../dd-iosapp CODE_SIGNING_ALLOWED=NO > /dev/null 2>&1
+          echo "on sticky disk: exit $?, $(( $(date +%s) - s ))s"
+          s=$(date +%s); cp -R ../dd-iosapp /tmp/dd-copy; echo "copy took $(( $(date +%s) - s ))s"
+          s=$(date +%s)
+          xcodebuild build-for-testing -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath /tmp/dd-copy CODE_SIGNING_ALLOWED=NO > /dev/null 2>&1
+          echo "on local copy: exit $?, $(( $(date +%s) - s ))s"
