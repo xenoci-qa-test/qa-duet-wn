@@ -1,15 +1,15 @@
 name: xb-cleanup
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
   clean:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: remove big test data
+      - name: Remove temporary test folders
         shell: bash
         run: |
-          df -h . | tail -1
-          du -sh big big2 big3 2>/dev/null || true
-          rm -rf big big2 big3 pkg pkgf
-          echo "removed $(date -u +%H:%M:%S)"
-          df -h . | tail -1
+          du -sh . 2>/dev/null | tail -1
+          du -sh xcpkg badpkg tpkg nio pkg 2>/dev/null || true
+          rm -rf xcpkg badpkg tpkg
+          du -sh . 2>/dev/null | tail -1
