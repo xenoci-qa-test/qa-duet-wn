@@ -1,0 +1,18 @@
+name: xb-noop6w
+on:
+  workflow_dispatch:
+jobs:
+  noop:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Say memory, maybe write
+        shell: bash
+        run: |
+          sysctl -n hw.memsize | awk '{printf "memory %.0f GB\n", $1/1073741824}'
+          if [ $(( ${{ matrix.n }} % 2 )) -eq 0 ]; then echo "noop ${{ matrix.n }}" > noop6w-${{ matrix.n }}.txt; echo "wrote a file"; else echo "wrote nothing"; fi
+          echo "noop ${{ matrix.n }} step end $(date -u +%H:%M:%S)"
