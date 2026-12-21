@@ -1,17 +1,20 @@
 name: xb-steptimeout
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  st:
+  slow:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
-      - name: slow
-        id: slow
+      - name: Too slow
         timeout-minutes: 1
-        continue-on-error: true
+        shell: bash
         run: |
-          echo "ST slow start $(date -u +%T)"
-          sleep 120
-      - name: after
+          echo "sleeping 90s"
+          sleep 90
+      - name: Cleanup always
+        if: always()
+        shell: bash
         run: |
-          echo "ST after runs at $(date -u +%T), slow outcome ${{ steps.slow.outcome }}"
+          echo "cleanup ran ${GITHUB_RUN_ID}" > steptimeout-mark.txt
+          cat steptimeout-mark.txt
