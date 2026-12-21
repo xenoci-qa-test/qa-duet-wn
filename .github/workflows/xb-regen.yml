@@ -1,0 +1,14 @@
+name: xb-regen
+on:
+  workflow_dispatch:
+jobs:
+  regen:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read and add mark
+        shell: bash
+        run: |
+          if [ -f regen-mark.txt ]; then echo "before:"; cat regen-mark.txt; else echo "before: missing"; fi
+          echo "run ${GITHUB_RUN_ID} at $(date -u +%H:%M:%S)" >> regen-mark.txt
+          echo "after:"; cat regen-mark.txt
