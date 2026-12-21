@@ -2,15 +2,13 @@ name: xb-biglog
 on:
   workflow_dispatch:
 jobs:
-  log:
+  noisy:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: print 200k lines
+      - name: Print many lines then fail
         shell: bash
         run: |
-          s=$(date +%s)
-          seq 1 200000 | awk '{print "line " $1 " of 200000 padding-padding-padding"}'
-          echo "printing took $(( $(date +%s) - s ))s"
-      - name: final marker
-        run: echo "BIGLOG END MARKER"
+          for i in $(seq 1 50000); do echo "line $i padding padding padding padding"; done
+          echo "XB_FINAL_ERROR: intended failure after 50000 lines" >&2
+          exit 3
