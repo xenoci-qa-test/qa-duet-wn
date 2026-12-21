@@ -1,0 +1,16 @@
+name: xb-diskmap
+on:
+  workflow_dispatch:
+jobs:
+  map:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Show what the sticky disk holds
+        shell: bash
+        run: |
+          df -h . | tail -1
+          du -sh ~/Library/Developer/Xcode/DerivedData 2>/dev/null || echo "no DerivedData"
+          du -sh ~/Library/Developer/Xcode/DerivedData/* 2>/dev/null | sort -h | tail -5 || true
+          du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null || echo "no swiftpm cache"
+          du -sh ~/.cache 2>/dev/null || true
