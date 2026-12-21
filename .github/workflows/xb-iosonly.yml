@@ -1,0 +1,21 @@
+name: xb-iosonly
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Test one offline class
+        shell: bash
+        run: |
+          cd iosapp
+          s=$(date +%s)
+          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath ../dd-iosapp -only-testing:UnitTests/ImageViewTests \
+            CODE_SIGNING_ALLOWED=NO > ../only.log 2>&1
+          code=$?
+          echo "xcodebuild exit $code, took $(( $(date +%s) - s ))s"
+          grep -E "TEST (SUCCEEDED|FAILED)|passed|failed" ../only.log | tail -8
+          exit $code
