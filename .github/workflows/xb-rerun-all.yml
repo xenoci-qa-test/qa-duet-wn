@@ -1,23 +1,20 @@
 name: xb-rerun-all
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 permissions:
   actions: write
-  contents: read
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
 jobs:
-  r:
+  kick:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: re-run all jobs of the xb-coe run
+      - name: Re-run all jobs of xb-cleanfail run
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          code=$(curl -s -o /tmp/r.txt -w '%{http_code}' -X POST \
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/50409544792/rerun")
-          echo "rerun http=$code at $(date -u +%H:%M:%S)"
-          head -c 300 /tmp/r.txt; echo
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/50716980272/rerun")
+          echo "rerun HTTP $code"
+          [ "$code" = "201" ] || exit 1
