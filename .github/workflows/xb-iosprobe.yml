@@ -11,7 +11,6 @@ jobs:
         run: |
           xcodebuild -version
           xcrun simctl list runtimes | head -20
-          xcrun simctl list devices available | grep -E "iPhone" | head -5
       - name: Build tiny Swift package for iOS simulator
         shell: bash
         run: |
@@ -19,9 +18,12 @@ jobs:
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "IP", platforms: [.iOS(.v17)], targets: [.target(name: "IP")])
+          let package = Package(name: "IP", platforms: [.iOS(.v17)],
+            products: [.library(name: "IP", targets: ["IP"])],
+            targets: [.target(name: "IP")])
           EOF
           echo 'public struct IP { public init() {} public var hi: String { "hi" } }' > Sources/IP/IP.swift
+          xcodebuild -list
           start=$(date +%s)
           xcodebuild -scheme IP -destination 'generic/platform=iOS Simulator' build -quiet
           echo "ios build seconds: $(( $(date +%s) - start ))"
