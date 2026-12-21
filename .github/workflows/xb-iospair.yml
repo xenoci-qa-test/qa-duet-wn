@@ -1,0 +1,23 @@
+name: xb-iospair
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Build for testing
+        shell: bash
+        run: |
+          cd iosapp
+          s=$(date +%s)
+          xcodebuild build-for-testing -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath ../dd-iosapp CODE_SIGNING_ALLOWED=NO > ../pair${{ matrix.n }}.log 2>&1
+          echo "pair ${{ matrix.n }} build exit $?, took $(( $(date +%s) - s ))s"
+          grep -c "^SwiftCompile" ../pair${{ matrix.n }}.log || true
+          echo "pair ${{ matrix.n }} $(date -u +%H:%M:%S)" > ../pair-mark-${{ matrix.n }}.txt
