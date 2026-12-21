@@ -1,37 +1,36 @@
 name: xb-swifttest
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  pass:
+  test:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: build and test ok
+      - name: Make package and test
         shell: bash
         run: |
           set -e
-          rm -rf pkg && mkdir pkg && cd pkg
-          swift package init --type library --name Calc
-          rm -rf Tests/CalcTests && mkdir -p Tests/CalcTests
-          printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Calc/Calc.swift
-          printf 'import XCTest\n@testable import Calc\nfinal class CalcTests: XCTestCase {\n  func testAdd() { XCTAssertEqual(Calc.add(2, 2), 4) }\n}\n' > Tests/CalcTests/CalcTests.swift
-          start=$(date +%s)
+          mkdir -p pkg && cd pkg
+          rm -rf Sources Tests Package.swift
+          mkdir -p Sources/Calc Tests/CalcTests
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Calc",
+            targets: [.target(name: "Calc"),
+                      .testTarget(name: "CalcTests", dependencies: ["Calc"])])
+          EOF
+          cat > Sources/Calc/Calc.swift <<'EOF'
+          public func add(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/CalcTests/CalcTests.swift <<'EOF'
+          import XCTest
+          @testable import Calc
+          final class CalcTests: XCTestCase {
+            func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
+            func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intentional") }
+          }
+          EOF
+          swift --version
           swift build
-          echo "build took $(( $(date +%s) - start ))s"
-          start=$(date +%s)
-          swift test
-          echo "test took $(( $(date +%s) - start ))s"
-  fail:
-    needs: pass
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 15
-    steps:
-      - name: build and test fail on purpose
-        shell: bash
-        run: |
-          set -e
-          rm -rf pkg && mkdir pkg && cd pkg
-          swift package init --type library --name Calc
-          rm -rf Tests/CalcTests && mkdir -p Tests/CalcTests
-          printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Calc/Calc.swift
-          printf 'import XCTest\n@testable import Calc\nfinal class CalcTests: XCTestCase {\n  func testAddWrong() { XCTAssertEqual(Calc.add(2, 2), 5) }\n}\n' > Tests/CalcTests/CalcTests.swift
           swift test
