@@ -1,0 +1,19 @@
+name: xb-mirrorcheck
+on:
+  workflow_dispatch:
+jobs:
+  mirror:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - name: Compare clone heads with GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf m-full m-shallow
+          s=$(date +%s); git clone -q https://github.com/swiftlang/swift-syntax.git m-full; echo "full $(( $(date +%s) - s ))s head $(git -C m-full rev-parse --short HEAD)"
+          s=$(date +%s); git clone -q --depth 1 https://github.com/swiftlang/swift-syntax.git m-shallow; echo "shallow $(( $(date +%s) - s ))s head $(git -C m-shallow rev-parse --short HEAD)"
+          api=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/swiftlang/swift-syntax/commits/main | python3 -c 'import sys,json; print(json.load(sys.stdin)["sha"][:7])')
+          echo "github api main $api"
+          rm -rf m-full m-shallow
