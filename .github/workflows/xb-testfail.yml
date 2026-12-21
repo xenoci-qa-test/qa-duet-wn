@@ -16,13 +16,13 @@ jobs:
           let package = Package(name: "TF",
             targets: [.target(name: "TF"), .testTarget(name: "TFTests", dependencies: ["TF"])])
           EOF
-          echo 'public func add(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/TF/TF.swift
+          echo 'public func sum2(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/TF/TF.swift
           cat > Tests/TFTests/TFTests.swift <<'EOF'
           import XCTest
           @testable import TF
           final class TFTests: XCTestCase {
-            func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
-            func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "failing on purpose") }
+            func testSumPasses() { XCTAssertEqual(TF.sum2(2, 2), 4) }
+            func testSumFailsOnPurpose() { XCTAssertEqual(TF.sum2(2, 2), 5, "failing on purpose") }
           }
           EOF
       - name: Test
