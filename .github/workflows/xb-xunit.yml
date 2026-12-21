@@ -28,8 +28,8 @@ jobs:
           EOF
       - name: Test with xunit
         shell: bash
-        run: cd tf && swift test --xunit-output results.xml
+        run: cd tf && swift test --parallel --xunit-output results.xml
       - name: Show results file
         if: always()
         shell: bash
-        run: ls -l tf/results*.xml && head -c 800 tf/results.xml
+        run: ls -l tf/results*.xml; head -c 800 tf/results.xml || true
