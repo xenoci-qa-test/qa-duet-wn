@@ -1,18 +1,21 @@
 name: xb-stickycheck
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  a:
+  check:
     runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
-      - run: |
-          cd "$GITHUB_WORKSPACE"
-          if [ -d big/.git ]; then
-            echo "SC clone=yes head=$(git -C big rev-parse --short HEAD)"
-          else
-            echo "SC clone=no"
+      - name: Check marker from previous run
+        shell: bash
+        run: |
+          echo "pwd $(pwd)"
+          ls -la ..
+          if [ -f ../xb-sticky-marker.txt ]; then
+            echo "reused marker: $(cat ../xb-sticky-marker.txt)"
+            date -u +%FT%TZ-run-${GITHUB_RUN_ID} > ../xb-sticky-marker.txt
+            exit 0
           fi
-          for f in OpenSourceDebug.xcconfig text.xcconfig; do
-            if [ -f "big/Configurations/$f" ]; then echo "SC stub $f=present"; else echo "SC stub $f=missing"; fi
-          done
-          echo "SC deriveddata=$(du -sm "$HOME/Library/Developer/Xcode/DerivedData" 2>/dev/null | cut -f1)MB"
-          echo "SC workspace=$(du -sm . | cut -f1)MB"
+          date -u +%FT%TZ-run-${GITHUB_RUN_ID} > ../xb-sticky-marker.txt
+          echo "no marker, created one"
+          exit 7
