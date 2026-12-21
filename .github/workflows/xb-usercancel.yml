@@ -1,0 +1,16 @@
+name: xb-usercancel
+on:
+  workflow_dispatch:
+jobs:
+  long:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - name: Run for four minutes
+        shell: bash
+        run: |
+          for i in $(seq 1 24); do echo "tick $i $(date -u +%T)"; sleep 10; done
+      - name: Always step
+        if: always()
+        shell: bash
+        run: echo "cleanup ran $(date -u +%T) status ${{ job.status }}"
