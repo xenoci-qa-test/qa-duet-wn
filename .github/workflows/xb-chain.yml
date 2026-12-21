@@ -1,36 +1,23 @@
 name: xb-chain
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  one:
+  a:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
-      - shell: bash
+      - name: Write chain-a
+        shell: bash
         run: |
-          echo "one $(date -u +%H:%M:%S)"
-          echo "${{ github.run_id }}" > chain-one.marker
-          dd if=/dev/urandom of=chain-200m.bin bs=1m count=200 2>&1 | tail -1
-  two:
-    needs: one
+          echo "a run ${{ github.run_id }} at $(date -u +%H:%M:%S)" > chain-a.txt
+          cat chain-a.txt
+  b:
+    needs: a
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
-      - shell: bash
+      - name: Read chain-a
+        shell: bash
         run: |
-          echo "two $(date -u +%H:%M:%S)"
-          [ "$(cat chain-one.marker 2>/dev/null)" = "${{ github.run_id }}" ] && echo "TWO SEES ONE" || echo "TWO DOES NOT SEE ONE"
-          rm -f chain-200m.bin
-          echo "${{ github.run_id }}" > chain-two.marker
-  three:
-    needs: two
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps:
-      - shell: bash
-        run: |
-          echo "three $(date -u +%H:%M:%S)"
-          [ "$(cat chain-two.marker 2>/dev/null)" = "${{ github.run_id }}" ] && echo "THREE SEES TWO" || echo "THREE DOES NOT SEE TWO"
-          ls chain-200m.bin 2>/dev/null && echo "BIG FILE STILL HERE" || echo "BIG FILE GONE"
+          echo "b at $(date -u +%H:%M:%S)"
+          cat chain-a.txt 2>/dev/null || echo "chain-a.txt missing"
