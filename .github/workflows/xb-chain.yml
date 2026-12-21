@@ -2,22 +2,24 @@ name: xb-chain
 on:
   workflow_dispatch:
 jobs:
-  a:
+  first:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Write chain-a
+      - name: Leave a marker
         shell: bash
         run: |
-          echo "a run ${{ github.run_id }} at $(date -u +%H:%M:%S)" > chain-a.txt
-          cat chain-a.txt
-  b:
-    needs: a
+          echo "first runner $RUNNER_NAME host $(hostname) $(date -u +%T)"
+          echo "run-${GITHUB_RUN_ID}" > "$GITHUB_WORKSPACE/.xb-chain-marker.txt"
+  second:
+    needs: first
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Read chain-a
+      - name: Look for the marker
         shell: bash
         run: |
-          echo "b at $(date -u +%H:%M:%S)"
-          cat chain-a.txt 2>/dev/null || echo "chain-a.txt missing"
+          echo "second runner $RUNNER_NAME host $(hostname) $(date -u +%T)"
+          M="$GITHUB_WORKSPACE/.xb-chain-marker.txt"
+          if [ -f "$M" ] && grep -q "run-${GITHUB_RUN_ID}" "$M"; then echo "inherited"; exit 0; fi
+          echo "not inherited"; exit 7
