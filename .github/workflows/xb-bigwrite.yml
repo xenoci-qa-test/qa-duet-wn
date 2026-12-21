@@ -1,0 +1,26 @@
+name: xb-bigwrite
+on:
+  workflow_dispatch:
+jobs:
+  a:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write 2GB file
+        shell: bash
+        run: |
+          df -h . | tail -1
+          start=$(date +%s)
+          dd if=/dev/urandom of=big-2g.bin bs=1m count=2048 2>&1 | tail -1
+          echo "wrote in $(( $(date +%s) - start ))s"
+          ls -lh big-2g.bin
+  b:
+    needs: a
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check big file arrived
+        shell: bash
+        run: |
+          ls -lh big-2g.bin 2>/dev/null || echo "big-2g.bin missing"
+          du -sh . | tail -1
