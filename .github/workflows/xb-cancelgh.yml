@@ -1,0 +1,17 @@
+name: xb-cancelgh
+on:
+  workflow_dispatch:
+jobs:
+  wait:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - name: Wait to be cancelled
+        shell: bash
+        run: |
+          trap 'echo "got signal $(date +%T)"' TERM INT
+          for i in $(seq 1 24); do echo "tick $i $(date +%T)"; sleep 10; done
+      - name: Always step
+        if: always()
+        shell: bash
+        run: echo "cleanup ran $(date +%T)"
