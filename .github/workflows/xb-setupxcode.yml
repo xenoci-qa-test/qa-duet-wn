@@ -1,11 +1,14 @@
 name: xb-setupxcode
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  x:
+  xcode:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '26.2'
-      - run: echo "T selected=$(xcode-select -p) version=$(xcodebuild -version | tr '\n' ' ')"
+      - name: Which Xcode
+        shell: bash
+        run: xcodebuild -version; xcode-select -p
