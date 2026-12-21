@@ -1,0 +1,21 @@
+name: xb-swiftpkg
+on:
+  workflow_dispatch:
+jobs:
+  pkg:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: Build and test a small package
+        shell: bash
+        run: |
+          mkdir -p QAPkg && cd QAPkg
+          if [ ! -f Package.swift ]; then
+            swift package init --type library --name QAPkg
+            echo "made new package"
+          else
+            echo "package already here"
+          fi
+          ls -d .build 2>/dev/null && du -sh .build || echo "no .build yet"
+          s=$(date +%s); swift build 2>&1 | tail -3; echo "build ${{ github.run_id }} took $(( $(date +%s) - s ))s"
+          s=$(date +%s); swift test 2>&1 | tail -5; echo "test took $(( $(date +%s) - s ))s"
