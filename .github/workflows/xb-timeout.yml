@@ -2,13 +2,14 @@ name: xb-timeout
 on:
   workflow_dispatch:
 jobs:
-  timeout:
+  slow:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 1
+    timeout-minutes: 2
     steps:
-      - name: Write a marker, then run past the one-minute timeout
+      - name: Wait longer than the job limit
         shell: bash
         run: |
-          date -u +%H:%M:%S > timeout-mark.txt
-          echo "mark $(cat timeout-mark.txt)"
-          for i in $(seq 1 12); do echo "tick $i $(date -u +%H:%M:%S)"; sleep 10; done
+          cat timeout-mark.txt 2>/dev/null || echo "no previous timeout mark"
+          echo "written $(date -u +%H:%M:%S)" > timeout-mark.txt
+          for i in $(seq 1 60); do echo "waiting $((i*10))s"; sleep 10; done
+          echo "finished without timeout"
