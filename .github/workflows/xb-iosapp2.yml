@@ -1,0 +1,26 @@
+name: xb-iosapp2
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Clone or update sample app
+        shell: bash
+        run: |
+          if [ -d iosapp/.git ]; then echo "app already here"; else git clone --depth 1 https://github.com/nalexn/clean-architecture-swiftui.git iosapp 2>&1 | tail -1; fi
+          ls -d dd-iosapp 2>/dev/null && du -sh dd-iosapp || echo "no DerivedData yet"
+      - name: Build and test, keep going on test failures
+        shell: bash
+        run: |
+          cd iosapp
+          s=$(date +%s)
+          set +e
+          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath ../dd-iosapp CODE_SIGNING_ALLOWED=NO > ../xcb.log 2>&1
+          code=$?
+          echo "xcodebuild exit $code, took $(( $(date +%s) - s ))s"
+          grep -E "TEST (SUCCEEDED|FAILED)|Executed|failed \(" ../xcb.log | tail -8
+          exit 0
