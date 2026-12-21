@@ -1,0 +1,17 @@
+name: xb-xcodescan
+on:
+  workflow_dispatch:
+jobs:
+  xcode:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Never runs
+        if: false
+        shell: bash
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+        run: xcodebuild -version
+      - name: Default
+        shell: bash
+        run: xcodebuild -version
