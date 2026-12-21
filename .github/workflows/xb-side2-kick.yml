@@ -31,11 +31,11 @@ jobs:
               timeout-minutes: 3
               steps:
                 - run: |
-                    echo "second on $GITHUB_REF_NAME attempt ${{ github.run_attempt }}"
+                    echo "second on $GITHUB_REF_NAME"
                     ls solo-mark-*.txt side-mark-*.txt 2>/dev/null || true
                     echo "side second at $(date -u +%H:%M:%S)" > side-mark-second.txt
           EOF
-          sed -i '' 's/^          //' side2.yml
+          head -3 side2.yml
           B64=$(base64 < side2.yml | tr -d '\n')
           curl -sS -X PUT -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$API/contents/.github/workflows/xb-side2.yml" \
