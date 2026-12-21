@@ -4,18 +4,18 @@ on:
 jobs:
   oom:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
-      - name: Grab real memory step by step
+      - name: Grab random memory step by step
         shell: bash
         run: |
           sysctl -n hw.memsize | awk '{printf "memory %.1f GB\n", $1/1073741824}'
           python3 - <<'EOF'
-          import time
+          import os, time
           blocks = []
-          for i in range(1, 25):
-              blocks.append(bytearray(b"\x01") * (1024 * 1024 * 1024))
-              print(f"held {i} GB", flush=True)
-              time.sleep(0.5)
-          print("held all 24 GB")
+          for i in range(1, 19):
+              s = time.time()
+              blocks.append(bytearray(os.urandom(1024 * 1024 * 1024)))
+              print(f"held {i} GB random, block took {time.time() - s:.1f}s", flush=True)
+          print("held all 18 GB random")
           EOF
