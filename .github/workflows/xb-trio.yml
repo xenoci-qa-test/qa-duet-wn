@@ -1,0 +1,20 @@
+name: xb-trio
+on:
+  workflow_dispatch:
+jobs:
+  trio:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Mark and wait
+        shell: bash
+        run: |
+          echo "trio ${{ matrix.n }} at $(date -u +%H:%M:%S)"
+          cat cancel-mark.txt 2>/dev/null || echo "no cancel mark"
+          ls trio-*.txt 2>/dev/null || echo "no trio marks"
+          echo "trio ${{ matrix.n }}" > trio-${{ matrix.n }}.txt
+          sleep 20
