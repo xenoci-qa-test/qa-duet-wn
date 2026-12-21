@@ -4,13 +4,23 @@ on:
 jobs:
   clean:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: delete many then fail on purpose
+      - name: Remove big file
         shell: bash
         run: |
-          echo "before: $(find many -type f 2>/dev/null | wc -l | tr -d ' ') files"
-          rm -rf many
-          echo "after rm: $(find many -type f 2>/dev/null | wc -l | tr -d ' ') files"
-          echo "failing on purpose so the delete should be dropped"
-          exit 2
+          rm -f big-2g.bin
+          du -sh . | tail -1
+  fail:
+    needs: clean
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fake failing test
+        shell: bash
+        run: |
+          echo "Test Case '-[AppTests.LoginTests testWrongPassword]' started."
+          echo "/Users/admin/work/AppTests/LoginTests.swift:42: error: -[AppTests.LoginTests testWrongPassword] : XCTAssertEqual failed: (\"401\") is not equal to (\"200\")"
+          echo "Test Case '-[AppTests.LoginTests testWrongPassword]' failed (0.012 seconds)."
+          echo "** TEST FAILED **"
+          exit 65
