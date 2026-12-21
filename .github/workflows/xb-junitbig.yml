@@ -1,0 +1,27 @@
+name: xb-junitbig
+on:
+  workflow_dispatch:
+jobs:
+  junit:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write junit file
+        shell: bash
+        run: |
+          mkdir -p reports
+          python3 - <<'EOF'
+          cases = []
+          for i in range(300):
+              name = f"testCase{i:03d}"
+              if i in (17, 150, 299):
+                  cases.append(f'<testcase classname="Big.Suite" name="{name}" file="Tests/Big/Suite.swift" line="{i+10}" time="0.01"><failure message="expected {i} got {i+1}">Suite.swift:{i+10}: expected {i} got {i+1}</failure></testcase>')
+              elif i in (5, 6):
+                  cases.append(f'<testcase classname="Big.Suite" name="{name}" time="0"><skipped message="not on this OS"/></testcase>')
+              else:
+                  cases.append(f'<testcase classname="Big.Suite" name="{name}" time="0.01"/>')
+          xml = '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites><testsuite name="Big" tests="300" failures="3" skipped="2">' + "".join(cases) + '</testsuite></testsuites>\n'
+          open("reports/junit.xml", "w").write(xml)
+          print("wrote", len(xml), "bytes")
+          EOF
+          echo "step exits 0 on purpose"
