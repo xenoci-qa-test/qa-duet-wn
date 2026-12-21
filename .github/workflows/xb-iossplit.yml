@@ -1,0 +1,31 @@
+name: xb-iossplit
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Build for testing
+        shell: bash
+        run: |
+          cd iosapp
+          s=$(date +%s)
+          xcodebuild build-for-testing -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath ../dd-iosapp CODE_SIGNING_ALLOWED=NO > ../bft.log 2>&1
+          echo "build-for-testing exit $?, took $(( $(date +%s) - s ))s"
+          grep -c "^SwiftCompile\|^CompileSwift" ../bft.log || true
+          tail -2 ../bft.log
+      - name: Test without building
+        shell: bash
+        run: |
+          cd iosapp
+          s=$(date +%s)
+          set +e
+          xcodebuild test-without-building -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath ../dd-iosapp > ../twb.log 2>&1
+          echo "test-without-building exit $?, took $(( $(date +%s) - s ))s"
+          grep -E "TEST (SUCCEEDED|FAILED)|failed \(" ../twb.log | tail -6
+          exit 0
