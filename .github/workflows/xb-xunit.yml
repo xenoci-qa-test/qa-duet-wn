@@ -1,19 +1,35 @@
 name: xb-xunit
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  x:
+  test:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: swift test with xunit report
+      - name: Make package
         shell: bash
         run: |
-          cd tp4 || { echo "tp4 missing"; exit 1; }
-          s=$(date +%s)
-          swift test --parallel --xunit-output ../xunit.xml
-          echo "swift test $(( $(date +%s)-s ))s"
-          ls -l ../xunit*.xml
-          grep -o 'tests="[0-9]*"\|failures="[0-9]*"' ../xunit.xml | head -n 4
+          rm -rf tf && mkdir -p tf/Sources/TF tf/Tests/TFTests && cd tf
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "TF",
+            targets: [.target(name: "TF"), .testTarget(name: "TFTests", dependencies: ["TF"])])
+          EOF
+          echo 'public func sum2(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/TF/TF.swift
+          cat > Tests/TFTests/TFTests.swift <<'EOF'
+          import XCTest
+          @testable import TF
+          final class TFTests: XCTestCase {
+            func testSumPasses() { XCTAssertEqual(TF.sum2(2, 2), 4) }
+            func testSumFailsOnPurpose() { XCTAssertEqual(TF.sum2(2, 2), 5, "failing on purpose") }
+            func testSkipped() throws { throw XCTSkip("skipped on purpose") }
+          }
+          EOF
+      - name: Test with xunit
+        shell: bash
+        run: cd tf && swift test --xunit-output results.xml
+      - name: Show results file
+        if: always()
+        shell: bash
+        run: ls -l tf/results*.xml && head -c 800 tf/results.xml
