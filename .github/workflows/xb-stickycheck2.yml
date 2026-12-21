@@ -1,0 +1,22 @@
+name: xb-stickycheck2
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check marker inside workspace
+        shell: bash
+        run: |
+          echo "workspace $GITHUB_WORKSPACE"
+          ls -la "$GITHUB_WORKSPACE" | head -20
+          M="$GITHUB_WORKSPACE/.xb-sticky-marker2.txt"
+          if [ -f "$M" ]; then
+            echo "reused marker: $(cat "$M")"
+            date -u +%FT%TZ-run-${GITHUB_RUN_ID} > "$M"
+            exit 0
+          fi
+          date -u +%FT%TZ-run-${GITHUB_RUN_ID} > "$M"
+          echo "no marker, created one"
+          exit 7
