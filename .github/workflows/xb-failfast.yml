@@ -1,19 +1,19 @@
 name: xb-failfast
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  m:
+  ff:
     strategy:
       fail-fast: true
       matrix:
         n: [1, 2, 3]
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: one fails fast, others wait
+      - name: One fails early, others sleep
         shell: bash
         run: |
-          echo "job ${{ matrix.n }} start $(date -u +%H:%M:%S) runner=$RUNNER_NAME"
-          echo "ff-${{ matrix.n }}" > "ff-${{ matrix.n }}.txt"
-          if [ "${{ matrix.n }}" = "1" ]; then sleep 5; echo "failing on purpose"; exit 4; fi
-          sleep 90
-          echo "job ${{ matrix.n }} not cancelled $(date -u +%H:%M:%S)"
+          echo "ff ${{ matrix.n }} start $(date -u +%H:%M:%S)"
+          if [ "${{ matrix.n }}" = "1" ]; then sleep 5; echo "ff 1 failing on purpose"; exit 2; fi
+          sleep 60
+          echo "ff ${{ matrix.n }} done"
