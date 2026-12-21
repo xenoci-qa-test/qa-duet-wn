@@ -1,0 +1,19 @@
+name: xb-always
+on:
+  workflow_dispatch:
+jobs:
+  steps:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail on purpose
+        shell: bash
+        run: |
+          echo "failing at $(date -u +%H:%M:%S)"
+          exit 3
+      - name: Cleanup that always runs
+        if: always()
+        shell: bash
+        run: |
+          echo "cleanup ran at $(date -u +%H:%M:%S)"
+          echo "always $(date -u +%H:%M:%S)" > always-mark.txt
