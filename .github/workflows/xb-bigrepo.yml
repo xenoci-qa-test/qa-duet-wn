@@ -2,20 +2,26 @@ name: xb-bigrepo
 on:
   workflow_dispatch:
 jobs:
-  big:
+  clone:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
-      - name: Clone or update swift-syntax
+      - name: Clone big public repo
         shell: bash
         run: |
-          s=$(date +%s)
-          if [ -d big-syntax/.git ]; then
-            git -C big-syntax fetch --depth 1 origin main 2>&1 | tail -2
-            echo "fetched in $(( $(date +%s) - s ))s"
+          set -e
+          echo "start $(date +%T)"
+          df -h . | tail -1
+          if [ -d bigrepo/.git ]; then
+            echo "existing clone found, fetching"
+            T0=$(date +%s); git -C bigrepo fetch --quiet origin; T1=$(date +%s)
+            echo "fetch took $((T1-T0))s"
           else
-            git clone --depth 1 https://github.com/swiftlang/swift-syntax.git big-syntax 2>&1 | tail -2
-            echo "cloned in $(( $(date +%s) - s ))s"
+            T0=$(date +%s); git clone --quiet https://github.com/wikimedia/wikipedia-ios.git bigrepo; T1=$(date +%s)
+            echo "clone took $((T1-T0))s"
           fi
-          du -sh big-syntax | tail -1
-          git -C big-syntax log -1 --format=%h
+          du -sh bigrepo
+          git -C bigrepo rev-list --count HEAD
+          xcodebuild -list -project bigrepo/Wikipedia.xcodeproj | head -20 || true
+          df -h . | tail -1
+          echo "end $(date +%T)"
