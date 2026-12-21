@@ -1,0 +1,14 @@
+name: xb-attempt
+on:
+  workflow_dispatch:
+jobs:
+  attempt:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fail first, pass on rerun
+        shell: bash
+        run: |
+          echo "attempt ${GITHUB_RUN_ATTEMPT}" | tee -a attempt-mark.txt
+          if [ "${GITHUB_RUN_ATTEMPT}" = "1" ]; then echo "first attempt fails on purpose"; exit 1; fi
+          echo "rerun passed"
