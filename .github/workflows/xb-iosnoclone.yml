@@ -1,0 +1,28 @@
+name: xb-iosnoclone
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Boot simulator first
+        shell: bash
+        run: |
+          s=$(date +%s)
+          xcrun simctl boot "iPhone 17" 2>&1 | tail -1 || true
+          xcrun simctl bootstatus "iPhone 17" -b > /dev/null 2>&1
+          echo "boot took $(( $(date +%s) - s ))s"
+      - name: Test one class without clones
+        shell: bash
+        run: |
+          cd iosapp
+          s=$(date +%s)
+          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -derivedDataPath ../dd-iosapp -only-testing:UnitTests/ImageViewTests \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > ../noclone.log 2>&1
+          code=$?
+          echo "xcodebuild exit $code, took $(( $(date +%s) - s ))s"
+          grep -E "TEST (SUCCEEDED|FAILED)|passed on" ../noclone.log | tail -3
+          exit $code
