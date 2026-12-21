@@ -1,0 +1,11 @@
+name: xb-badcontainer
+on:
+  workflow_dispatch:
+jobs:
+  boxed:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    container: alpine:3.20
+    steps:
+      - name: Never reached
+        run: echo "should not run"
