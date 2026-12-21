@@ -1,0 +1,15 @@
+name: xb-xcfail
+on:
+  workflow_dispatch:
+jobs:
+  xc:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Run the failing tests with xcodebuild on an iOS simulator
+        shell: bash
+        run: |
+          cd tpkg 2>/dev/null || { echo "tpkg missing"; exit 1; }
+          xcrun simctl list devices available | grep -m1 "iPhone" || true
+          xcodebuild test -scheme TPkg -destination "platform=iOS Simulator,name=iPhone 17" 2>&1 | tail -40
+          exit ${PIPESTATUS[0]}
