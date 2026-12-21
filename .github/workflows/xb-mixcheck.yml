@@ -1,0 +1,14 @@
+name: xb-mixcheck
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: List marks
+        shell: bash
+        run: |
+          for f in mixpair-good.txt mixpair-bad.txt regen-mark.txt; do
+            if [ -f "$f" ]; then echo "$f: $(cat "$f" | tail -1)"; else echo "$f: missing"; fi
+          done
