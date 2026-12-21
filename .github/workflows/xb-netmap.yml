@@ -1,0 +1,16 @@
+name: xb-netmap
+on:
+  workflow_dispatch:
+jobs:
+  net:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Proxy vs direct
+        shell: bash
+        run: |
+          t() { s=$(date +%s); "$@" >/dev/null 2>&1 && r=ok || r=fail; echo "$r $(( $(date +%s) - s ))s : ${*: -1}"; }
+          t curl -sS -m 8 -o /dev/null https://www.apple.com
+          t curl -sS -m 8 -o /dev/null --noproxy '*' https://www.apple.com
+          t git ls-remote https://github.com/apple/swift-nio.git HEAD
+          t nc -z -G 3 -w 3 github.com 22
