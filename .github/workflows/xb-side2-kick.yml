@@ -1,0 +1,45 @@
+name: xb-side2-kick
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: write
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Put xb-side2.yml on xb-side and dispatch it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          API="https://api.github.com/repos/${{ github.repository }}"
+          cat > side2.yml <<'EOF'
+          name: xb-side2
+          on:
+            workflow_dispatch:
+          jobs:
+            first:
+              runs-on: xenobox-macos-latest
+              timeout-minutes: 3
+              steps:
+                - run: echo "first on $GITHUB_REF_NAME"; sleep 20
+            second:
+              needs: first
+              runs-on: xenobox-macos-latest
+              timeout-minutes: 3
+              steps:
+                - run: |
+                    echo "second on $GITHUB_REF_NAME attempt ${{ github.run_attempt }}"
+                    ls solo-mark-*.txt side-mark-*.txt 2>/dev/null || true
+                    echo "side second at $(date -u +%H:%M:%S)" > side-mark-second.txt
+          EOF
+          sed -i '' 's/^          //' side2.yml
+          B64=$(base64 < side2.yml | tr -d '\n')
+          curl -sS -X PUT -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/contents/.github/workflows/xb-side2.yml" \
+            -d "{\"message\":\"add xb-side2\",\"branch\":\"xb-side\",\"content\":\"$B64\"}" -o /dev/null -w "put HTTP %{http_code}\n"
+          sleep 5
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$API/actions/workflows/xb-side2.yml/dispatches" -d '{"ref":"xb-side"}' -w "dispatch HTTP %{http_code}\n"
