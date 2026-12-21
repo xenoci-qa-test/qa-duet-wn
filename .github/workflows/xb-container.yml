@@ -1,11 +1,11 @@
 name: xb-container
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  k:
+  boxed:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    container:
-      image: alpine:3.20
+    timeout-minutes: 3
+    container: ubuntu:24.04
     steps:
-      - name: this should not run on macOS
-        run: echo "inside container"
+      - name: Where am I
+        run: uname -a
