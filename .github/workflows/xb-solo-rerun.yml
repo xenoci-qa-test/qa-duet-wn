@@ -1,0 +1,20 @@
+name: xb-solo-rerun
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Re-run latest xb-solo run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RID=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/xb-solo.yml/runs?per_page=1" | jq -r '.workflow_runs[0].id')
+          echo "latest xb-solo run: $RID"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/$RID/rerun" -w "\nHTTP %{http_code}\n"
