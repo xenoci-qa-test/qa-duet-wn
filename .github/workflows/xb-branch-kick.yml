@@ -1,0 +1,23 @@
+name: xb-branch-kick
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: write
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Create xb-side branch and dispatch xb-solo there
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          API="https://api.github.com/repos/${{ github.repository }}"
+          H=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          curl -sS -X POST "${H[@]}" "$API/git/refs" \
+            -d "{\"ref\":\"refs/heads/xb-side\",\"sha\":\"${{ github.sha }}\"}" -w "\ncreate ref HTTP %{http_code}\n"
+          sleep 3
+          curl -sS -X POST "${H[@]}" "$API/actions/workflows/xb-solo.yml/dispatches" \
+            -d '{"ref":"xb-side"}' -w "\ndispatch HTTP %{http_code}\n"
