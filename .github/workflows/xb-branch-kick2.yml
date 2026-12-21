@@ -1,0 +1,20 @@
+name: xb-branch-kick2
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Dispatch xb-solo on xb-side, then fail so no disk save
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/xb-solo.yml/dispatches" \
+            -d '{"ref":"xb-side"}' -w "\ndispatch HTTP %{http_code}\n"
+          echo "failing on purpose so this job does not save the disk"
+          exit 1
