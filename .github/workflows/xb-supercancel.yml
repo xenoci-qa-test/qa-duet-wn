@@ -1,0 +1,18 @@
+name: xb-supercancel
+on:
+  workflow_dispatch:
+concurrency:
+  group: xb-supercancel
+  cancel-in-progress: true
+jobs:
+  long:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Mark and sleep
+        shell: bash
+        run: |
+          cat supercancel-mark.txt 2>/dev/null || echo "no supercancel mark"
+          echo "supercancel run ${{ github.run_id }} at $(date -u +%H:%M:%S)" > supercancel-mark.txt
+          sleep 60
+          echo "finished sleeping"
