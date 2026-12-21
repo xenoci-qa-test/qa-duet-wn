@@ -1,0 +1,27 @@
+name: xb-iosprobe
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Xcode and simulators
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | head -20
+          xcrun simctl list devices available | grep -E "iPhone" | head -5
+      - name: Build tiny Swift package for iOS simulator
+        shell: bash
+        run: |
+          rm -rf ip && mkdir -p ip/Sources/IP && cd ip
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "IP", platforms: [.iOS(.v17)], targets: [.target(name: "IP")])
+          EOF
+          echo 'public struct IP { public init() {} public var hi: String { "hi" } }' > Sources/IP/IP.swift
+          start=$(date +%s)
+          xcodebuild -scheme IP -destination 'generic/platform=iOS Simulator' build -quiet
+          echo "ios build seconds: $(( $(date +%s) - start ))"
