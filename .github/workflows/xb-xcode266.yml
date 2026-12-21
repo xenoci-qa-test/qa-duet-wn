@@ -1,0 +1,24 @@
+name: xb-xcode266
+on:
+  workflow_dispatch:
+jobs:
+  xcode:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Installed Xcodes
+        shell: bash
+        run: ls -d /Applications/Xcode*.app
+      - name: Pick 26.6 with DEVELOPER_DIR
+        shell: bash
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+        run: xcodebuild -version
+      - name: Pick 26.2 with DEVELOPER_DIR
+        shell: bash
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+        run: xcodebuild -version
+      - name: Default
+        shell: bash
+        run: xcodebuild -version
