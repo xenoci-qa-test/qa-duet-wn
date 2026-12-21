@@ -1,26 +1,22 @@
 name: xb-bigdisk
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  write:
+  big:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - run: |
-          echo "BD write start $(date -u +%T) | free $(df -h . | tail -1 | awk '{print $4}')"
-          mkfile -n 1g big.bin
-          echo "BD write made $(ls -lh big.bin | awk '{print $5}') $(date -u +%T)"
-  read:
-    needs: write
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          clean: false
-      - run: |
-          echo "BD read start $(date -u +%T) | big $(ls -lh big.bin 2>&1 | awk '{print $5}')"
-          rm -f big.bin
-          echo "BD read removed $(date -u +%T)"
+      - name: Create or reuse big file
+        shell: bash
+        run: |
+          echo "pwd $(pwd) start $(date +%T)"
+          df -h . | tail -1
+          if [ -f big.bin ]; then
+            echo "reused $(stat -f %z big.bin) bytes, made $(cat big.stamp)"
+          else
+            dd if=/dev/urandom of=big.bin bs=1m count=1536
+            date -u +%FT%TZ > big.stamp
+            echo "created $(stat -f %z big.bin) bytes"
+          fi
+          df -h . | tail -1
+          echo "end $(date +%T)"
