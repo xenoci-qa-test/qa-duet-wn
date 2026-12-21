@@ -1,0 +1,25 @@
+name: xb-ioswarm
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Boot simulator
+        shell: bash
+        run: |
+          xcrun simctl boot "iPhone 17" 2>&1 | tail -1 || true
+          xcrun simctl bootstatus "iPhone 17" -b > /dev/null 2>&1
+      - name: Test twice in a row
+        shell: bash
+        run: |
+          cd iosapp
+          for n in 1 2; do
+            s=$(date +%s)
+            xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+              -destination 'platform=iOS Simulator,name=iPhone 17' \
+              -derivedDataPath ../dd-iosapp -only-testing:UnitTests/ImageViewTests \
+              -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > ../warm$n.log 2>&1
+            echo "round $n exit $?, took $(( $(date +%s) - s ))s"
+          done
