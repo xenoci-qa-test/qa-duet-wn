@@ -1,0 +1,12 @@
+name: xb-stopme
+on:
+  workflow_dispatch:
+jobs:
+  wait:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - name: Long wait
+        shell: bash
+        run: |
+          for i in $(seq 1 24); do echo "tick $i $(date +%T)"; sleep 10; done
