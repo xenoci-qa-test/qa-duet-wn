@@ -1,0 +1,18 @@
+name: xb-parallel
+on:
+  workflow_dispatch:
+jobs:
+  par:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - name: Report runner
+        shell: bash
+        run: |
+          echo "slot ${{ matrix.n }} start $(date -u +%T) host $(hostname) runner $RUNNER_NAME"
+          sleep 30
+          echo "slot ${{ matrix.n }} end $(date -u +%T)"
