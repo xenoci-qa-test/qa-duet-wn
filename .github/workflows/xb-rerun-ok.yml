@@ -1,0 +1,20 @@
+name: xb-rerun-ok
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Re-run a successful xb-chain5 run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/runs/50720581101/rerun")
+          echo "rerun HTTP $code"
+          if [ "$code" != "201" ]; then exit 1; fi
