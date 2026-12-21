@@ -1,0 +1,20 @@
+name: xb-matrixfail
+on:
+  workflow_dispatch:
+jobs:
+  m:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - name: Write mark, fail n=1
+        shell: bash
+        run: |
+          ls matrix-mark-*.txt fail-mark-*.txt 2>/dev/null || echo "no marks"
+          echo "job ${{ matrix.n }} at $(date -u +%H:%M:%S)" > fail-mark-${{ matrix.n }}.txt
+          sleep 15
+          if [ "${{ matrix.n }}" = "1" ]; then echo "failing on purpose"; exit 1; fi
+          ls fail-mark-*.txt
