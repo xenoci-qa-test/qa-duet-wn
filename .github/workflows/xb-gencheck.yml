@@ -1,0 +1,14 @@
+name: xb-gencheck
+on:
+  workflow_dispatch:
+jobs:
+  gen:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check marks are still there
+        shell: bash
+        run: |
+          for f in chain5.txt supercancel-mark.txt softfail-mark.txt queue-mark.txt; do
+            if [ -f "$f" ]; then echo "$f: $(tail -1 "$f")"; else echo "$f: missing"; fi
+          done
