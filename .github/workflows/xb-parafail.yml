@@ -1,0 +1,25 @@
+name: xb-parafail
+on:
+  workflow_dispatch:
+jobs:
+  ok:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - name: Pass
+        shell: bash
+        run: |
+          echo "ok start $(date +%T) $(hostname)"
+          sleep 30
+          echo "ok end $(date +%T)"
+  bad:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 6
+    steps:
+      - name: Fail on purpose
+        shell: bash
+        run: |
+          echo "bad start $(date +%T) $(hostname)"
+          sleep 20
+          echo "intentional failure" >&2
+          exit 3
