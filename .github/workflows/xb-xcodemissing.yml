@@ -1,0 +1,19 @@
+name: xb-xcodemissing
+on:
+  workflow_dispatch:
+jobs:
+  xcode:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Default first
+        shell: bash
+        run: xcodebuild -version
+      - name: Pick missing 26.2
+        shell: bash
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+        run: xcodebuild -version
+      - name: Default after
+        shell: bash
+        run: xcodebuild -version; xcode-select -p
