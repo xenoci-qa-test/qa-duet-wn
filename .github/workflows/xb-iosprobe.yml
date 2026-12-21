@@ -22,8 +22,12 @@ jobs:
             products: [.library(name: "IP", targets: ["IP"])],
             targets: [.target(name: "IP")])
           EOF
-          echo 'public struct IP { public init() {} public var hi: String { "hi" } }' > Sources/IP/IP.swift
-          xcodebuild -list
+          cat > Sources/IP/IP.swift <<'EOF'
+          public struct IP {
+            public init() {}
+            public var hi: String { "hi" }
+          }
+          EOF
           start=$(date +%s)
           xcodebuild -scheme IP -destination 'generic/platform=iOS Simulator' build -quiet
           echo "ios build seconds: $(( $(date +%s) - start ))"
