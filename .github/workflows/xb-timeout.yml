@@ -4,12 +4,11 @@ on:
 jobs:
   slow:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 2
+    timeout-minutes: 1
     steps:
-      - name: Wait longer than the job limit
+      - name: Sleep past the timeout
         shell: bash
         run: |
-          cat timeout-mark.txt 2>/dev/null || echo "no previous timeout mark"
-          echo "written $(date -u +%H:%M:%S)" > timeout-mark.txt
-          for i in $(seq 1 60); do echo "waiting $((i*10))s"; sleep 10; done
-          echo "finished without timeout"
+          echo "timeout test at $(date -u +%H:%M:%S)" > timeout-mark.txt
+          sleep 90
+          echo "should not reach here"
