@@ -2,14 +2,14 @@ name: xb-compilefail
 on:
   workflow_dispatch:
 jobs:
-  broken:
+  build:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: Build a package with a compile error
+      - name: Build with a compile error
         shell: bash
         run: |
-          rm -rf badpkg && mkdir badpkg && cd badpkg
-          swift package init --type library --name BadPkg >/dev/null
-          printf 'public func broken() -> Int {\n    return "not an int"\n}\n' > Sources/BadPkg/Broken.swift
+          rm -rf xbcf && mkdir xbcf && cd xbcf
+          swift package init --type library --name XBCF
+          printf '%s\n' 'public func broken() -> Int {' '  let x: Int = "not a number"' '  return x' '}' > Sources/XBCF/XBCF.swift
           swift build
