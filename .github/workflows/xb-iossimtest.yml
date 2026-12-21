@@ -1,0 +1,40 @@
+name: xb-iossimtest
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Make package with tests
+        shell: bash
+        run: |
+          rm -rf it && mkdir -p it/Sources/IT it/Tests/ITTests && cd it
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "IT", platforms: [.iOS(.v17)],
+            products: [.library(name: "IT", targets: ["IT"])],
+            targets: [.target(name: "IT"), .testTarget(name: "ITTests", dependencies: ["IT"])])
+          EOF
+          cat > Sources/IT/IT.swift <<'EOF'
+          public func twice(_ x: Int) -> Int {
+            x * 2
+          }
+          EOF
+          cat > Tests/ITTests/ITTests.swift <<'EOF'
+          import XCTest
+          @testable import IT
+          final class ITTests: XCTestCase {
+            func testTwice() {
+              XCTAssertEqual(IT.twice(3), 6)
+            }
+          }
+          EOF
+      - name: Test on iPhone 17 simulator
+        shell: bash
+        run: |
+          cd it
+          start=$(date +%s)
+          xcodebuild test -scheme IT -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -resultBundlePath TestResults.xcresult -quiet
+          echo "ios test seconds: $(( $(date +%s) - start ))"
