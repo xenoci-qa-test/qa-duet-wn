@@ -1,0 +1,27 @@
+name: xb-queue-kick
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+concurrency:
+  group: xb-queue-disk
+  cancel-in-progress: false
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Leave kick mark and dispatch xb-queue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "queue run kick ${{ github.run_id }} at $(date -u +%H:%M:%S)" > queue-mark.txt
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/xb-queue.yml/dispatches" \
+            -d '{"ref":"main"}')
+          echo "dispatch HTTP $code"
+          [ "$code" = "204" ] || exit 1
+          sleep 10
+          echo "kick done at $(date -u +%H:%M:%S)"
