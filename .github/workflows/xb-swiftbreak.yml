@@ -1,0 +1,20 @@
+name: xb-swiftbreak
+on:
+  workflow_dispatch:
+jobs:
+  broken:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Build a package with a type error
+        shell: bash
+        run: |
+          rm -rf BrokenPkg && mkdir BrokenPkg && cd BrokenPkg
+          swift package init --type library --name BrokenPkg > /dev/null
+          cat > Sources/BrokenPkg/Bad.swift <<'EOF'
+          public func answer() -> Int {
+              let s: String = 42
+              return s
+          }
+          EOF
+          swift build
