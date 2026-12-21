@@ -1,0 +1,16 @@
+name: xb-envprobe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Look for disk mode hints
+        shell: bash
+        run: |
+          env | sort | grep -iE "xeno|sticky|disk|runner_" | while IFS='=' read -r k v; do
+            if echo "$k" | grep -qiE "token|key|secret|pass"; then echo "$k=(hidden)"; else echo "$k=${v:0:40}"; fi
+          done
+          mount | grep -i xenoci || echo "no xenoci mount line"
+          ls -la /Users/admin/.xenoci-disk 2>/dev/null | head -10 || echo "no .xenoci-disk listing"
