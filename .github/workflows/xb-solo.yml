@@ -6,9 +6,10 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: Write solo mark with attempt
+      - name: Write solo mark with ref and attempt
         shell: bash
         run: |
+          echo "ref=${GITHUB_REF} attempt=${{ github.run_attempt }}"
           ls solo-mark-*.txt 2>/dev/null || echo "no solo marks"
-          echo "run ${{ github.run_id }} attempt ${{ github.run_attempt }} at $(date -u +%H:%M:%S)" > solo-mark-${{ github.run_attempt }}.txt
+          echo "ref ${GITHUB_REF_NAME} run ${{ github.run_id }} attempt ${{ github.run_attempt }}" > solo-mark-${GITHUB_REF_NAME}.txt
           ls solo-mark-*.txt
