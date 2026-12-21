@@ -1,0 +1,19 @@
+name: xb-mixpair
+on:
+  workflow_dispatch:
+jobs:
+  pair:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [good, bad]
+    steps:
+      - name: Write mark
+        shell: bash
+        run: |
+          echo "before:"; ls mixpair-*.txt 2>/dev/null || echo "none"
+          echo "${{ matrix.side }} ${GITHUB_RUN_ID}" > "mixpair-${{ matrix.side }}.txt"
+          sleep 20
+          if [ "${{ matrix.side }}" = bad ]; then echo "failing on purpose"; exit 1; fi
