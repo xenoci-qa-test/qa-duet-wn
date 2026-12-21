@@ -6,9 +6,12 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 1
     steps:
-      - name: Sleep past the timeout
+      - name: Sleep past the limit
         shell: bash
         run: |
-          echo "timeout test at $(date -u +%H:%M:%S)" > timeout-mark.txt
-          sleep 90
-          echo "should not reach here"
+          trap 'echo "got signal $(date +%T)"' TERM INT
+          for i in $(seq 1 18); do echo "tick $i $(date +%T)"; sleep 10; done
+      - name: Always step
+        if: always()
+        shell: bash
+        run: echo "cleanup ran $(date +%T)"
