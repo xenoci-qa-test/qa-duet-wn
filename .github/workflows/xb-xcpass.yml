@@ -1,0 +1,22 @@
+name: xb-xcpass
+on:
+  workflow_dispatch:
+jobs:
+  xc:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Passing test with Xcode defaults
+        shell: bash
+        run: |
+          rm -rf xcpkg && mkdir xcpkg && cd xcpkg
+          swift package init --type library --name XcPkg >/dev/null
+          mkdir -p Tests/XcPkgTests
+          printf 'import XCTest\nfinal class MathTests: XCTestCase {\n    func testAddsUp() {\n        XCTAssertEqual(1 + 1, 2)\n    }\n}\n' > Tests/XcPkgTests/XcPkgTests.swift
+          s=$(date +%s)
+          set +e
+          xcodebuild test -scheme XcPkg -destination "platform=iOS Simulator,name=iPhone 17" > xc.log 2>&1
+          code=$?
+          grep -E "Test Case|Executed|TEST|diagnostics" xc.log
+          echo "xcodebuild took $(( $(date +%s) - s ))s, exit $code"
+          exit $code
