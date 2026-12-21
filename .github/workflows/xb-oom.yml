@@ -1,22 +1,21 @@
 name: xb-oom
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
   oom:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 6
+    timeout-minutes: 4
     steps:
-      - name: eat memory
+      - name: Grab memory step by step
+        shell: bash
         run: |
-          echo "T mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) start=$(date -u +%H:%M:%S)"
-          python3 -c "
-          import os, time
-          blob = os.urandom(1024*1024*1024)
-          chunks = []
-          for i in range(30):
-              chunks.append(bytearray(blob))
-              print('T allocated_gb', i+1, time.strftime('%H:%M:%S'), flush=True)
-          time.sleep(5)
-          "
-      - name: after
-        if: always()
-        run: echo "T after $(date -u +%H:%M:%S) swap=$(sysctl -n vm.swapusage | tr -s ' ')"
+          sysctl -n hw.memsize | awk '{printf "memory %.1f GB\n", $1/1073741824}'
+          python3 - <<'EOF'
+          import time
+          blocks = []
+          for i in range(1, 17):
+              blocks.append(bytearray(512 * 1024 * 1024))
+              print(f"held {i * 0.5:.1f} GB", flush=True)
+              time.sleep(1)
+          print("held all 8 GB")
+          EOF
