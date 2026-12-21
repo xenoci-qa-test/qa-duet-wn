@@ -4,18 +4,23 @@ on:
 jobs:
   soft:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: check previous soft marker
+      - name: Write a build mark
         shell: bash
-        run: |
-          if [ -f xb-softmark.txt ]; then echo "soft marker KEPT, made $(cat xb-softmark.txt)"; else echo "soft marker missing"; fi
-      - name: write marker then fail (allowed)
+        run: echo "softfail build ${{ github.run_id }} $(date -u +%H:%M:%S)" > softfail-mark.txt
+      - name: Failing test allowed to fail
         continue-on-error: true
         shell: bash
         run: |
-          date -u +%H:%M:%S > xb-softmark.txt
-          echo "wrote soft marker, now failing on purpose"
-          exit 5
-      - name: after failure
-        run: echo "job continues after allowed failure"
+          echo "** TEST FAILED **"
+          exit 65
+  check:
+    needs: soft
+    if: always()
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read the mark
+        shell: bash
+        run: cat softfail-mark.txt 2>/dev/null || echo "softfail mark missing"
