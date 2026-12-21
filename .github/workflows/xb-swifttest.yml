@@ -6,31 +6,26 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Make package and test
+      - name: Make a tiny package
         shell: bash
         run: |
-          set -e
-          mkdir -p pkg && cd pkg
-          rm -rf Sources Tests Package.swift
-          mkdir -p Sources/Calc Tests/CalcTests
-          cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(name: "Calc",
-            targets: [.target(name: "Calc"),
-                      .testTarget(name: "CalcTests", dependencies: ["Calc"])])
-          EOF
-          cat > Sources/Calc/Calc.swift <<'EOF'
+          rm -rf xbpkg && mkdir xbpkg && cd xbpkg
+          swift package init --type library --name XBPkg
+          cat > Sources/XBPkg/XBPkg.swift <<'EOF'
           public func add(_ a: Int, _ b: Int) -> Int { a + b }
           EOF
-          cat > Tests/CalcTests/CalcTests.swift <<'EOF'
+          rm -rf Tests/XBPkgTests && mkdir -p Tests/XBPkgTests
+          cat > Tests/XBPkgTests/XBPkgTests.swift <<'EOF'
           import XCTest
-          @testable import Calc
-          final class CalcTests: XCTestCase {
-            func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
-            func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intentional") }
+          @testable import XBPkg
+          final class XBPkgTests: XCTestCase {
+              func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
+              func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intended failure") }
           }
           EOF
-          swift --version
-          swift build
-          swift test
+      - name: Build
+        shell: bash
+        run: cd xbpkg && swift build
+      - name: Test
+        shell: bash
+        run: cd xbpkg && swift test
