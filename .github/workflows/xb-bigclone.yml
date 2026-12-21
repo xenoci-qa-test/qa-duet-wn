@@ -2,21 +2,19 @@ name: xb-bigclone
 on:
   workflow_dispatch:
 jobs:
-  bigclone:
+  clone:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Clone a public repository with full history into the workspace
+      - name: Full clone or fetch swift-nio
         shell: bash
         run: |
-          df -h . | tail -1
-          if [ -d big/swift-collections/.git ]; then
-            echo "clone already here"
-            s=$(date +%s); git -C big/swift-collections fetch --quiet origin; echo "fetch took $(( $(date +%s) - s ))s"
+          start=$(date +%s)
+          if [ -d nio/.git ]; then
+            echo "reuse existing clone"; git -C nio fetch --quiet origin
           else
-            mkdir -p big
-            s=$(date +%s); git clone --quiet https://github.com/apple/swift-collections.git big/swift-collections; echo "clone took $(( $(date +%s) - s ))s"
+            git clone --quiet https://github.com/apple/swift-nio.git nio
           fi
-          git -C big/swift-collections rev-list --count HEAD
-          du -sh big/swift-collections
-          df -h . | tail -1
+          echo "git seconds: $(( $(date +%s) - start ))"
+          du -sh nio/.git
+          git -C nio rev-list --count HEAD
