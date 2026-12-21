@@ -2,15 +2,29 @@ name: xb-testfail
 on:
   workflow_dispatch:
 jobs:
-  tests:
+  test:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: Run a package with one failing test
+      - name: Make package
         shell: bash
         run: |
-          rm -rf tpkg && mkdir tpkg && cd tpkg
-          swift package init --type library --name TPkg >/dev/null
-          mkdir -p Tests/TPkgTests
-          printf 'import XCTest\nfinal class MathTests: XCTestCase {\n    func testAddsUp() {\n        XCTAssertEqual(1 + 1, 3, "math is broken on purpose")\n    }\n}\n' > Tests/TPkgTests/TPkgTests.swift
-          swift test
+          rm -rf tf && mkdir -p tf/Sources/TF tf/Tests/TFTests && cd tf
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "TF",
+            targets: [.target(name: "TF"), .testTarget(name: "TFTests", dependencies: ["TF"])])
+          EOF
+          echo 'public func add(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/TF/TF.swift
+          cat > Tests/TFTests/TFTests.swift <<'EOF'
+          import XCTest
+          @testable import TF
+          final class TFTests: XCTestCase {
+            func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
+            func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "failing on purpose") }
+          }
+          EOF
+      - name: Test
+        shell: bash
+        run: cd tf && swift test
