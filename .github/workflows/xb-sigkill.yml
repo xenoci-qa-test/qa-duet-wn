@@ -1,0 +1,15 @@
+name: xb-sigkill
+on:
+  workflow_dispatch:
+jobs:
+  killed:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Kill the step's own shell
+        shell: bash
+        run: |
+          echo "runner $RUNNER_NAME start $(date -u +%T)"
+          echo "XB_BEFORE_KILL"
+          kill -9 $$
+          echo "should not reach here"
