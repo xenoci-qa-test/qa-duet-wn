@@ -2,30 +2,35 @@ name: xb-swifttest
 on:
   workflow_dispatch:
 jobs:
-  test:
+  swift:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Make a tiny package
+      - name: Make a small Swift package
         shell: bash
         run: |
-          rm -rf xbpkg && mkdir xbpkg && cd xbpkg
-          swift package init --type library --name XBPkg
-          cat > Sources/XBPkg/XBPkg.swift <<'EOF'
+          mkdir -p "$RUNNER_TEMP/xbpkg" && cd "$RUNNER_TEMP/xbpkg"
+          swift package init --type library --name XBMath --enable-xctest --disable-swift-testing
+          cat > Sources/XBMath/XBMath.swift <<'EOF'
           public func add(_ a: Int, _ b: Int) -> Int { a + b }
           EOF
-          rm -rf Tests/XBPkgTests && mkdir -p Tests/XBPkgTests
-          cat > Tests/XBPkgTests/XBPkgTests.swift <<'EOF'
+          cat > Tests/XBMathTests/XBMathTests.swift <<'EOF'
           import XCTest
-          @testable import XBPkg
-          final class XBPkgTests: XCTestCase {
+          @testable import XBMath
+          final class XBMathTests: XCTestCase {
               func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }
-              func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intended failure") }
+              func testAddZeroPasses() { XCTAssertEqual(add(0, 5), 5) }
+              func testIntendedFailure() { XCTAssertEqual(add(1, 1), 3, "XB intended test failure") }
           }
           EOF
       - name: Build
         shell: bash
-        run: cd xbpkg && swift build
+        run: |
+          cd "$RUNNER_TEMP/xbpkg"
+          swift --version
+          swift build
       - name: Test
         shell: bash
-        run: cd xbpkg && swift test
+        run: |
+          cd "$RUNNER_TEMP/xbpkg"
+          swift test
