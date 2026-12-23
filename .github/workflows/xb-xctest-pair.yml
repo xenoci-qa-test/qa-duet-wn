@@ -1,0 +1,24 @@
+name: xb-xctest-pair
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - name: Run serial tests in two jobs at once
+        shell: bash
+        run: |
+          echo "job ${{ matrix.n }} runner $RUNNER_NAME start $(date -u +%T)"
+          sysctl -n machdep.cpu.brand_string; sysctl -n hw.ncpu
+          git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git "$GITHUB_WORKSPACE/app"
+          cd "$GITHUB_WORKSPACE/app"
+          START=$(date +%s)
+          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO -quiet
+          echo "XB_TEST_SECONDS ${{ matrix.n }} $(( $(date +%s) - START ))"
