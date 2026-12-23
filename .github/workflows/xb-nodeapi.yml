@@ -1,0 +1,21 @@
+name: xb-nodeapi
+on:
+  workflow_dispatch:
+jobs:
+  api:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the GitHub API paths setup-node uses
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          for u in https://api.github.com/repos/actions/node-versions/git/trees/main https://api.github.com/repos/actions/node-versions/contents/versions-manifest.json?ref=main; do
+            c=$(curl -s -o /tmp/a.json -w '%{http_code}' -H "Authorization: token $TOKEN" -H "Accept: application/vnd.github.v3+json" "$u")
+            line="XB_NA token $u http=$c bytes=$(wc -c </tmp/a.json) head=$(head -c 60 /tmp/a.json | tr -d '\n')"
+            echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
+            c=$(curl -s -o /tmp/b.json -w '%{http_code}' -H "Accept: application/vnd.github.v3+json" "$u")
+            line="XB_NA anon $u http=$c bytes=$(wc -c </tmp/b.json) head=$(head -c 60 /tmp/b.json | tr -d '\n')"
+            echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "XB_NA proxy HTTPS_PROXY=${HTTPS_PROXY:-none} https_proxy=${https_proxy:-none}"
