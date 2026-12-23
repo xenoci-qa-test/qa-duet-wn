@@ -6,20 +6,25 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 8
     steps:
-      - name: Call getManifestFromRepo with the runner's own Node 20
+      - name: Call getManifestFromRepo with each Node the runner ships
         env:
           TOKEN: ${{ github.token }}
         run: |
-          n20=$(ls -d "$RUNNER_WORKSPACE"/../../externals/node20/bin/node ~/actions-runner/externals/node20/bin/node 2>/dev/null | head -1)
-          echo "XB_T2 node20=$n20 version=$("$n20" --version 2>&1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          set -o pipefail
+          ext=/Users/admin/actions-runner/externals
+          echo "XB_T2 externals: $(ls "$ext" 2>&1 | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          nodes=$(ls "$ext"/node*/bin/node 2>/dev/null || true)
+          [ -n "$nodes" ] || { echo "XB_T2 no runner node found" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
           mkdir -p /tmp/tc && cd /tmp/tc
           npm init -y >/dev/null
           npm i --silent @actions/tool-cache@2 && echo "XB_T2 installed"
           cat > m.js <<'EOF'
           const tc = require('@actions/tool-cache');
           tc.getManifestFromRepo('actions', 'node-versions', 'token ' + process.env.TOKEN, 'main')
-            .then(m => console.log('XB_T2', process.argv[2], 'isArray=' + Array.isArray(m), 'type=' + typeof m, 'len=' + (m && m.length), 'head=' + JSON.stringify(m).slice(0, 80)))
-            .catch(e => console.log('XB_T2', process.argv[2], 'error=' + e.message));
+            .then(m => console.log('XB_T2', process.argv[2], process.version, 'isArray=' + Array.isArray(m), 'type=' + typeof m, 'len=' + (m && m.length), 'head=' + JSON.stringify(m).slice(0, 80)))
+            .catch(e => console.log('XB_T2', process.argv[2], process.version, 'error=' + e.message));
           EOF
-          "$n20" m.js node20-xenobox-env 2>&1 | grep XB_T2 | tee -a "$GITHUB_STEP_SUMMARY"
-          env -u NODE_OPTIONS -u NODE_USE_ENV_PROXY "$n20" m.js node20-no-node-settings 2>&1 | grep XB_T2 | tee -a "$GITHUB_STEP_SUMMARY"
+          for n in $nodes; do
+            "$n" m.js xenobox-env 2>&1 | grep XB_T2 | tee -a "$GITHUB_STEP_SUMMARY" || echo "XB_T2 $n xenobox-env printed nothing" | tee -a "$GITHUB_STEP_SUMMARY"
+            env -u NODE_OPTIONS -u NODE_USE_ENV_PROXY "$n" m.js no-node-settings 2>&1 | grep XB_T2 | tee -a "$GITHUB_STEP_SUMMARY" || echo "XB_T2 $n no-node-settings printed nothing" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
