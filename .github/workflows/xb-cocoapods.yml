@@ -6,13 +6,13 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: CocoaPods presence and CDN speed
+      - name: CocoaPods trunk over the CDN
         run: |
-          echo "XB_CP pod=$(command -v pod || echo none) version=$(pod --version 2>&1 | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "XB_CP repos: $(pod repo list 2>&1 | tr '\n' ' ' | head -c 300)" | tee -a "$GITHUB_STEP_SUMMARY"
-          env | grep -iE 'pod|cocoa|cdn' | sed 's/^/XB_CP env /' | tee -a "$GITHUB_STEP_SUMMARY" || echo "XB_CP env none" | tee -a "$GITHUB_STEP_SUMMARY"
+          s=$(date +%s)
+          pod repo add-cdn trunk https://cdn.cocoapods.org/ 2>&1 | tail -2 | sed 's/^/XB_CP add: /'
+          echo "XB_CP add-cdn took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
           for round in 1 2; do
             s=$(date +%s)
-            out=$(pod spec which Alamofire 2>&1 | tail -1)
-            echo "XB_CP round $round spec which took $(( $(date +%s) - s ))s -> $out" | tee -a "$GITHUB_STEP_SUMMARY"
+            out=$(pod spec which Alamofire --verbose 2>&1 | grep -iE 'GET|http|Alamofire.podspec|\[!\]' | tail -3 | tr '\n' ' ')
+            echo "XB_CP round $round took $(( $(date +%s) - s ))s -> $out" | tee -a "$GITHUB_STEP_SUMMARY"
           done
