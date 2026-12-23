@@ -1,0 +1,23 @@
+name: xb-diag2
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Repeat the whole flaky suite with failure diagnostics on
+        shell: bash
+        run: |
+          echo "runner $RUNNER_NAME start $(date -u +%T)"
+          git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git "$GITHUB_WORKSPACE/app"
+          cd "$GITHUB_WORKSPACE/app"
+          START=$(date +%s)
+          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO \
+            -test-iterations 3 -run-tests-until-failure \
+            -collect-test-diagnostics on-failure -resultBundlePath "$RUNNER_TEMP/diag2.xcresult" \
+            CODE_SIGNING_ALLOWED=NO -quiet || RC=$?
+          echo "XB_DIAG2_SECONDS $(( $(date +%s) - START )) rc=${RC:-0}"
+          ls -la "$RUNNER_TEMP/diag2.xcresult" | head
+          exit ${RC:-0}
