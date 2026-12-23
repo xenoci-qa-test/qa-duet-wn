@@ -4,17 +4,13 @@ on:
 jobs:
   clone:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
-      - name: Full clone or fetch swift-nio
-        shell: bash
+      - name: Full clone of a large public repository
         run: |
-          start=$(date +%s)
-          if [ -d nio/.git ]; then
-            echo "reuse existing clone"; git -C nio fetch --quiet origin
-          else
-            git clone --quiet https://github.com/apple/swift-nio.git nio
-          fi
-          echo "git seconds: $(( $(date +%s) - start ))"
-          du -sh nio/.git
-          git -C nio rev-list --count HEAD
+          s=$(date +%s)
+          git clone --no-tags https://github.com/mozilla-mobile/firefox-ios.git ff
+          echo "XB_BC_CLONE $(( $(date +%s) - s ))s"
+          cd ff
+          echo "XB_BC_SIZE $(du -sh .git | cut -f1) commits=$(git rev-list --count HEAD)"
+          git config --get remote.origin.url | sed 's/^/XB_BC_ORIGIN /'
