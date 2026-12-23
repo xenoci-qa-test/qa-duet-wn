@@ -1,0 +1,19 @@
+name: xb-teststicky
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: Unit tests, serial
+        run: |
+          git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git app
+          cd app
+          dest=$(xcrun simctl list devices available | grep -m1 -o 'iPhone [0-9A-Za-z ]* (' | sed 's/ ($//')
+          echo "XB_TS_DEST $dest"
+          s=$(date +%s)
+          xcodebuild test -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination "platform=iOS Simulator,name=$dest" -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -15
+          echo "XB_TS_DONE $(( $(date +%s) - s ))s exit=${PIPESTATUS[0]}"
