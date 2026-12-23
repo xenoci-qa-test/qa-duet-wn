@@ -1,0 +1,17 @@
+name: xb-rerun6
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  rerun:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun the timed-out run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST repos/${{ github.repository }}/actions/runs/51348721929/rerun-failed-jobs && echo "XB_RR6 requested"
+          sleep 5
+          gh api repos/${{ github.repository }}/actions/runs/51348721929 --jq '"XB_RR6 attempt=\(.run_attempt) status=\(.status) head=\(.head_sha)"'
