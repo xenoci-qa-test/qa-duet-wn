@@ -6,11 +6,10 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: Which home folders survive between jobs
+      - name: Find the links into the repository disk
         run: |
-          for d in "Library/Caches/org.swift.swiftpm" ".npm" ".gradle" ".bundle/cache" "Library/Caches/pip" ".cache" "Library/Caches/xb-test" "Library/Developer/Xcode/DerivedData" ".cocoapods" "xb-test" ".swiftpm"; do
-            p="$HOME/$d/xb-homemap-marker"
-            if [ -f "$p" ]; then st="survived($(cat "$p"))"; else st="new"; fi
-            mkdir -p "$(dirname "$p")" && echo "$(date -u +%T)" > "$p"
-            echo "XB_HM $d: $st" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
+          find ~ -maxdepth 4 -type l 2>/dev/null | while read -r l; do
+            t=$(readlink "$l"); case "$t" in *xenoci-disk*) echo "XB_HL $l -> $t";; esac
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_HL disk top: $(ls -A /Users/admin/.xenoci-disk 2>&1 | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_HL workspace: $(cd "$GITHUB_WORKSPACE" && pwd -P)" | tee -a "$GITHUB_STEP_SUMMARY"
