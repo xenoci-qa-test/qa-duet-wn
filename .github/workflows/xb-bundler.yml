@@ -1,0 +1,19 @@
+name: xb-bundler
+on:
+  workflow_dispatch:
+jobs:
+  gems:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: bundle install from the XenoBox gem cache
+        run: |
+          mkdir -p /tmp/gems && cd /tmp/gems
+          printf 'source "https://rubygems.org"\ngem "rake"\ngem "json"\ngem "nokogiri"\n' > Gemfile
+          echo "XB_BU ruby $(ruby -v) bundler $(bundle -v)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_BU mirror config: $(bundle config get mirror.https://rubygems.org 2>&1 | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          s=$(date +%s)
+          bundle config set --local path vendor/bundle
+          bundle install --verbose 2>&1 | grep -iE 'fetching|installing|mirror|xeno|artifacts|compiling|extensions' | head -40
+          echo "XB_BU install took $(( $(date +%s) - s ))s exit=${PIPESTATUS[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_BU nokogiri $(bundle exec ruby -e 'require "nokogiri"; print Nokogiri::VERSION, " ", RUBY_PLATFORM' 2>&1)" | tee -a "$GITHUB_STEP_SUMMARY"
