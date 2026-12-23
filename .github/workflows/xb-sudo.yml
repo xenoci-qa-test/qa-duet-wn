@@ -1,0 +1,14 @@
+name: xb-sudo
+on:
+  workflow_dispatch:
+jobs:
+  su:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sudo and xcode-select
+        run: |
+          echo "XB_SU before=$(xcode-select -p)"
+          if sudo -n true 2>/dev/null; then echo "XB_SU sudo=yes"; else echo "XB_SU sudo=no"; fi
+          sudo -n xcode-select -s /Applications/Xcode_27.2.app 2>&1 | sed 's/^/XB_SU select /' || true
+          echo "XB_SU after=$(xcode-select -p) version=$(xcodebuild -version | head -1)"
