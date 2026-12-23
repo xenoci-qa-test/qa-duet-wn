@@ -1,18 +1,26 @@
 name: xb-queue
 on:
   workflow_dispatch:
+    inputs:
+      second:
+        default: "no"
+permissions:
+  actions: write
 concurrency:
-  group: xb-queue-disk
+  group: xb-queue
   cancel-in-progress: false
 jobs:
-  q:
+  work:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Show and leave a queue mark
-        shell: bash
+      - name: Start the second run, then work
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "run ${{ github.run_id }} at $(date -u +%H:%M:%S)"
-          cat queue-mark.txt 2>/dev/null || echo "no queue mark"
-          echo "queue run ${{ github.run_id }} at $(date -u +%H:%M:%S)" > queue-mark.txt
-          sleep 15
+          echo "XB_QU second=${{ inputs.second }} start=$(date -u +%T)"
+          if [ "${{ inputs.second }}" = "no" ]; then
+            gh workflow run xb-queue.yml -R ${{ github.repository }} -f second=yes && echo "XB_QU dispatched second"
+          fi
+          sleep 60
+          echo "XB_QU end=$(date -u +%T)"
