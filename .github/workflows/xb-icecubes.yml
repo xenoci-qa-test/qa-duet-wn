@@ -1,0 +1,22 @@
+name: xb-icecubes
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Clone IceCubesApp
+        run: |
+          s=$(date +%s)
+          git clone --depth 1 https://github.com/Dimillian/IceCubesApp.git app
+          echo "XB_IC_CLONE $(( $(date +%s) - s ))s"
+      - name: Build for the simulator
+        working-directory: app
+        shell: bash -eo pipefail {0}
+        run: |
+          s=$(date +%s)
+          xcodebuild build -project IceCubesApp.xcodeproj -scheme IceCubesApp \
+            -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -20
+          echo "XB_IC_BUILD $(( $(date +%s) - s ))s"
