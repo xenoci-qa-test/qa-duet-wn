@@ -1,0 +1,16 @@
+name: xb-homemap
+on:
+  workflow_dispatch:
+jobs:
+  map:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Which home folders survive between jobs
+        run: |
+          for d in "Library/Caches/org.swift.swiftpm" ".npm" ".gradle" ".bundle/cache" "Library/Caches/pip" ".cache" "Library/Caches/xb-test" "Library/Developer/Xcode/DerivedData" ".cocoapods" "xb-test" ".swiftpm"; do
+            p="$HOME/$d/xb-homemap-marker"
+            if [ -f "$p" ]; then st="survived($(cat "$p"))"; else st="new"; fi
+            mkdir -p "$(dirname "$p")" && echo "$(date -u +%T)" > "$p"
+            echo "XB_HM $d: $st" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
