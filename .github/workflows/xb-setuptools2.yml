@@ -1,0 +1,30 @@
+name: xb-setuptools2
+on:
+  workflow_dispatch:
+jobs:
+  tools:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Look at the version lists the setup actions read
+        run: |
+          echo "XB_S2 macos $(sw_vers -productVersion)"
+          for n in node python; do
+            u=https://raw.githubusercontent.com/actions/$n-versions/main/versions-manifest.json
+            c=$(curl -s -o /tmp/$n.json -w '%{http_code}' "$u")
+            echo "XB_S2 $n http=$c bytes=$(wc -c </tmp/$n.json) head=$(head -c 40 /tmp/$n.json | tr -d '\n')"
+          done
+          /usr/bin/python3 -c "import json;m=json.load(open('/tmp/python.json'));print('XB_S2 py31013', [(f['arch'],f.get('platform_version')) for x in m if x['version']=='3.10.13' for f in x['files'] if f['platform']=='darwin'])" || echo "XB_S2 py31013 parse failed"
+      - uses: actions/setup-python@v5
+        continue-on-error: true
+        with:
+          python-version: "3.12.8"
+      - name: Python 3.12 done
+        run: echo "XB_S2 python312 $(python3 --version 2>&1) $(date -u +%T)"
+      - uses: actions/setup-python@v5
+        continue-on-error: true
+        with:
+          python-version: "3.10.13"
+          architecture: x64
+      - name: Python 3.10 x64 done
+        run: echo "XB_S2 python310x64 $(python3 --version 2>&1) $(date -u +%T)"
