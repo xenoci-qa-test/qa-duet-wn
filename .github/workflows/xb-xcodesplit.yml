@@ -1,0 +1,34 @@
+name: xb-xcodesplit
+on:
+  workflow_dispatch:
+jobs:
+  build266:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Build with Xcode 26.6
+        run: |
+          git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git app
+          cd app
+          xcodebuild -version | head -1 | sed 's/^/XB_SPLIT_RAN /'
+          start=$(date +%s)
+          xcodebuild -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build -quiet
+          echo "XB_SPLIT_DONE 26.6 $(( $(date +%s) - start ))s"
+  build272:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - name: Build with Xcode 27.2
+        run: |
+          git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git app
+          cd app
+          xcodebuild -version | head -1 | sed 's/^/XB_SPLIT_RAN /'
+          start=$(date +%s)
+          xcodebuild -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build -quiet
+          echo "XB_SPLIT_DONE 27.2 $(( $(date +%s) - start ))s"
