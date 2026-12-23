@@ -1,0 +1,16 @@
+name: xb-spmbig
+on:
+  workflow_dispatch:
+jobs:
+  spm:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Resolve and build a package with many dependencies
+        run: |
+          du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null | sed 's/^/XB_SPM_CACHE_BEFORE /' || echo "XB_SPM_CACHE_BEFORE none"
+          git clone --depth=1 https://github.com/pointfreeco/swift-composable-architecture.git tca
+          cd tca
+          s=$(date +%s); swift package resolve; echo "XB_SPM_RESOLVE $(( $(date +%s) - s ))s"
+          s=$(date +%s); swift build -c debug 2>&1 | tail -3; echo "XB_SPM_BUILD $(( $(date +%s) - s ))s"
+          du -sh ~/Library/Caches/org.swift.swiftpm | sed 's/^/XB_SPM_CACHE_AFTER /'
