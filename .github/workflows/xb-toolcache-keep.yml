@@ -1,0 +1,22 @@
+name: xb-toolcache-keep
+on:
+  workflow_dispatch:
+jobs:
+  keep:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: Mark start
+        run: echo "XB_TK start $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: restore
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.tool_cache }}/node
+          key: xb-toolcache-node-20.18.1-arm64
+      - name: Restore done
+        run: echo "XB_TK restore hit=${{ steps.restore.outputs.cache-hit }} $(date -u +%T) contents=$(ls "$RUNNER_TOOL_CACHE/node" 2>/dev/null | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.18.1"
+      - name: Node done
+        run: echo "XB_TK node $(node --version) $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
