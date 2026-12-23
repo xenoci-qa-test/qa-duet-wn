@@ -1,19 +1,38 @@
 name: xb-artifact
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  a:
+  build:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: make a 50MB file outside the workspace disk
-        shell: bash
+      - name: Make a 200 MB build product
         run: |
-          mkdir -p "$RUNNER_TEMP/art"
-          dd if=/dev/urandom of="$RUNNER_TEMP/art/blob-50m.bin" bs=1m count=50 2>&1 | tail -1
-          shasum -a 256 "$RUNNER_TEMP/art/blob-50m.bin"
-      - name: upload
+          mkdir -p out
+          dd if=/dev/urandom of=out/product.bin bs=1m count=200 2>/dev/null
+          shasum -a 256 out/product.bin | tee out/product.sha
+          echo "XB_AF_MADE $(date -u +%T)"
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: xb-blob
-          path: ${{ runner.temp }}/art/blob-50m.bin
-          retention-days: 1
+          name: product
+          path: out/
+          compression-level: 0
+      - name: After upload
+        run: echo "XB_AF_UPLOADED $(date -u +%T)"
+  test:
+    needs: build
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Before download
+        run: echo "XB_AF_DL_START $(date -u +%T)"
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          name: product
+          path: in/
+      - name: Check
+        run: |
+          echo "XB_AF_DL_END $(date -u +%T)"
+          cd in && shasum -a 256 -c product.sha && echo "XB_AF_OK"
