@@ -1,0 +1,18 @@
+name: xb-cocoapods
+on:
+  workflow_dispatch:
+jobs:
+  pods:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: CocoaPods presence and CDN speed
+        run: |
+          echo "XB_CP pod=$(command -v pod || echo none) version=$(pod --version 2>&1 | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_CP repos: $(pod repo list 2>&1 | tr '\n' ' ' | head -c 300)" | tee -a "$GITHUB_STEP_SUMMARY"
+          env | grep -iE 'pod|cocoa|cdn' | sed 's/^/XB_CP env /' | tee -a "$GITHUB_STEP_SUMMARY" || echo "XB_CP env none" | tee -a "$GITHUB_STEP_SUMMARY"
+          for round in 1 2; do
+            s=$(date +%s)
+            out=$(pod spec which Alamofire 2>&1 | tail -1)
+            echo "XB_CP round $round spec which took $(( $(date +%s) - s ))s -> $out" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
