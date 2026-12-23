@@ -1,0 +1,22 @@
+name: xb-matrixos
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        os: [xenobox-macos-latest]
+        flavor: [debug]
+        include:
+          - os: xenobox-macos-latest
+            flavor: release
+    steps:
+      - name: Report the runner and mark the disk
+        run: |
+          d=~/Library/Developer/Xcode/DerivedData
+          mkdir -p "$d"
+          cat "$d/xb-matrixos.txt" 2>/dev/null | sed 's/^/XB_MO_PREV /' || true
+          echo "${{ matrix.flavor }} $GITHUB_RUN_ID" > "$d/xb-matrixos.txt"
+          echo "XB_MO ${{ matrix.os }} ${{ matrix.flavor }} $(sysctl -n hw.ncpu)cpu"
