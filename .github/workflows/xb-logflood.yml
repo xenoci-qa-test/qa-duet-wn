@@ -1,0 +1,15 @@
+name: xb-logflood
+on:
+  workflow_dispatch:
+jobs:
+  flood:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Print 200000 lines, then fail with a clear message
+        run: |
+          s=$(date +%s)
+          seq 1 200000 | sed 's/^/XB_LF line /'
+          echo "XB_LF_PRINTED $(( $(date +%s) - s ))s"
+          echo "XB_LF_REAL_ERROR: the configuration file settings.json is missing" >&2
+          exit 4
