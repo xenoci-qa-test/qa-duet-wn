@@ -1,0 +1,20 @@
+name: xb-stickycheck3
+on:
+  workflow_dispatch:
+jobs:
+  keep:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read or create marker inside workspace
+        shell: bash
+        run: |
+          echo "runner $RUNNER_NAME start $(date -u +%T)"
+          M="$GITHUB_WORKSPACE/.xb-sticky-marker3.txt"
+          if [ -f "$M" ]; then
+            echo "XB_REUSED marker: $(cat "$M")"
+          else
+            echo "XB_FIRST no marker yet"
+          fi
+          echo "$(date -u +%FT%TZ) run ${GITHUB_RUN_ID} attempt ${GITHUB_RUN_ATTEMPT}" > "$M"
+          ls -la "$GITHUB_WORKSPACE"
