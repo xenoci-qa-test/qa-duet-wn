@@ -1,0 +1,23 @@
+name: xb-nodeblob
+on:
+  workflow_dispatch:
+env:
+  ACTIONS_STEP_DEBUG: true
+jobs:
+  blob:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Follow setup-node's manifest steps by hand
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          curl -s -H "Authorization: token $TOKEN" https://api.github.com/repos/actions/node-versions/git/trees/main -o /tmp/tree.json
+          u=$(/usr/bin/python3 -c "import json;print([t['url'] for t in json.load(open('/tmp/tree.json'))['tree'] if t['path']=='versions-manifest.json'][0])")
+          c=$(curl -s -o /tmp/blob.json -w '%{http_code}' -H "Authorization: token $TOKEN" -H "Accept: application/vnd.github.VERSION.raw" "$u")
+          line="XB_NB raw $u http=$c bytes=$(wc -c </tmp/blob.json) head=$(head -c 60 /tmp/blob.json | tr -d '\n')"
+          echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          env | grep -iE 'xeno|node|github_api|tool|mirror|registry' | grep -viE 'token|secret' | sed 's/^/XB_NB env /' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
