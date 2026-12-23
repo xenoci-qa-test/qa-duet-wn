@@ -1,0 +1,23 @@
+name: xb-manifest
+on:
+  workflow_dispatch:
+jobs:
+  manifest:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Look at the version lists the setup actions read
+        run: |
+          for n in node python; do
+            u=https://raw.githubusercontent.com/actions/$n-versions/main/versions-manifest.json
+            c=$(curl -s -o /tmp/$n.json -w '%{http_code}' "$u")
+            line="XB_MF $n http=$c bytes=$(wc -c </tmp/$n.json) head=$(head -c 40 /tmp/$n.json | tr -d '\n')"
+            echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.18.1"
+      - name: Node done
+        run: |
+          line="XB_MF node $(node --version) $(date -u +%T)"
+          echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
