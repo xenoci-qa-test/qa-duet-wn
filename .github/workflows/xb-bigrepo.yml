@@ -4,37 +4,17 @@ on:
 jobs:
   big:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - name: Disk before
+      - name: Clone a large public iOS repository
         shell: bash
         run: |
-          echo "runner $RUNNER_NAME host $(hostname) $(date -u +%T)"
-          df -h "$GITHUB_WORKSPACE"
-          du -sh "$GITHUB_WORKSPACE" || true
-      - name: Clone a large public repository with full history
-        shell: bash
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          if [ -d flutter/.git ]; then echo "flutter already present (sticky)"; else
-            start=$(date +%s)
-            git clone --quiet https://github.com/flutter/flutter.git flutter
-            echo "clone seconds $(( $(date +%s) - start ))"
-          fi
-          du -sh flutter
-          git -C flutter rev-list --count HEAD
-      - name: Add 2 GB of files
-        shell: bash
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          mkdir -p bigfiles
-          start=$(date +%s)
-          for i in 1 2 3 4; do dd if=/dev/urandom of=bigfiles/blob$i.bin bs=1m count=512 2>/dev/null; done
-          echo "write seconds $(( $(date +%s) - start ))"
-          du -sh bigfiles
-      - name: Disk after
-        shell: bash
-        run: |
-          df -h "$GITHUB_WORKSPACE"
-          du -sh "$GITHUB_WORKSPACE"
-          echo "done $(date -u +%T)"
+          echo "runner $RUNNER_NAME start $(date -u +%T)"
+          df -h "$HOME" | tail -1
+          START=$(date +%s)
+          git clone --filter=blob:none --depth=1 https://github.com/mozilla-mobile/firefox-ios.git "$GITHUB_WORKSPACE/big"
+          echo "XB_CLONE_SECONDS $(( $(date +%s) - START ))"
+          du -sh "$GITHUB_WORKSPACE/big"
+          find "$GITHUB_WORKSPACE/big" -type f | wc -l
+          df -h "$HOME" | tail -1
+          echo "XB_END $(date -u +%T)"
