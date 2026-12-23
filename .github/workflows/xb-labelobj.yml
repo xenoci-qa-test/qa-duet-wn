@@ -1,0 +1,10 @@
+name: xb-labelobj
+on:
+  workflow_dispatch:
+jobs:
+  obj:
+    runs-on: { labels: xenobox-macos-latest }
+    timeout-minutes: 5
+    steps:
+      - name: Object form of runs-on
+        run: echo "XB_LO ran on $(sysctl -n machdep.cpu.brand_string)"
