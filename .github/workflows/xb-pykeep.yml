@@ -1,0 +1,22 @@
+name: xb-pykeep
+on:
+  workflow_dispatch:
+jobs:
+  py:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: Mark start
+        run: echo "XB_PK start $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: restore
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.tool_cache }}/Python
+          key: xb-toolcache-python-3.12.8-arm64
+      - name: Restore done
+        run: echo "XB_PK restore hit=${{ steps.restore.outputs.cache-hit }} $(date -u +%T) contents=$(ls "$RUNNER_TOOL_CACHE/Python" 2>/dev/null | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+      - name: Python done
+        run: echo "XB_PK python $(python --version 2>&1) $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
