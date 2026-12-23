@@ -1,0 +1,25 @@
+name: xb-toolcache20
+on:
+  workflow_dispatch:
+jobs:
+  tc20:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - name: Call getManifestFromRepo with the runner's own Node 20
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          n20=$(ls -d "$RUNNER_WORKSPACE"/../../externals/node20/bin/node ~/actions-runner/externals/node20/bin/node 2>/dev/null | head -1)
+          echo "XB_T2 node20=$n20 version=$("$n20" --version 2>&1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p /tmp/tc && cd /tmp/tc
+          npm init -y >/dev/null
+          npm i --silent @actions/tool-cache@2 && echo "XB_T2 installed"
+          cat > m.js <<'EOF'
+          const tc = require('@actions/tool-cache');
+          tc.getManifestFromRepo('actions', 'node-versions', 'token ' + process.env.TOKEN, 'main')
+            .then(m => console.log('XB_T2', process.argv[2], 'isArray=' + Array.isArray(m), 'type=' + typeof m, 'len=' + (m && m.length), 'head=' + JSON.stringify(m).slice(0, 80)))
+            .catch(e => console.log('XB_T2', process.argv[2], 'error=' + e.message));
+          EOF
+          "$n20" m.js node20-xenobox-env 2>&1 | grep XB_T2 | tee -a "$GITHUB_STEP_SUMMARY"
+          env -u NODE_OPTIONS -u NODE_USE_ENV_PROXY "$n20" m.js node20-no-node-settings 2>&1 | grep XB_T2 | tee -a "$GITHUB_STEP_SUMMARY"
