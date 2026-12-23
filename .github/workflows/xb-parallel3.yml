@@ -1,19 +1,21 @@
 name: xb-parallel3
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
   p:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         n: [1, 2, 3]
     steps:
-      - name: info
+      - uses: actions/checkout@v4
+      - name: Report runner and shared marker
         shell: bash
         run: |
-          echo "job ${{ matrix.n }} start $(date -u +%H:%M:%S)"
-          sysctl -n machdep.cpu.brand_string
-          echo "parallel ${{ matrix.n }} $(date -u +%H:%M:%S)" > xb-parallel-${{ matrix.n }}.txt
-          ls xb-parallel-*.txt
-          sleep 5
+          echo "job ${{ matrix.n }} runner $RUNNER_NAME start $(date -u +%T)"
+          if [ -f "$HOME/xb-parallel-marker" ]; then echo "marker found: $(cat "$HOME/xb-parallel-marker")"; else echo "no marker"; fi
+          echo "${{ matrix.n }} $(date -u +%T)" > "$HOME/xb-parallel-marker"
+          sleep 45
+          echo "job ${{ matrix.n }} end $(date -u +%T)"
