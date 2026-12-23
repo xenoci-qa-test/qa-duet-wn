@@ -6,13 +6,13 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: CocoaPods trunk over the CDN
+      - name: Did ~/.cocoapods survive from the last job
         run: |
+          f=~/.cocoapods/repos/trunk/Specs/d/a/2/Alamofire/5.12.2/Alamofire.podspec.json
+          echo "XB_CP3 trunk dir: $(ls -d ~/.cocoapods/repos/trunk 2>/dev/null || echo missing)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_CP3 alamofire spec: $( [ -f "$f" ] && echo present || echo missing)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_CP3 ~/.cocoapods is a link to: $(readlink ~/.cocoapods 2>/dev/null || echo not-a-link)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mount | grep -iE 'xeno|sticky|disk[0-9]s2' | sed 's/^/XB_CP3 mount /' | tee -a "$GITHUB_STEP_SUMMARY"
           s=$(date +%s)
-          pod repo add-cdn trunk https://cdn.cocoapods.org/ 2>&1 | tail -2 | sed 's/^/XB_CP add: /'
-          echo "XB_CP add-cdn took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          for round in 1 2; do
-            s=$(date +%s)
-            out=$(pod spec which Alamofire --verbose 2>&1 | grep -iE 'GET|http|Alamofire.podspec|\[!\]' | tail -3 | tr '\n' ' ')
-            echo "XB_CP round $round took $(( $(date +%s) - s ))s -> $out" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
+          out=$(pod spec which Alamofire 2>&1 | tail -1)
+          echo "XB_CP3 spec which took $(( $(date +%s) - s ))s -> $out" | tee -a "$GITHUB_STEP_SUMMARY"
