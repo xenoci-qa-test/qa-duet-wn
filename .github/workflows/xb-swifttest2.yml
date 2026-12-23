@@ -2,21 +2,29 @@ name: xb-swifttest2
 on:
   workflow_dispatch:
 jobs:
-  test:
+  swift:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Build and test, judge by outcome
+      - name: Make a small Swift package
         shell: bash
         run: |
-          set -u
-          rm -rf xbpkg && mkdir xbpkg && cd xbpkg
-          swift --version || exit 13
-          swift package init --type library --name XBPkg || exit 14
-          printf 'public func add(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/XBPkg/XBPkg.swift
-          rm -rf Tests/XBPkgTests && mkdir -p Tests/XBPkgTests
-          printf '%s\n' 'import XCTest' '@testable import XBPkg' 'final class XBPkgTests: XCTestCase {' '  func testAddPasses() { XCTAssertEqual(add(2, 2), 4) }' '  func testAddFailsOnPurpose() { XCTAssertEqual(add(2, 2), 5, "intended failure") }' '}' > Tests/XBPkgTests/XBPkgTests.swift
-          swift build || exit 11
-          if swift test 2>&1 | tee ../test.log; then echo "tests unexpectedly passed"; exit 12; fi
-          if grep -q "intended failure" ../test.log; then echo "only the intended test failed"; exit 0; fi
-          exit 12
+          mkdir -p "$RUNNER_TEMP/xbpkg2" && cd "$RUNNER_TEMP/xbpkg2"
+          swift package init --type library --name XBMath2 --enable-xctest --disable-swift-testing
+          cat > Sources/XBMath2/XBMath2.swift <<'EOF'
+          public func plus(_ a: Int, _ b: Int) -> Int { a + b }
+          EOF
+          cat > Tests/XBMath2Tests/XBMath2Tests.swift <<'EOF'
+          import XCTest
+          @testable import XBMath2
+          final class XBMath2Tests: XCTestCase {
+              func testPlusPasses() { XCTAssertEqual(plus(2, 2), 4) }
+              func testPlusZeroPasses() { XCTAssertEqual(plus(0, 5), 5) }
+              func testIntendedFailure() { XCTAssertEqual(plus(1, 1), 3, "XB intended test failure") }
+          }
+          EOF
+      - name: Test
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/xbpkg2"
+          swift test
