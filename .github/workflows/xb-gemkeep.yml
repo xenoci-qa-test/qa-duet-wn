@@ -8,13 +8,13 @@ jobs:
     env:
       BUNDLE_PATH: /Users/admin/.gem/ruby/bundle
     steps:
-      - name: bundle install into the kept ~/.gem/ruby
+      - name: bundle install with a kept Gemfile.lock
         run: |
-          mkdir -p /tmp/gems && cd /tmp/gems
+          mkdir -p ~/.gem/ruby/proj && cd ~/.gem/ruby/proj
           printf 'source "https://rubygems.org"\ngem "rake"\ngem "json"\ngem "nokogiri"\n' > Gemfile
-          echo "XB_GK before: $(ls "$BUNDLE_PATH"/ruby/*/gems 2>/dev/null | tr '\n' ' ' || echo none)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_GK2 lock before: $( [ -f Gemfile.lock ] && echo present || echo missing)" | tee -a "$GITHUB_STEP_SUMMARY"
           s=$(date +%s)
           bundle install 2>&1 | while IFS= read -r l; do
-            case "$l" in *Fetching*|*Installing*|*Using*|*"Bundle complete"*) echo "XB_GK +$(( $(date +%s) - s ))s $l";; esac
+            case "$l" in *Fetching*|*Installing*|*Using*|*"Bundle complete"*) echo "XB_GK2 +$(( $(date +%s) - s ))s $l";; esac
           done
-          echo "XB_GK install took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_GK2 install took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
