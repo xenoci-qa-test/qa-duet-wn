@@ -2,23 +2,23 @@ name: xb-simboot
 on:
   workflow_dispatch:
 jobs:
-  ios:
+  sim:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Boot simulator first
-        shell: bash
+      - name: Boot a simulator twice and take a screenshot
         run: |
-          udid=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | grep -oE '[0-9A-F-]{36}')
-          echo "udid $udid"
-          start=$(date +%s)
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b > /dev/null
-          echo "boot seconds: $(( $(date +%s) - start ))"
-      - name: Test on booted simulator
-        shell: bash
-        run: |
-          cd it
-          start=$(date +%s)
-          xcodebuild test -scheme IT -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' -resultBundlePath "$RUNNER_TEMP/TestResults.xcresult" -quiet
-          echo "ios test seconds: $(( $(date +%s) - start ))"
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          echo "XB_SB_UDID $udid"
+          for n in 1 2; do
+            s=$(date +%s)
+            xcrun simctl bootstatus "$udid" -b >/dev/null
+            echo "XB_SB_BOOT $n $(( $(date +%s) - s ))s"
+            [ "$n" = 1 ] && xcrun simctl io "$udid" screenshot home.png
+            xcrun simctl shutdown "$udid"
+          done
+          ls -l home.png | sed 's/^/XB_SB_PNG /'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-home
+          path: home.png
