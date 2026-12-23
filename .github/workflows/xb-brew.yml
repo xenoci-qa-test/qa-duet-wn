@@ -5,14 +5,15 @@ jobs:
   brew:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
-      - name: Install wget and check where the brew cache lives
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
+      - name: Homebrew presence and install speed
         run: |
-          ls -ld ~/Library/Caches ~/Library/Caches/Homebrew 2>&1 | sed 's/^/XB_BR_LINK /'
-          echo "XB_BR_CACHE_BEFORE $(du -sh ~/Library/Caches/Homebrew 2>/dev/null | cut -f1)"
+          echo "XB_BR brew=$(command -v brew) $(brew --version | head -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          for t in swiftlint xcbeautify jq tree; do echo "XB_BR has $t: $(command -v $t || echo no)"; done | tee -a "$GITHUB_STEP_SUMMARY"
+          env | grep -iE 'HOMEBREW' | grep -viE 'token' | sed 's/^/XB_BR env /' | tee -a "$GITHUB_STEP_SUMMARY"
           s=$(date +%s)
-          brew install wget 2>&1 | grep -Ei 'fetch|pour|already' | head -8 | sed 's/^/XB_BR_W /'
-          echo "XB_BR_W took $(( $(date +%s) - s ))s"
-          echo "XB_BR_CACHE_AFTER $(du -sh ~/Library/Caches/Homebrew 2>/dev/null | cut -f1)"
+          brew install --verbose tree 2>&1 | grep -iE 'downloading|from|pouring|installed|error' | head -10 | sed 's/^/XB_BR out: /'
+          echo "XB_BR install took $(( $(date +%s) - s ))s tree=$(command -v tree || echo no)" | tee -a "$GITHUB_STEP_SUMMARY"
