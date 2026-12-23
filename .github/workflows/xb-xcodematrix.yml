@@ -1,0 +1,24 @@
+name: xb-xcodematrix
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        xcode: ["26.6", "27.2"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+    steps:
+      - name: Clone sample app
+        run: git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git app
+      - name: Build for simulator
+        working-directory: app
+        run: |
+          xcodebuild -version | head -1 | sed 's/^/XB_XM_RAN /'
+          start=$(date +%s)
+          xcodebuild -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build -quiet
+          echo "XB_XM_DONE ${{ matrix.xcode }} $(( $(date +%s) - start ))s"
