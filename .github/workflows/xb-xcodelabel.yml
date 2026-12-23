@@ -1,0 +1,23 @@
+name: xb-xcodelabel
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  labeled:
+    runs-on: [xenobox-macos-latest, xcode-26.5]
+    steps:
+      - run: echo "XB_XL ran $(xcodebuild -version | head -1)"
+  canceller:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wait, then cancel this run if the labeled job never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 90
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/cancel" -w "XB_XL_CANCEL HTTP %{http_code} $(date -u +%T)\n"
+          sleep 30
