@@ -4,11 +4,10 @@ on:
 jobs:
   slow:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 1
+    timeout-minutes: 3
     steps:
-      - name: Sleep past the time limit
+      - name: Look for the marker from the timed-out run
         run: |
-          echo "XB_TO_START $(date -u +%T)"
-          mkdir -p ~/Library/Developer/Xcode/DerivedData && date > ~/Library/Developer/Xcode/DerivedData/xb-timeout-marker
-          sleep 180
-          echo "XB_TO_NEVER"
+          f=~/Library/Developer/Xcode/DerivedData/xb-timeout-marker
+          if [ -f "$f" ]; then echo "XB_TO_MARKER found: $(cat "$f")"; else echo "XB_TO_MARKER missing"; fi
+          ls -la ~/Library/Developer/Xcode/DerivedData/ | head -20 | sed 's/^/XB_TO_DD /'
