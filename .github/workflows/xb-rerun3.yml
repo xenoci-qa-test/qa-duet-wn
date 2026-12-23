@@ -1,19 +1,19 @@
 name: xb-rerun3
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
 jobs:
-  r:
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2]
+  rerun:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: fail n=2 on attempt 1
+      - name: Re-run failed jobs of xb-pin265
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "n=${{ matrix.n }} attempt=${{ github.run_attempt }} $(date -u +%H:%M:%S)"
-          if [ "${{ matrix.n }}" = "2" ] && [ "${{ github.run_attempt }}" = "1" ]; then
-            echo "failing on purpose"; exit 1
-          fi
-          echo "ok"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/51302550331/rerun-failed-jobs" -w "\nHTTP %{http_code}\n"
+          echo "XB_RERUN3_SENT $(date -u +%T)"
