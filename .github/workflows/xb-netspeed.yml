@@ -6,14 +6,10 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: Download 500 MB through the proxy
+      - name: Downloads with status codes
         run: |
-          for n in 1 2; do
-            curl -sS -o /dev/null "https://speed.cloudflare.com/__down?bytes=500000000" \
-              -w "XB_NS_DL $n %{size_download} bytes %{time_total}s %{speed_download} B/s\n"
-          done
-      - name: Upload 100 MB through the proxy
-        run: |
-          dd if=/dev/urandom of=up.bin bs=1m count=100 2>/dev/null
-          curl -sS -o /dev/null -X POST --data-binary @up.bin "https://speed.cloudflare.com/__up" \
-            -w "XB_NS_UP %{size_upload} bytes %{time_total}s %{speed_upload} B/s\n"
+          curl -sS -o /dev/null -D cf.h "https://speed.cloudflare.com/__down?bytes=100000000" \
+            -w "XB_NS_CF HTTP %{http_code} %{size_download} bytes %{time_total}s %{speed_download} B/s\n" || echo "XB_NS_CF curl exit $?"
+          head -5 cf.h | sed 's/^/XB_NS_CF_H /'
+          curl -sSL -o /dev/null "https://codeload.github.com/mozilla-mobile/firefox-ios/tar.gz/refs/heads/main" \
+            -w "XB_NS_GH HTTP %{http_code} %{size_download} bytes %{time_total}s %{speed_download} B/s\n" || echo "XB_NS_GH curl exit $?"
