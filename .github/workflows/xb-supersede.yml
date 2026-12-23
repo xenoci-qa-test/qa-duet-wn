@@ -5,13 +5,13 @@ concurrency:
   group: xb-supersede
   cancel-in-progress: true
 jobs:
-  wait:
+  slow:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Mark the disk, then wait long enough to be superseded
+      - name: Sleep so a newer run can replace this one
         shell: bash
         run: |
-          echo "${GITHUB_RUN_ID} $(date -u +%H:%M:%S)" >> supersede-mark.txt
-          cat supersede-mark.txt
-          sleep 90
+          echo "runner $RUNNER_NAME run $GITHUB_RUN_ID start $(date -u +%T)"
+          for i in $(seq 1 12); do echo "tick $i $(date -u +%T)"; sleep 10; done
+          echo "XB_FINISHED $(date -u +%T)"
