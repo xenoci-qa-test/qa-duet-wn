@@ -6,15 +6,10 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 45
     steps:
-      - name: Clone IceCubesApp and change one file
+      - name: Clone IceCubesApp
         run: |
-          s=$(date +%s)
           git clone --depth 1 https://github.com/Dimillian/IceCubesApp.git app
-          echo "XB_IC_CLONE $(( $(date +%s) - s ))s"
           cp app/IceCubesApp.xcconfig.template app/IceCubesApp.xcconfig
-          f=$(cd app && git ls-files 'IceCubesApp/*.swift' | head -1)
-          echo "// XB_IC_CHANGE $GITHUB_RUN_ID" >> "app/$f"
-          echo "XB_IC_CHANGED $f"
       - name: Build for the simulator
         working-directory: app
         shell: bash -eo pipefail {0}
@@ -24,3 +19,18 @@ jobs:
             -destination "generic/platform=iOS Simulator" \
             CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tail -20
           echo "XB_IC_BUILD $(( $(date +%s) - s ))s"
+      - name: Install, launch and screenshot
+        run: |
+          appdir=$(find ~/Library/Developer/Xcode/DerivedData -path '*Debug-iphonesimulator/IceCubesApp.app' -maxdepth 6 -type d | head -1)
+          echo "XB_IC_APP $appdir"
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          s=$(date +%s); xcrun simctl bootstatus "$udid" -b >/dev/null; echo "XB_IC_BOOT $(( $(date +%s) - s ))s"
+          s=$(date +%s); xcrun simctl install "$udid" "$appdir"; echo "XB_IC_INSTALL $(( $(date +%s) - s ))s"
+          bid=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$appdir/Info.plist")
+          s=$(date +%s); xcrun simctl launch "$udid" "$bid"; echo "XB_IC_LAUNCH $bid $(( $(date +%s) - s ))s"
+          sleep 8
+          xcrun simctl io "$udid" screenshot app.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: icecubes-launch
+          path: app.png
