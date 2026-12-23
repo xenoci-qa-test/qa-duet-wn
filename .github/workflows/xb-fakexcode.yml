@@ -1,0 +1,15 @@
+name: xb-fakexcode
+on:
+  workflow_dispatch:
+jobs:
+  fx:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: What is Xcode_26.1.app
+        run: |
+          for v in 26.1 26.3 26.5 27.2; do
+            a=/Applications/Xcode_$v.app
+            echo "XB_FX $v link=$(readlink "$a" || echo none) plist=$(defaults read "$a/Contents/Info" CFBundleShortVersionString 2>&1)"
+            echo "XB_FX $v xcodebuild=$(DEVELOPER_DIR=$a/Contents/Developer xcodebuild -version 2>&1 | head -1)"
+          done
