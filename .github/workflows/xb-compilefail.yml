@@ -2,14 +2,19 @@ name: xb-compilefail
 on:
   workflow_dispatch:
 jobs:
-  build:
+  broken:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Build with a compile error
+      - name: Build a package with a deliberate compile error
         shell: bash
         run: |
-          rm -rf xbcf && mkdir xbcf && cd xbcf
-          swift package init --type library --name XBCF
-          printf '%s\n' 'public func broken() -> Int {' '  let x: Int = "not a number"' '  return x' '}' > Sources/XBCF/XBCF.swift
+          mkdir -p "$RUNNER_TEMP/xbbroken" && cd "$RUNNER_TEMP/xbbroken"
+          swift package init --type library --name XBBroken
+          cat > Sources/XBBroken/XBBroken.swift <<'EOF'
+          public func total(_ items: [Int]) -> Int {
+              let sum: String = items.reduce(0, +)
+              return sum
+          }
+          EOF
           swift build
