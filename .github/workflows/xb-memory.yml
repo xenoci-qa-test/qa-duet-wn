@@ -8,20 +8,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3]
+        n: [1, 2, 3, 4]
     steps:
-      - name: Grab memory 1 GB at a time up to 9 GB
+      - name: Fill memory with random bytes 1 GB at a time up to 16 GB
         run: |
           echo "XB_MEM ${{ matrix.n }} $(sysctl -n machdep.cpu.brand_string) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
           python3 - <<'EOF'
-          import time
+          import time, random
           blocks = []
-          for gb in range(1, 10):
+          for gb in range(1, 17):
               t = time.time()
-              blocks.append(bytearray(1024 * 1024 * 1024))
-              for i in range(0, len(blocks[-1]), 4096):
-                  blocks[-1][i] = 1
+              blocks.append(random.randbytes(1024 * 1024 * 1024))
               print(f"XB_MEM_GB {gb} {time.time() - t:.1f}s", flush=True)
           print("XB_MEM_DONE", flush=True)
           EOF
-          vm_stat | head -8 | sed 's/^/XB_MEM_VM /'
+          sysctl vm.swapusage | sed 's/^/XB_MEM_SWAP /'
