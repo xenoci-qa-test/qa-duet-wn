@@ -1,21 +1,21 @@
 name: xb-coe
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  f:
+  soft:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: failing step allowed to fail
+      - name: Leave a marker
+        run: |
+          mkdir -p ~/Library/Developer/Xcode/DerivedData
+          f=~/Library/Developer/Xcode/DerivedData/xb-coe-marker
+          if [ -f "$f" ]; then echo "XB_COE previous: $(cat "$f")"; else echo "XB_COE previous: none"; fi
+          date -u +%T > "$f"
+      - name: Allowed to fail
         continue-on-error: true
-        shell: bash
         run: |
-          echo "about to fail"
-          exit 3
-      - name: leave a marker
-        shell: bash
-        run: |
-          echo "$GITHUB_RUN_ID" > coe-mark.txt
-          ls coe-mark.txt race-*.txt
+          echo "XB_COE_ERROR: optional lint failed"
+          exit 7
+      - name: After the soft failure
+        run: echo "XB_COE after"
