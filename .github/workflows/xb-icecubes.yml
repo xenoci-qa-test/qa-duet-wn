@@ -11,6 +11,7 @@ jobs:
           s=$(date +%s)
           git clone --depth 1 https://github.com/Dimillian/IceCubesApp.git app
           echo "XB_IC_CLONE $(( $(date +%s) - s ))s"
+          cp app/IceCubesApp.xcconfig.template app/IceCubesApp.xcconfig
       - name: Build for the simulator
         working-directory: app
         shell: bash -eo pipefail {0}
