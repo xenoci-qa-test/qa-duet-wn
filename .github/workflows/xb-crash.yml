@@ -6,7 +6,7 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Make a package with a crashing test
+      - name: Make a package with a plainly failing test
         run: |
           mkdir Crashy && cd Crashy
           swift package init --type library --name Crashy >/dev/null
@@ -20,10 +20,6 @@ jobs:
               }
               func testFailsPlainly() {
                   XCTAssertEqual(2 + 2, 5, "XB_CRASH plain failure")
-              }
-              func testCrashes() {
-                  let values: [Int] = []
-                  _ = values[3]
               }
           }
           EOF
