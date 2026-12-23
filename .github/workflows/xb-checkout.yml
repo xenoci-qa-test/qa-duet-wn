@@ -2,20 +2,17 @@ name: xb-checkout
 on:
   workflow_dispatch:
 jobs:
-  checkout:
+  co:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
       - name: Before checkout
-        shell: bash
-        run: |
-          ls -d big/swift-collections supersede-mark.txt 2>&1 || true
-          date -u +%H:%M:%S
+        run: echo "XB_CO_START $(date -u +%T)"
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: After checkout
-        shell: bash
         run: |
-          date -u +%H:%M:%S
-          ls -d big/swift-collections supersede-mark.txt 2>&1 || true
-          git log --oneline -1
-          ls .github/workflows | wc -l
+          echo "XB_CO_END $(date -u +%T) commits=$(git rev-list --count HEAD) size=$(du -sh .git | cut -f1)"
+          git config --get-regexp 'remote|alternates' | sed 's/^/XB_CO_CFG /' || true
+          cat .git/objects/info/alternates 2>/dev/null | sed 's/^/XB_CO_ALT /' || true
