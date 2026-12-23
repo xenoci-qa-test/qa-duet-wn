@@ -1,0 +1,26 @@
+name: xb-prebaked
+on:
+  workflow_dispatch:
+jobs:
+  pre:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    outputs:
+      nodever: ${{ steps.list.outputs.nodever }}
+    steps:
+      - name: List the tools already in the tool cache
+        id: list
+        run: |
+          for t in "$RUNNER_TOOL_CACHE"/*; do
+            echo "XB_PB $(basename "$t"): $(ls "$t" 2>/dev/null | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          v=$(ls "$RUNNER_TOOL_CACHE/node" 2>/dev/null | sort -V | tail -1)
+          echo "XB_PB picked node=${v:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "nodever=${v:-20.18.1}" >> "$GITHUB_OUTPUT"
+      - name: Mark start
+        run: echo "XB_PB setup start $(date -u +%T)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.list.outputs.nodever }}
+      - name: Node done
+        run: echo "XB_PB node $(node --version) done $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
