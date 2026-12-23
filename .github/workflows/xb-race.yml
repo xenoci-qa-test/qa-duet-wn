@@ -1,15 +1,19 @@
 name: xb-race
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  w:
+  race:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
+    strategy:
+      matrix:
+        leg: [a, b]
     steps:
-      - name: write own marker and list markers
-        shell: bash
+      - name: Both legs write the same disk
         run: |
-          echo "before:"; ls race-*.txt 2>/dev/null || echo "no markers"
-          [ -d tp4 ] && echo "tp4 present" || echo "tp4 missing"
-          echo "$GITHUB_RUN_ID $(date -u +%H:%M:%S)" > "race-$GITHUB_RUN_ID.txt"
-          sleep 20
-          echo "after:"; ls race-*.txt
+          f=~/Library/Developer/Xcode/DerivedData/xb-race-marker
+          echo "XB_RC leg=${{ matrix.leg }} found=$(cat "$f" 2>/dev/null || echo none)"
+          mkdir -p "$(dirname "$f")"
+          echo "leg ${{ matrix.leg }} at $(date -u +%T)" > "$f"
+          if [ "${{ matrix.leg }}" = b ]; then sleep 15; fi
+          echo "XB_RC leg=${{ matrix.leg }} wrote at $(date -u +%T)"
