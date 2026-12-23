@@ -1,15 +1,19 @@
 name: xb-xcodes
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  s:
+  probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     steps:
-      - name: select several Xcodes
-        shell: bash
+      - name: List Xcodes on this Mac
         run: |
-          for v in 26.2 26.4 27.1; do
-            echo "=== asked $v"
-            ls -l "/Applications/Xcode_$v.app" | head -n 1
-            DEVELOPER_DIR="/Applications/Xcode_$v.app/Contents/Developer" xcodebuild -version | head -n 2
-          done
+          echo "XB_PROBE ${{ matrix.n }} $RUNNER_NAME $(sysctl -n machdep.cpu.brand_string) cpu=$(sysctl -n hw.ncpu) mem=$(( $(sysctl -n hw.memsize) / 1073741824 ))GB"
+          ls -d /Applications/Xcode*.app 2>/dev/null | sed 's/^/XB_APP /'
+          echo "XB_SELECTED $(xcode-select -p)"
+          xcodebuild -version | tr '\n' ' ' | sed 's/^/XB_DEFAULT /'; echo
+          echo "XB_IOS_SDK $(xcrun --sdk iphonesimulator --show-sdk-version)"
