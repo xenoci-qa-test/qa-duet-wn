@@ -1,37 +1,20 @@
 name: xb-rerun2
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        default: "test"
-      target:
-        default: ""
 permissions:
   actions: write
   contents: read
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
 jobs:
-  s:
+  rerun:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: fail first, rerun, then pass alone
+      - name: Re-run failed and cancelled jobs of an earlier run
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "mode=${{ inputs.mode }} run=${{ github.run_id }} attempt=${{ github.run_attempt }} $(date -u +%H:%M:%S)"
-          if [ "${{ inputs.mode }}" = "rerun" ]; then
-            gh run rerun ${{ inputs.target }} --failed -R ${{ github.repository }} && echo "rerun requested for ${{ inputs.target }}"
-            exit 0
-          fi
-          [ -f rerun2-mark.txt ] && { echo "mark found:"; cat rerun2-mark.txt; } || echo "mark not found"
-          if [ "${{ github.run_attempt }}" = "1" ]; then
-            echo "attempt 1 $(date -u +%H:%M:%S)" >> rerun2-mark.txt
-            gh workflow run xb-rerun2.yml -R ${{ github.repository }} -f mode=rerun -f target=${{ github.run_id }}
-            echo "attempt 1: failing on purpose"; exit 1
-          fi
-          echo "attempt ${{ github.run_attempt }} $(date -u +%H:%M:%S)" >> rerun2-mark.txt
-          echo "attempt ${{ github.run_attempt }}: pass"
+          echo "rerun2 $RUNNER_NAME start $(date -u +%T)"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/51293311648/rerun-failed-jobs" -w "\nHTTP %{http_code}\n"
+          echo "XB_RERUN2_SENT $(date -u +%T)"
