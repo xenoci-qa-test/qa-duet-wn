@@ -1,0 +1,21 @@
+name: xb-spmtwin
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch xb-spmbig twice
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2; do
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/xb-spmbig.yml/dispatches" \
+              -d '{"ref":"main"}' -w "XB_TWIN $i HTTP %{http_code} $(date -u +%T)\n"
+          done
