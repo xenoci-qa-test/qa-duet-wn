@@ -1,0 +1,20 @@
+name: xb-brew
+on:
+  workflow_dispatch:
+jobs:
+  brew:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install a small formula twice
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew --version | head -1 | sed 's/^/XB_BR /'
+          for i in 1 2; do
+            s=$(date +%s)
+            brew install --verbose hello 2>&1 | grep -Ei 'download|fetch|pour|cache' | head -5 | sed "s/^/XB_BR$i /"
+            echo "XB_BR$i took $(( $(date +%s) - s ))s"
+            brew uninstall hello >/dev/null 2>&1 || true
+          done
+          echo "XB_BR cache=$(brew --cache)"
