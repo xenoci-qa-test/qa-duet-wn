@@ -9,11 +9,11 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
-      - name: Homebrew presence and install speed
+      - name: Where Homebrew downloads from
         run: |
-          echo "XB_BR brew=$(command -v brew) $(brew --version | head -1)" | tee -a "$GITHUB_STEP_SUMMARY"
-          for t in swiftlint xcbeautify jq tree; do echo "XB_BR has $t: $(command -v $t || echo no)"; done | tee -a "$GITHUB_STEP_SUMMARY"
-          env | grep -iE 'HOMEBREW' | grep -viE 'token' | sed 's/^/XB_BR env /' | tee -a "$GITHUB_STEP_SUMMARY"
+          brew config 2>&1 | grep -iE 'domain|api|prefix|cache|core tap' | sed 's/^/XB_BR2 config: /' | tee -a "$GITHUB_STEP_SUMMARY"
+          c=$(brew --cache)
+          echo "XB_BR2 cache=$c link=$(readlink "$c" 2>/dev/null || echo not-a-link)" | tee -a "$GITHUB_STEP_SUMMARY"
           s=$(date +%s)
-          brew install --verbose tree 2>&1 | grep -iE 'downloading|from|pouring|installed|error' | head -10 | sed 's/^/XB_BR out: /'
-          echo "XB_BR install took $(( $(date +%s) - s ))s tree=$(command -v tree || echo no)" | tee -a "$GITHUB_STEP_SUMMARY"
+          brew install --verbose watch 2>&1 | grep -iE 'https?://|curl|downloaded|pouring' | head -8 | sed 's/^/XB_BR2 out: /'
+          echo "XB_BR2 install took $(( $(date +%s) - s ))s watch=$(command -v watch || echo no)" | tee -a "$GITHUB_STEP_SUMMARY"
