@@ -6,12 +6,15 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 45
     steps:
-      - name: Clone IceCubesApp
+      - name: Clone IceCubesApp and change one file
         run: |
           s=$(date +%s)
           git clone --depth 1 https://github.com/Dimillian/IceCubesApp.git app
           echo "XB_IC_CLONE $(( $(date +%s) - s ))s"
           cp app/IceCubesApp.xcconfig.template app/IceCubesApp.xcconfig
+          f=$(cd app && git ls-files 'IceCubesApp/*.swift' | head -1)
+          echo "// XB_IC_CHANGE $GITHUB_RUN_ID" >> "app/$f"
+          echo "XB_IC_CHANGED $f"
       - name: Build for the simulator
         working-directory: app
         shell: bash -eo pipefail {0}
