@@ -4,8 +4,8 @@ on:
 jobs:
   boxed:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
-    container: ubuntu:24.04
+    timeout-minutes: 5
+    container: alpine:3.20
     steps:
-      - name: Where am I
-        run: uname -a
+      - name: Inside a container
+        run: echo "XB_CT inside $(uname -a)"
