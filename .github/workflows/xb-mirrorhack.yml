@@ -1,0 +1,24 @@
+name: xb-mirrorhack
+on:
+  workflow_dispatch:
+jobs:
+  clone:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Clone through a mirror kept in DerivedData
+        run: |
+          m=~/Library/Developer/Xcode/DerivedData/xb-mirror/firefox-ios.git
+          mkdir -p "$(dirname "$m")"
+          s=$(date +%s)
+          if [ -d "$m" ]; then
+            echo "XB_MH mirror found"
+            git -C "$m" fetch --quiet --prune origin
+          else
+            echo "XB_MH mirror missing"
+            git clone --quiet --mirror https://github.com/mozilla-mobile/firefox-ios.git "$m"
+          fi
+          echo "XB_MH_MIRROR $(( $(date +%s) - s ))s size=$(du -sh "$m" | cut -f1)"
+          s=$(date +%s)
+          git clone --quiet --reference "$m" https://github.com/mozilla-mobile/firefox-ios.git ff
+          echo "XB_MH_CLONE $(( $(date +%s) - s ))s"
