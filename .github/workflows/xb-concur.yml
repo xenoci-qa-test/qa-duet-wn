@@ -1,20 +1,42 @@
 name: xb-concur
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      kick:
+        default: "yes"
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: xb-concur-${{ inputs.kick }}
+  cancel-in-progress: true
 jobs:
-  s:
-    strategy:
-      matrix:
-        k: [a, b]
+  kick:
+    if: inputs.kick == 'yes'
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
-      - name: read big folder and leave a mark
-        shell: bash
+      - name: Dispatch this workflow twice, 20 seconds apart
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "k=${{ matrix.k }} start $(date -u +%H:%M:%S)"
-          ls -la big | head -n 5 || echo "big missing"
-          find big -type f 2>/dev/null | wc -l
-          ls concur-mark-* 2>/dev/null || echo "no marks yet"
-          echo "${{ matrix.k }} $(date -u +%H:%M:%S)" > concur-mark-${{ matrix.k }}.txt
-          sleep 20
-          echo "k=${{ matrix.k }} end $(date -u +%H:%M:%S)"
+          for i in 1 2; do
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/xb-concur.yml/dispatches" \
+              -d '{"ref":"main","inputs":{"kick":"no"}}' -w "XB_CC_SENT $i HTTP %{http_code} $(date -u +%T)\n"
+            [ $i = 1 ] && sleep 20
+          done
+  work:
+    if: inputs.kick == 'no'
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Mark the disk, then wait long enough to be cancelled
+        run: |
+          d=~/Library/Developer/Xcode/DerivedData
+          mkdir -p "$d"
+          cat "$d/xb-concur.txt" 2>/dev/null | sed 's/^/XB_CC_PREV /' || true
+          echo "run $GITHUB_RUN_ID $(date -u +%T)" > "$d/xb-concur.txt"
+          echo "XB_CC_START $GITHUB_RUN_ID $(date -u +%T)"
+          sleep 90
+          echo "XB_CC_DONE $GITHUB_RUN_ID $(date -u +%T)"
