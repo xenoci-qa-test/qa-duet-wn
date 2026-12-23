@@ -1,19 +1,30 @@
 name: xb-needs
-on: workflow_dispatch
+on:
+  workflow_dispatch:
 jobs:
-  a:
+  build:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - run: |
-          echo "na ${{ github.run_id }}" > na-${{ github.run_id }}.txt
-          echo "NA end $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
-  b:
-    needs: a
+      - name: Leave a build product in DerivedData
+        run: |
+          d=~/Library/Developer/Xcode/DerivedData
+          mkdir -p "$d"
+          cat "$d/xb-needs-build.txt" 2>/dev/null | sed 's/^/XB_ND_BUILD_PREV /' || true
+          echo "built by $GITHUB_RUN_ID $(date -u +%T)" > "$d/xb-needs-build.txt"
+          echo "XB_ND_BUILD_WROTE $GITHUB_RUN_ID"
+  test:
+    needs: build
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - run: |
-          echo "NB start $(date -u +%H:%M:%S) host: $(sysctl -n machdep.cpu.brand_string)"
-          echo "NB seen: $(ls na-*.txt 2>/dev/null | tr '\n' ' ')"
-          echo "NB end $(date -u +%H:%M:%S)"
+      - name: Look for the build product
+        run: |
+          d=~/Library/Developer/Xcode/DerivedData
+          if [ -f "$d/xb-needs-build.txt" ]; then
+            sed 's/^/XB_ND_TEST_SAW /' "$d/xb-needs-build.txt"
+          else
+            echo "XB_ND_TEST_MISSING"
+          fi
+          cat "$d/xb-needs-test.txt" 2>/dev/null | sed 's/^/XB_ND_TEST_PREV /' || true
+          echo "tested by $GITHUB_RUN_ID" > "$d/xb-needs-test.txt"
