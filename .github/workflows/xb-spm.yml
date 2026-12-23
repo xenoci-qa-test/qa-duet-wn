@@ -8,7 +8,9 @@ jobs:
     steps:
       - name: swift package resolve with the kept SwiftPM cache
         run: |
-          echo "XB_SP cache before: $(du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null | cut -f1 || echo none)" | tee -a "$GITHUB_STEP_SUMMARY"
+          c=~/Library/Caches/org.swift.swiftpm
+          echo "XB_SP2 link: $(readlink "$c" 2>/dev/null || echo not-a-link) size=$(du -shL "$c" 2>/dev/null | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_SP2 repos in cache: $(ls "$c"/repositories 2>/dev/null | tr '\n' ' ' || echo none)" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p /tmp/spm/Sources/App && cd /tmp/spm
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
@@ -21,6 +23,5 @@ jobs:
           EOF
           echo 'print("hi")' > Sources/App/main.swift
           s=$(date +%s)
-          swift package resolve 2>&1 | tail -3 | sed 's/^/XB_SP /'
-          echo "XB_SP resolve took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "XB_SP cache after: $(du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          swift package resolve 2>&1 | sed 's/^/XB_SP2 out: /'
+          echo "XB_SP2 resolve took $(( $(date +%s) - s ))s, size after=$(du -shL "$c" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
