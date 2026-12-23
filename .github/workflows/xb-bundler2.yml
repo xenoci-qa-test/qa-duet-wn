@@ -1,0 +1,21 @@
+name: xb-bundler2
+on:
+  workflow_dispatch:
+jobs:
+  gems:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Where bundle install spends its time
+        run: |
+          mkdir -p /tmp/gems && cd /tmp/gems
+          printf 'source "https://rubygems.org"\ngem "rake"\ngem "json"\ngem "nokogiri"\n' > Gemfile
+          bundle config set --local path vendor/bundle
+          for round in 1 2; do
+            rm -rf vendor/bundle Gemfile.lock
+            s=$(date +%s)
+            bundle install 2>&1 | while IFS= read -r l; do
+              case "$l" in *Installing*|*native*|*"Bundle complete"*|*Resolving*|*Fetching*) echo "XB_B2 r$round +$(( $(date +%s) - s ))s $l";; esac
+            done
+            echo "XB_B2 round $round took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
