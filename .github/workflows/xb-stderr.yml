@@ -6,11 +6,11 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: stdout then stderr then fail
-        shell: bash
+      - name: Mixed stdout and stderr, then fail on stderr
         run: |
-          echo "stdout line one"
-          echo "stdout line two"
-          echo "error: build step failed at Sources/App/Main.swift:42" >&2
-          echo "warning: something to stderr" >&2
-          exit 4
+          for i in 1 2 3 4 5; do
+            echo "XB_SE out $i"
+            echo "XB_SE err $i" >&2
+          done
+          echo "XB_SE_REAL_ERROR: the configuration file settings.json is missing" >&2
+          exit 5
