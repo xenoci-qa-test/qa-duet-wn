@@ -1,0 +1,36 @@
+name: xb-cancelbuild
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  builder:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Clean build that gets cancelled midway
+        shell: bash
+        run: |
+          echo "builder $RUNNER_NAME start $(date -u +%T)"
+          rm -rf ~/Library/Developer/Xcode/DerivedData/CountriesSwiftUI-*
+          git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git "$GITHUB_WORKSPACE/app"
+          cd "$GITHUB_WORKSPACE/app"
+          echo "XB_BUILD_START $(date -u +%T)"
+          xcodebuild build -project CountriesSwiftUI.xcodeproj -scheme CountriesSwiftUI \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+          echo "XB_BUILD_DONE $(date -u +%T)"
+  canceller:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Cancel this run after 20 seconds
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 20
+          echo "XB_CANCEL_SENT $(date -u +%T)"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/cancel" -w "\nHTTP %{http_code}\n"
+          sleep 60
