@@ -11,7 +11,4 @@ jobs:
           git clone --depth=1 https://github.com/pointfreeco/swift-composable-architecture.git tca
           cd tca
           s=$(date +%s); swift build -c debug 2>&1 | tail -1; echo "XB_SF_BUILD $(( $(date +%s) - s ))s"
-          m=$(date -u +%M)
-          echo "XB_SF_MINUTE $m"
-          if [ $((10#$m % 2)) -eq 0 ]; then echo "::error::Intentional failure on even minute"; exit 1; fi
-          echo "XB_SF_PASS"
+          echo "XB_SF_PASS always"
