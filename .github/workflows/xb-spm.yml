@@ -1,24 +1,26 @@
 name: xb-spm
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  r:
+  spm:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: resolve swift-nio dependencies again
-        shell: bash
+      - name: swift package resolve with the kept SwiftPM cache
         run: |
-          set +e +o pipefail
-          cd ext/nio || { echo "NO NIO ON DISK"; exit 3; }
-          for d in .build ~/Library/Caches/org.swift.swiftpm ~/Library/org.swift.swiftpm; do
-            if [ -L "$d" ]; then echo "$d is a link"; else echo "$d is not a link"; fi
-            [ -e "$d" ] && echo "BEFORE $d $(du -shL "$d" 2>/dev/null | cut -f1)" || echo "BEFORE $d none"
-          done
-          ls .build/checkouts 2>/dev/null || echo "NO CHECKOUTS"
-          start=$(date +%s)
-          swift package resolve 2>&1 | tail -8
-          echo "resolve rc=${PIPESTATUS[0]} seconds=$(( $(date +%s) - start ))"
-          du -shL .build 2>/dev/null
+          echo "XB_SP cache before: $(du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null | cut -f1 || echo none)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p /tmp/spm/Sources/App && cd /tmp/spm
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "App",
+            dependencies: [.package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0")],
+            targets: [.executableTarget(name: "App", dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")])]
+          )
+          EOF
+          echo 'print("hi")' > Sources/App/main.swift
+          s=$(date +%s)
+          swift package resolve 2>&1 | tail -3 | sed 's/^/XB_SP /'
+          echo "XB_SP resolve took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_SP cache after: $(du -sh ~/Library/Caches/org.swift.swiftpm 2>/dev/null | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
