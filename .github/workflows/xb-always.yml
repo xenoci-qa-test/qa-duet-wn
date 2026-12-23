@@ -1,19 +1,33 @@
 name: xb-always
 on:
   workflow_dispatch:
+permissions:
+  actions: write
 jobs:
-  steps:
+  work:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: Fail on purpose
-        shell: bash
+      - name: Long work
         run: |
-          echo "failing at $(date -u +%H:%M:%S)"
-          exit 3
-      - name: Cleanup that always runs
+          echo "XB_AL_START $(date -u +%T)"
+          sleep 120
+          echo "XB_AL_NEVER"
+      - name: Cleanup always
         if: always()
-        shell: bash
         run: |
-          echo "cleanup ran at $(date -u +%H:%M:%S)"
-          echo "always $(date -u +%H:%M:%S)" > always-mark.txt
+          echo "XB_AL_CLEANUP $(date -u +%T)"
+          mkdir -p ~/Library/Developer/Xcode/DerivedData
+          date -u +%T > ~/Library/Developer/Xcode/DerivedData/xb-always-marker
+          sleep 10
+          echo "XB_AL_CLEANUP_DONE $(date -u +%T)"
+  canceller:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Cancel this run after 40 seconds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 40
+          gh api -X POST repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel && echo "XB_AL cancel requested $(date -u +%T)"
