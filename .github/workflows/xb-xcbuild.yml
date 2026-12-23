@@ -1,0 +1,23 @@
+name: xb-xcbuild
+on:
+  workflow_dispatch:
+jobs:
+  ios:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Build a public SwiftUI app for the simulator
+        shell: bash
+        run: |
+          echo "runner $RUNNER_NAME start $(date -u +%T)"
+          xcodebuild -version
+          git clone --depth=1 https://github.com/nalexn/clean-architecture-swiftui.git "$GITHUB_WORKSPACE/app"
+          cd "$GITHUB_WORKSPACE/app"
+          PROJ=$(ls -d *.xcodeproj | head -1)
+          SCHEME=$(xcodebuild -list -json -project "$PROJ" | python3 -c 'import sys,json; print(json.load(sys.stdin)["project"]["schemes"][0])')
+          echo "XB_PROJECT $PROJ scheme $SCHEME"
+          ls ~/Library/Developer/Xcode/DerivedData 2>/dev/null | head
+          START=$(date +%s)
+          xcodebuild build -project "$PROJ" -scheme "$SCHEME" \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
+          echo "XB_BUILD_SECONDS $(( $(date +%s) - START ))"
