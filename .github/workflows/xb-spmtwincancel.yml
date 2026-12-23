@@ -1,0 +1,26 @@
+name: xb-spmtwincancel
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  kick:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch twice then cancel the second
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions"
+          h=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          for i in 1 2; do
+            curl -sS -X POST "${h[@]}" "$api/workflows/xb-spmbig.yml/dispatches" -d '{"ref":"main"}' -w "XB_TC dispatch $i HTTP %{http_code}\n"
+            sleep 3
+          done
+          sleep 40
+          id=$(curl -sS "${h[@]}" "$api/workflows/xb-spmbig.yml/runs?per_page=1" | jq -r '.workflow_runs[0].id')
+          echo "XB_TC cancel run $id $(date -u +%T)"
+          curl -sS -X POST "${h[@]}" "$api/runs/$id/cancel" -w "XB_TC cancel HTTP %{http_code}\n"
