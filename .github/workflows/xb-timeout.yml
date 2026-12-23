@@ -2,21 +2,13 @@ name: xb-timeout
 on:
   workflow_dispatch:
 jobs:
-  soft:
+  slow:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 1
     steps:
-      - name: Read marker from the previous run
+      - name: Sleep past the time limit
         run: |
-          f=~/Library/Developer/Xcode/DerivedData/xb-soft-marker.txt
-          if [ -f "$f" ]; then echo "XB_SOFT_KEPT $(cat "$f")"; else echo "XB_SOFT_MISSING"; fi
-      - name: Failing step allowed to fail
-        continue-on-error: true
-        run: |
-          echo "XB_SOFT_FAIL $(date -u +%T)"
-          exit 3
-      - name: Leave a marker in a kept cache folder
-        run: |
-          mkdir -p ~/Library/Developer/Xcode/DerivedData
-          date -u +%FT%TZ > ~/Library/Developer/Xcode/DerivedData/xb-soft-marker.txt
-          echo "XB_SOFT_DONE $(date -u +%T)"
+          echo "XB_TO_START $(date -u +%T)"
+          mkdir -p ~/Library/Developer/Xcode/DerivedData && date > ~/Library/Developer/Xcode/DerivedData/xb-timeout-marker
+          sleep 180
+          echo "XB_TO_NEVER"
