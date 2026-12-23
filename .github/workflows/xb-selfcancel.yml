@@ -5,20 +5,28 @@ permissions:
   actions: write
   contents: read
 jobs:
-  work:
+  victim:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: write then cancel self
+      - name: Sleep until the run is cancelled
+        shell: bash
+        run: |
+          echo "victim $RUNNER_NAME start $(date -u +%T)"
+          for i in $(seq 1 12); do echo "tick $i $(date -u +%T)"; sleep 10; done
+          echo "XB_NOT_CANCELLED $(date -u +%T)"
+  canceller:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Cancel this run after 30 seconds
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "start $(date -u +%H:%M:%S)"
-          if [ -f xb-cancelmark.txt ]; then echo "cancel marker KEPT (write from cancelled run survived)"; else echo "no cancel marker"; fi
-          date -u +%s > xb-cancelmark.txt
-          dd if=/dev/zero of=cancelbig bs=1m count=500 2>&1 | tail -1
-          echo "asking cancel at $(date -u +%H:%M:%S)"
-          gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
-          sleep 240
-          echo "SHOULD NOT REACH HERE"
+          echo "canceller $RUNNER_NAME start $(date -u +%T)"
+          sleep 30
+          echo "XB_CANCEL_SENT $(date -u +%T)"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/cancel" -w "\nHTTP %{http_code}\n"
+          sleep 60
