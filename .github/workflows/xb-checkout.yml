@@ -6,13 +6,14 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - name: Before checkout
-        run: echo "XB_CO_START $(date -u +%T)"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: After checkout
+      - name: Is the .git complete without the XenoBox mirror
         run: |
-          echo "XB_CO_END $(date -u +%T) commits=$(git rev-list --count HEAD) size=$(du -sh .git | cut -f1)"
-          git config --get-regexp 'remote|alternates' | sed 's/^/XB_CO_CFG /' || true
-          cat .git/objects/info/alternates 2>/dev/null | sed 's/^/XB_CO_ALT /' || true
+          cat .git/objects/info/alternates 2>/dev/null | sed 's/^/XB_CO_ALT /' || echo "XB_CO_ALT none"
+          rm -rf /tmp/copy && cp -R . /tmp/copy && rm -f /tmp/copy/.git/objects/info/alternates
+          (cd /tmp/copy && git fsck --connectivity-only 2>&1 | tail -3 | sed 's/^/XB_CO_FSCK_COPY /'; echo "XB_CO_FSCK_COPY exit=$?")
+          s=$(date +%s); git repack -a -d -q; echo "XB_CO_REPACK $(( $(date +%s) - s ))s size=$(du -sh .git | cut -f1)"
+          rm -rf /tmp/copy2 && cp -R . /tmp/copy2 && rm -f /tmp/copy2/.git/objects/info/alternates
+          (cd /tmp/copy2 && git fsck --connectivity-only 2>&1 | tail -3 | sed 's/^/XB_CO_FSCK_REPACKED /'; echo "XB_CO_FSCK_REPACKED exit=$?")
