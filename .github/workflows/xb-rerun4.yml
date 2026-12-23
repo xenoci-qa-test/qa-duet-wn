@@ -1,0 +1,19 @@
+name: xb-rerun4
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
+jobs:
+  rerun:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run all jobs of a successful run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/51321452263/rerun" -w "\nHTTP %{http_code}\n"
+          echo "XB_RERUN4_SENT $(date -u +%T)"
