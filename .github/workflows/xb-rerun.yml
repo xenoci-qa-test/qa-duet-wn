@@ -1,16 +1,20 @@
 name: xb-rerun
 on:
   workflow_dispatch:
+permissions:
+  actions: write
+  contents: read
 jobs:
-  flaky:
+  rerun:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - name: Fail on first attempt only
+      - name: Re-run an earlier xb-stickypaths run
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "attempt ${{ github.run_attempt }}"
-          echo "attempt ${{ github.run_attempt }} at $(date -u +%H:%M:%S)" >> rerun-mark.txt
-          cat rerun-mark.txt
-          if [ "${{ github.run_attempt }}" = "1" ]; then echo "failing on purpose"; exit 1; fi
-          echo "passed on rerun"
+          echo "rerun $RUNNER_NAME start $(date -u +%T)"
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/51274387840/rerun" -w "\nHTTP %{http_code}\n"
+          echo "XB_RERUN_SENT $(date -u +%T)"
