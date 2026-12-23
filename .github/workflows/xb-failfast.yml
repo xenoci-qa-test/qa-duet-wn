@@ -2,18 +2,21 @@ name: xb-failfast
 on:
   workflow_dispatch:
 jobs:
-  ff:
+  leg:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: true
       matrix:
         n: [1, 2, 3]
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 3
     steps:
-      - name: One fails early, others sleep
-        shell: bash
+      - name: One leg fails early, the others run long
         run: |
-          echo "ff ${{ matrix.n }} start $(date -u +%H:%M:%S)"
-          if [ "${{ matrix.n }}" = "1" ]; then sleep 5; echo "ff 1 failing on purpose"; exit 2; fi
-          sleep 60
-          echo "ff ${{ matrix.n }} done"
+          echo "XB_FF_START ${{ matrix.n }} $(date -u +%T)"
+          if [ "${{ matrix.n }}" = "2" ]; then
+            sleep 10
+            echo "XB_FF_FAIL ${{ matrix.n }} $(date -u +%T)"
+            exit 1
+          fi
+          sleep 120
+          echo "XB_FF_DONE ${{ matrix.n }} $(date -u +%T)"
