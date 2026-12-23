@@ -1,25 +1,24 @@
 name: xb-toolcache
-on: workflow_dispatch
-concurrency:
-  group: qa-duet-wn-disk
-  cancel-in-progress: false
+on:
+  workflow_dispatch:
 jobs:
-  t:
+  tc:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    env:
-      RUNNER_TOOL_CACHE: ${{ github.workspace }}/.toolcache
+    timeout-minutes: 8
     steps:
-      - name: show tool cache before
-        shell: bash
+      - name: Call getManifestFromRepo with and without the XenoBox Node settings
+        env:
+          TOKEN: ${{ github.token }}
         run: |
-          echo "RUNNER_TOOL_CACHE=$RUNNER_TOOL_CACHE"
-          ls "$RUNNER_TOOL_CACHE/node" 2>/dev/null || echo "no node in tool cache yet"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: node version
-        shell: bash
-        run: |
-          which node; node --version
-          du -sh "$RUNNER_TOOL_CACHE" 2>/dev/null
+          mkdir -p /tmp/tc && cd /tmp/tc
+          npm init -y >/dev/null
+          npm i --silent @actions/tool-cache@2 && echo "XB_TC installed"
+          cat > m.js <<'EOF'
+          const tc = require('@actions/tool-cache');
+          tc.getManifestFromRepo('actions', 'node-versions', 'token ' + process.env.TOKEN, 'main')
+            .then(m => console.log('XB_TC', process.argv[2], 'isArray=' + Array.isArray(m), 'type=' + typeof m, 'len=' + (m && m.length), 'head=' + JSON.stringify(m).slice(0, 80)))
+            .catch(e => console.log('XB_TC', process.argv[2], 'error=' + e.message));
+          EOF
+          node m.js xenobox-env 2>&1 | grep XB_TC | tee -a "$GITHUB_STEP_SUMMARY"
+          env -u NODE_OPTIONS -u NODE_USE_ENV_PROXY node m.js no-node-settings 2>&1 | grep XB_TC | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XB_TC node $(node --version)" | tee -a "$GITHUB_STEP_SUMMARY"
