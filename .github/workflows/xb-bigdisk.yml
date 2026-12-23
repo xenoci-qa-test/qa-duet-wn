@@ -6,17 +6,13 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Create or reuse big file
-        shell: bash
+      - name: Put 6GB of random data in DerivedData
         run: |
-          echo "pwd $(pwd) start $(date +%T)"
-          df -h . | tail -1
-          if [ -f big.bin ]; then
-            echo "reused $(stat -f %z big.bin) bytes, made $(cat big.stamp)"
+          d=~/Library/Developer/Xcode/DerivedData/xb-big
+          if [ -f "$d/blob.bin" ]; then
+            s=$(date +%s); shasum "$d/blob.bin" | cut -c1-12 | sed 's/^/XB_BD found sha=/'; echo "XB_BD read took $(( $(date +%s) - s ))s"
           else
-            dd if=/dev/urandom of=big.bin bs=1m count=1536
-            date -u +%FT%TZ > big.stamp
-            echo "created $(stat -f %z big.bin) bytes"
+            mkdir -p "$d"
+            s=$(date +%s); dd if=/dev/urandom of="$d/blob.bin" bs=1m count=6144 2>/dev/null; echo "XB_BD wrote 6GB in $(( $(date +%s) - s ))s"
           fi
-          df -h . | tail -1
-          echo "end $(date +%T)"
+          df -h ~/Library/Developer/Xcode/DerivedData/ | sed 's/^/XB_BD_DF /'
