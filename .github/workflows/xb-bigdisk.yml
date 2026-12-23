@@ -6,13 +6,11 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - name: Put 6GB of random data in DerivedData
+      - name: Compare reading from the repository disk and from /tmp
         run: |
           d=~/Library/Developer/Xcode/DerivedData/xb-big
-          if [ -f "$d/blob.bin" ]; then
-            s=$(date +%s); shasum "$d/blob.bin" | cut -c1-12 | sed 's/^/XB_BD found sha=/'; echo "XB_BD read took $(( $(date +%s) - s ))s"
-          else
-            mkdir -p "$d"
-            s=$(date +%s); dd if=/dev/urandom of="$d/blob.bin" bs=1m count=6144 2>/dev/null; echo "XB_BD wrote 6GB in $(( $(date +%s) - s ))s"
-          fi
-          df -h ~/Library/Developer/Xcode/DerivedData/ | sed 's/^/XB_BD_DF /'
+          s=$(date +%s); shasum "$d/blob.bin" | cut -c1-12 | sed 's/^/XB_BD sticky sha=/'; echo "XB_BD sticky read $(( $(date +%s) - s ))s"
+          s=$(date +%s); shasum "$d/blob.bin" | cut -c1-12 >/dev/null; echo "XB_BD sticky reread $(( $(date +%s) - s ))s"
+          s=$(date +%s); dd if=/dev/urandom of=/tmp/blob.bin bs=1m count=6144 2>/dev/null; echo "XB_BD tmp write $(( $(date +%s) - s ))s"
+          s=$(date +%s); shasum /tmp/blob.bin | cut -c1-12 >/dev/null; echo "XB_BD tmp read $(( $(date +%s) - s ))s"
+          rm -f /tmp/blob.bin
