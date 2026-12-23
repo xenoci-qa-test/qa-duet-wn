@@ -1,0 +1,18 @@
+name: xb-mtime
+on:
+  workflow_dispatch:
+jobs:
+  mtime:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare file time precision in the workspace and in /tmp
+        run: |
+          for d in "$PWD" /tmp ~/Library/Developer/Xcode/DerivedData/; do
+            f="$d/xb-mtime.txt"
+            echo a > "$f"; t1=$(stat -f %Fm "$f")
+            sleep 0.3
+            echo b > "$f"; t2=$(stat -f %Fm "$f")
+            fs=$(df -T "$d" 2>/dev/null | awk 'NR==2{print $2}'; diskutil info "$(df "$d" | awk 'NR==2{print $1}')" 2>/dev/null | awk -F: '/Type \(Bundle\)/{gsub(/ /,"",$2);print $2}')
+            echo "XB_MT $d t1=$t1 t2=$t2 fs=$fs"
+          done
