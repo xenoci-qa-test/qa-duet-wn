@@ -2,19 +2,14 @@ name: xb-timeout
 on:
   workflow_dispatch:
 jobs:
-  hang:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 1
-    steps:
-      - name: Sleep past the job timeout
-        run: |
-          echo "XB_HANG_START $(date -u +%T) $RUNNER_NAME"
-          sleep 120
-          echo "XB_HANG_UNREACHABLE"
   soft:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
+      - name: Read marker from the previous run
+        run: |
+          f=~/Library/Developer/Xcode/DerivedData/xb-soft-marker.txt
+          if [ -f "$f" ]; then echo "XB_SOFT_KEPT $(cat "$f")"; else echo "XB_SOFT_MISSING"; fi
       - name: Failing step allowed to fail
         continue-on-error: true
         run: |
