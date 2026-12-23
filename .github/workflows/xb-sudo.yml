@@ -6,9 +6,10 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - name: Sudo and xcode-select
+      - name: Change the default Xcode and see if it sticks
         run: |
-          echo "XB_SU before=$(xcode-select -p)"
-          if sudo -n true 2>/dev/null; then echo "XB_SU sudo=yes"; else echo "XB_SU sudo=no"; fi
-          sudo -n xcode-select -s /Applications/Xcode_27.2.app 2>&1 | sed 's/^/XB_SU select /' || true
-          echo "XB_SU after=$(xcode-select -p) version=$(xcodebuild -version | head -1)"
+          f=~/Library/Developer/Xcode/DerivedData/xb-sudo-marker
+          echo "XB_SU start=$(xcode-select -p) previous_job=$(cat "$f" 2>/dev/null || echo none)"
+          sudo -n xcode-select -s /Applications/Xcode_26.6.app
+          echo "XB_SU changed=$(xcode-select -p) version=$(xcodebuild -version | head -1)"
+          mkdir -p "$(dirname "$f")" && echo "set 26.6 at $(date -u +%T)" > "$f"
