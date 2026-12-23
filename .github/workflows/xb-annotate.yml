@@ -1,0 +1,21 @@
+name: xb-annotate
+on:
+  workflow_dispatch:
+jobs:
+  notes:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Annotations and summary, then fail
+        run: |
+          echo "::warning file=App/Config.swift,line=3::XB_AN deprecated setting"
+          echo "::error file=App/Login.swift,line=42,col=7::XB_AN token is empty"
+          echo "::error file=App/Login.swift,line=58::XB_AN second error"
+          {
+            echo "## XB_AN summary"
+            echo "| check | result |"
+            echo "|---|---|"
+            echo "| login | failed |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "XB_AN plain last line"
+          exit 6
