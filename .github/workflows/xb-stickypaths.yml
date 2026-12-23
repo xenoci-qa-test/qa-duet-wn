@@ -1,0 +1,27 @@
+name: xb-stickypaths
+on:
+  workflow_dispatch:
+jobs:
+  paths:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check and leave markers in common cache places
+        shell: bash
+        run: |
+          echo "runner $RUNNER_NAME start $(date -u +%T) attempt $GITHUB_RUN_ATTEMPT"
+          for d in \
+            "$HOME/Library/Developer/Xcode/DerivedData" \
+            "$HOME/Library/Caches/org.swift.swiftpm" \
+            "$HOME/.cache" \
+            "$HOME/Library/Caches/CocoaPods" \
+            "$RUNNER_TOOL_CACHE"; do
+            mkdir -p "$d"
+            if [ -f "$d/.xb-paths-marker" ]; then
+              echo "XB_KEPT $d : $(cat "$d/.xb-paths-marker")"
+            else
+              echo "XB_NEW  $d"
+            fi
+            echo "run $GITHUB_RUN_ID $(date -u +%T)" > "$d/.xb-paths-marker"
+          done
+          df -h "$HOME" | tail -1
