@@ -4,112 +4,48 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - name: Look at the image
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(sysctl -n machdep.cpu.brand_string)"
-      - name: Compile a Metal file the way Xcode does
-        continue-on-error: true
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(xcodebuild -version | tr '\n' ' ')"
+          df -g / | tail -1 | awk '{print "QA app free space before: " $4 " GB"}'
+      - name: Download the Metal tools
+        run: |
+          mkdir -p /tmp/metal-tools
+          SECONDS=0
+          code=0
+          xcodebuild -downloadComponent MetalToolchain -exportPath /tmp/metal-tools > /tmp/download.log 2>&1 || code=$?
+          echo "QA app download: code $code, ${SECONDS}s, $(du -sm /tmp/metal-tools | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          tr '\r' '\n' < /tmp/download.log | grep -v '^$' | tail -5 | cut -c1-300
+          ls /tmp/metal-tools
+          exit "$code"
+      - name: Install the Metal tools from the saved file
+        run: |
+          saved=$(find /tmp/metal-tools -maxdepth 1 -name '*.exportedBundle' | head -1)
+          [ -n "$saved" ] || { echo "QA app no saved bundle found"; exit 1; }
+          SECONDS=0
+          code=0
+          xcodebuild -importComponent MetalToolchain -importPath "$saved" > /tmp/import.log 2>&1 || code=$?
+          echo "QA app install: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+          tail -5 /tmp/import.log | cut -c1-300
+          exit "$code"
+      - name: Compile a Metal file for the Mac and the iPhone
         run: |
           mkdir -p /tmp/ml && cd /tmp/ml
           cat > work.metal <<'END'
           #include <metal_stdlib>
           using namespace metal;
           kernel void work(device float *data [[buffer(0)]], uint i [[thread_position_in_grid]]) {
-              float v = data[i];
-              for (int n = 0; n < 2000; n++) { v = v * 0.999f + 0.001f; }
-              data[i] = v;
+              data[i] = data[i] * 2.0f + 1.0f;
           }
           END
-          SECONDS=0
-          code=0
-          { xcrun -sdk macosx metal -c work.metal -o work.air && xcrun -sdk macosx metallib work.air -o work.metallib; } > /tmp/metal.log 2>&1 || code=$?
-          echo "QA app Metal file: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$code" != 0 ]; then head -8 /tmp/metal.log | cut -c1-300; fi
-      - name: Use the GPU and Core ML
-        run: |
-          cd /tmp/ml
-          cat > main.swift <<'END'
-          import CoreML
-          import CreateML
-          import Foundation
-          import Metal
-          import TabularData
-
-          setvbuf(stdout, nil, _IONBF, 0)
-
-          func ms(_ start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
-
-          let count = 1_000_000
-          if let gpu = MTLCreateSystemDefaultDevice() {
-              print("QA app GPU: \(gpu.name), memory limit \(gpu.recommendedMaxWorkingSetSize / 1_048_576) MB")
-              let source = try String(contentsOfFile: "work.metal", encoding: .utf8)
-              let library = try await gpu.makeLibrary(source: source, options: nil)
-              let state = try await gpu.makeComputePipelineState(function: library.makeFunction(name: "work")!)
-              let buffer = gpu.makeBuffer(length: count * 4, options: .storageModeShared)!
-              memset(buffer.contents(), 0, count * 4)
-              let start = Date()
-              let commands = gpu.makeCommandQueue()!.makeCommandBuffer()!
-              let encoder = commands.makeComputeCommandEncoder()!
-              encoder.setComputePipelineState(state)
-              encoder.setBuffer(buffer, offset: 0, index: 0)
-              encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: min(state.maxTotalThreadsPerThreadgroup, 256), height: 1, depth: 1))
-              encoder.endEncoding()
-              commands.commit()
-              await commands.completed()
-              let value = buffer.contents().load(as: Float.self)
-              print("QA app GPU work: \(ms(start)) ms, answer \(value), error \(commands.error.map { "\($0)" } ?? "none")")
-          } else {
-              print("QA app GPU: none")
-          }
-
-          var cpu = [Float](repeating: 0, count: count)
-          let cpuStart = Date()
-          cpu.withUnsafeMutableBufferPointer { data in
-              nonisolated(unsafe) let base = data.baseAddress!
-              let parts = 10
-              DispatchQueue.concurrentPerform(iterations: parts) { part in
-                  for i in (part * count / parts)..<((part + 1) * count / parts) {
-                      var v = base[i]
-                      for _ in 0..<2000 { v = v * 0.999 + 0.001 }
-                      base[i] = v
-                  }
-              }
-          }
-          print("QA app same work on the CPU: \(ms(cpuStart)) ms, answer \(cpu[0])")
-
-          for device in MLComputeDevice.allComputeDevices {
-              switch device {
-              case .cpu: print("QA app Core ML can use: CPU")
-              case .gpu(let gpu): print("QA app Core ML can use: GPU \(gpu.metalDevice.name)")
-              case .neuralEngine(let engine): print("QA app Core ML can use: Neural Engine, \(engine.totalCoreCount) cores")
-              @unknown default: print("QA app Core ML can use: something new")
-              }
-          }
-
-          var table = DataFrame()
-          let xs = (0..<200).map(Double.init)
-          table.append(column: Column(name: "x", contents: xs))
-          table.append(column: Column(name: "y", contents: xs.map { $0 * 2 + 1 }))
-          var start = Date()
-          let trained = try MLLinearRegressor(trainingData: table, targetColumn: "y")
-          let file = URL(fileURLWithPath: "/tmp/ml/line.mlmodel")
-          try trained.write(to: file)
-          print("QA app trained a small model: \(ms(start)) ms")
-          start = Date()
-          let compiled = try await MLModel.compileModel(at: file)
-          print("QA app compiled the model: \(ms(start)) ms")
-          for (name, units) in [("CPU only", MLComputeUnits.cpuOnly), ("any device", .all)] {
-              let settings = MLModelConfiguration()
-              settings.computeUnits = units
-              start = Date()
-              let model = try MLModel(contentsOf: compiled, configuration: settings)
-              let answer = try await model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["x": 10.0]))
-              print("QA app prediction with \(name): \(answer.featureValue(for: "y")?.doubleValue ?? -1), expected about 21, \(ms(start)) ms")
-          }
-          END
-          SECONDS=0
-          swiftc -O -swift-version 5 main.swift -o ml > /tmp/swift.log 2>&1 || { grep -E 'error:' /tmp/swift.log | head -10 | cut -c1-300; exit 1; }
-          echo "QA app program built in ${SECONDS}s"
-          ./ml
+          for sdk in macosx iphoneos iphonesimulator; do
+            SECONDS=0
+            code=0
+            xcrun -sdk "$sdk" metal work.metal -o "$sdk.metallib" > /tmp/metal.log 2>&1 || code=$?
+            echo "QA app Metal file for $sdk: code $code, ${SECONDS}s, $(stat -f %z "$sdk.metallib" 2> /dev/null || echo 0) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$code" != 0 ]; then head -5 /tmp/metal.log | cut -c1-300; fi
+          done
+          df -g / | tail -1 | awk '{print "QA app free space after: " $4 " GB"}'
+          [ -s macosx.metallib ] && [ -s iphoneos.metallib ] && [ -s iphonesimulator.metallib ]
