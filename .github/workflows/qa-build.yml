@@ -4,41 +4,35 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 25
-    env:
-      CI: "true"
-      RCT_USE_RN_DEP: "1"
-      RCT_USE_PREBUILT_RNCORE: "1"
-      LC_ALL: en_US.UTF-8
-    steps:
+    timeout-minutes: 10
+    steps: &steps
       - run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          derived="$HOME/Library/Developer/Xcode/DerivedData"
-          echo "QA app carried over: CocoaPods cache $(du -smL "$HOME/Library/Caches/CocoaPods" 2>/dev/null | cut -f1) MB, Hello build folders $(ls "$derived" 2>/dev/null | grep -c '^Hello-' || true)"
-          ls "$HOME/Library/Caches" | sort > /tmp/caches-before
-          step() {
-            name="$1"; shift
+          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          xcodebuild -version | paste -sd' ' - | sed "s/^/QA $GITHUB_JOB /"
+          echo "QA $GITHUB_JOB SDKs: $(xcodebuild -showsdks 2>/dev/null | grep -oE '\-sdk [a-z.0-9]+' | cut -d' ' -f2 | sort -u | paste -sd' ' -)"
+          echo "QA $GITHUB_JOB simulator systems: $(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable) | .name] | join(", ")')"
+          mkdir -p /tmp/multi/Sources/Multi
+          cd /tmp/multi
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Multi", platforms: [.iOS(.v17), .macOS(.v14), .watchOS(.v10), .tvOS(.v17), .visionOS(.v1), .macCatalyst(.v17)], products: [.library(name: "Multi", targets: ["Multi"])], targets: [.target(name: "Multi")])\n' > Package.swift
+          printf 'import SwiftUI\npublic struct Hello: View {\n  public init() {}\n  public var body: some View { Text("Hello") }\n}\n' > Sources/Multi/Hello.swift
+          build() {
             SECONDS=0
-            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; grep -vE '^\s*$' /tmp/step.log | tail -30 | cut -c1-300; exit 1; }
-            echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            if xcodebuild build -scheme Multi -destination "$1" -derivedDataPath /tmp/derived CODE_SIGNING_ALLOWED=NO > /tmp/build.log 2>&1; then
+              echo "QA $GITHUB_JOB $1: ok, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "QA $GITHUB_JOB $1: failed after ${SECONDS}s, $(grep -m1 -E 'error:' /tmp/build.log | cut -c1-220)" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
           }
-          cd /tmp
-          step "create the project" npx --yes @react-native-community/cli@latest init Hello --version 0.89.1 --skip-install --skip-git-init --pm npm
-          cd Hello
-          step "npm install" npm install --no-audit --no-fund
-          cd ios
-          step "pod install" pod install
-          echo "QA app cache misses: $(grep -c 'Cache miss' /tmp/step.log || true)"
-          ls "$HOME/Library/Caches" | sort > /tmp/caches-after
-          comm -13 /tmp/caches-before /tmp/caches-after | while read -r name; do
-            echo "QA app new cache folder: $name, $(du -smL "$HOME/Library/Caches/$name" | cut -f1) MB, real place $(cd "$HOME/Library/Caches/$name" 2>/dev/null && pwd -P)"
-          done
-          touch /tmp/mark
-          sleep 1
-          step "simulator build with carried results" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
-          echo "QA app object files: $(find -L "$derived"/Hello-* -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ') new of $(find -L "$derived"/Hello-* -name '*.o' | wc -l | tr -d ' ')"
-          touch /tmp/mark
-          sleep 1
-          step "release build with carried results" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
-          echo "QA app object files after release: $(find -L "$derived"/Hello-* -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ') new"
-          rm -rf "$derived"/Hello-* "$HOME/Library/Caches/CocoaPods"/*
+          build "generic/platform=iOS"
+          build "generic/platform=macOS"
+          build "generic/platform=macOS,variant=Mac Catalyst"
+          build "generic/platform=watchOS"
+          build "generic/platform=watchOS Simulator"
+          build "generic/platform=tvOS"
+          build "generic/platform=tvOS Simulator"
+          build "generic/platform=visionOS"
+          build "generic/platform=visionOS Simulator"
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps: *steps
