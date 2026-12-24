@@ -6,45 +6,51 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
     steps:
-      - name: Prepare the web app
-        run: |
+      - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app tools: node $(node --version), pod $(pod --version)"
-          mkdir -p /tmp/cap/www
-          cd /tmp/cap
-          echo '<!doctype html><html><body><h1>Hello QA</h1></body></html>' > www/index.html
-          npm init -y > /dev/null
+          make_app() {
+            dir="$1"; major="$2"; manager="$3"
+            mkdir -p "/tmp/$dir/www"
+            cd "/tmp/$dir"
+            echo '<!doctype html><html><body><h1>Hello QA</h1></body></html>' > www/index.html
+            npm init -y > /dev/null
+            npm install --no-audit --no-fund "@capacitor/core@$major" "@capacitor/ios@$major" "@capacitor/camera@$major" "@capacitor/preferences@$major" "@capacitor/cli@$major" > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; return 1; }
+            npx cap init QA com.example.qa.capacitor --web-dir www > /dev/null
+            npx cap add ios --packagemanager "$manager" > "/tmp/$dir.log" 2>&1 || { tail -12 "/tmp/$dir.log"; return 1; }
+          }
+          build() {
+            name="$1"; dir="$2"; shift 2
+            SECONDS=0
+            code=0
+            xcodebuild -quiet "$@" -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath "/tmp/dd-$dir" build CODE_SIGNING_ALLOWED=NO > "/tmp/$dir-build.log" 2>&1 || code=$?
+            echo "QA app $name build: code $code, ${SECONDS}s, app $(du -sm "/tmp/dd-$dir/Build/Products/Debug-iphonesimulator/App.app" 2>/dev/null | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$code" = 0 ] || grep -E 'error:' "/tmp/$dir-build.log" | sort -u | head -6 | cut -c1-300
+          }
           SECONDS=0
-          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/ios@7 @capacitor/camera@7 @capacitor/preferences@7 > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; exit 1; }
-          npm install --no-audit --no-fund -D @capacitor/cli@7 > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; exit 1; }
-          echo "QA app npm install: ${SECONDS}s"
-          npx cap init QA com.example.qa.capacitor --web-dir www
-          cp -R /tmp/cap /tmp/cap-pods
-      - name: Capacitor with SwiftPM
-        run: |
-          cd /tmp/cap
+          if make_app spm8 8 SPM; then
+            echo "QA app Capacitor 8 SwiftPM project: ${SECONDS}s"
+            build "Capacitor 8 SwiftPM" spm8 -project /tmp/spm8/ios/App/App.xcodeproj
+          else echo "QA app Capacitor 8 SwiftPM project failed"; fi
           SECONDS=0
-          npx cap add ios --packagemanager SPM
-          echo "QA app SwiftPM project created: ${SECONDS}s"
+          if make_app pods8 8 CocoaPods; then
+            echo "QA app Capacitor 8 CocoaPods project: ${SECONDS}s"
+            build "Capacitor 8 CocoaPods" pods8 -workspace /tmp/pods8/ios/App/App.xcworkspace
+          else echo "QA app Capacitor 8 CocoaPods project failed"; fi
           SECONDS=0
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd-spm build CODE_SIGNING_ALLOWED=NO
-          echo "QA app SwiftPM build: ${SECONDS}s, app $(du -sm /tmp/dd-spm/Build/Products/Debug-iphonesimulator/App.app | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Capacitor with CocoaPods
-        if: always()
-        run: |
-          cd /tmp/cap-pods
-          SECONDS=0
-          npx cap add ios --packagemanager CocoaPods
-          echo "QA app CocoaPods project created: ${SECONDS}s"
-          SECONDS=0
-          xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd-pods build CODE_SIGNING_ALLOWED=NO
-          echo "QA app CocoaPods build: ${SECONDS}s, app $(du -sm /tmp/dd-pods/Build/Products/Debug-iphonesimulator/App.app | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Open the app
-        run: |
+          if make_app pods7 7 CocoaPods; then
+            echo "QA app Capacitor 7 CocoaPods project: ${SECONDS}s"
+            build "Capacitor 7 with iOS 15 override" pods7 -workspace /tmp/pods7/ios/App/App.xcworkspace IPHONEOS_DEPLOYMENT_TARGET=15.0
+          else echo "QA app Capacitor 7 CocoaPods project failed"; fi
+          app=$(ls -d /tmp/dd-*/Build/Products/Debug-iphonesimulator/App.app 2>/dev/null | head -1)
+          [ -n "$app" ] || { echo "QA app no app was built"; exit 1; }
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
           SECONDS=0
           xcrun simctl bootstatus "$id" -b > /dev/null
-          xcrun simctl install "$id" /tmp/dd-spm/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl install "$id" "$app"
           xcrun simctl launch "$id" com.example.qa.capacitor
           sleep 5
-          xcrun simctl spawn "$id" launchctl list | grep -q com.example.qa.capacitor && echo "QA app is running after ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+          if xcrun simctl spawn "$id" launchctl list | grep com.example.qa.capacitor > /dev/null; then
+            echo "QA app is running, ${SECONDS}s from boot" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "QA app stopped after launch"; exit 1
+          fi
