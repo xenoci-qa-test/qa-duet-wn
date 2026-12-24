@@ -20,7 +20,7 @@ jobs:
           elif [ -d "$kept" ] && [ "$(stat -f %d "$kept")" != "$home_disk" ]; then keep="$kept/qa-bazel"
           else echo "QA app no kept disk found"; mount | grep -v -E 'devfs|autofs' | cut -c1-200; exit 1; fi
           for old in "$GITHUB_WORKSPACE/qa-bazel" "$kept/qa-bazel"; do
-            if [ -d "$old" ]; then echo "QA app found from the last run: $old, $(du -sm "$old" | cut -f1) MB"; else echo "QA app not there: $old"; fi
+            if [ -d "$old" ]; then echo "found=yes" >> "$GITHUB_ENV"; echo "QA app found from the last run: $old, $(du -sm "$old" | cut -f1) MB"; else echo "QA app not there: $old"; fi
           done
           mkdir -p "$keep/disk" "$keep/repos" "$keep/bazelisk"
           echo "KEEP=$keep" >> "$GITHUB_ENV"
@@ -92,8 +92,11 @@ jobs:
           }
           build "preparing only" --nobuild
           build "build"
+          sed -i '' 's/Hello from Bazel/Hello again/' App.swift
+          build "after one changed line"
           for part in bazelisk repos disk; do echo "QA app size of $part: $(du -sm "$KEEP/$part" | cut -f1) MB"; done
       - name: Clean up
         if: always()
         run: |
-          cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1 || true
+          (cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1) || true
+          if [ "${found:-no}" = yes ]; then rm -rf "$HOME/.xenoci-disk/qa-bazel"; echo "QA app test caches removed"; fi
