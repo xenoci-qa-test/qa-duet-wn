@@ -9,41 +9,40 @@ jobs:
       - name: Make the project
         run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app Rust $(rustc --version | cut -d' ' -f2), targets: $(rustup target list --installed | paste -sd' ' -)"
-          echo "QA app network settings in the shell: $(env | grep -iE '^(http|https|all|no)_proxy=' | cut -d= -f1 | paste -sd' ' -)"
-          for site in https://static.rust-lang.org/dist/channel-rust-stable.toml.sha256 https://github.com https://registry.npmjs.org/left-pad; do
-            with=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site" 2>/dev/null || true)
-            without=$(env -i HOME="$HOME" PATH=/usr/bin:/bin curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site" 2> /tmp/direct.log || true)
-            echo "QA app ${site#https://}: normal $with, empty environment $without $(head -1 /tmp/direct.log | cut -c1-160)"
-          done
           cd /tmp
           npx --yes create-tauri-app@latest hello --template vanilla --manager npm --identifier com.example.qa.tauri --yes > /tmp/create.log 2>&1 || { tail -15 /tmp/create.log; exit 1; }
           cd hello
           npm install --no-audit --no-fund > /tmp/npm.log 2>&1 || { tail -10 /tmp/npm.log; exit 1; }
+          npx tauri ios init --ci > /tmp/init.log 2>&1 || { tail -20 /tmp/init.log | cut -c1-300; exit 1; }
+      - name: Tell git and cargo about the proxy
+        run: |
+          proxy="${HTTPS_PROXY:-${https_proxy:-}}"
+          if [ -z "$proxy" ]; then echo "QA app no proxy in this job"; exit 0; fi
+          git config --global http.proxy "$proxy"
+          config="$HOME/.cargo/config.toml"
+          if [ -e "$config" ] || [ -e "$HOME/.cargo/config" ]; then
+            echo "QA app cargo already has a config file, left as it is"
+          else
+            printf '[http]\nproxy = "%s"\n' "$proxy" > "$config"
+            touch /tmp/made-cargo-config
+          fi
+          code=0
+          env -i HOME="$HOME" PATH="$PATH" git ls-remote https://github.com/Brendonovich/swift-rs HEAD > /tmp/git.log 2>&1 || code=$?
+          echo "QA app git with an empty environment: code $code"
       - name: Build for the simulator
         run: |
           cd /tmp/hello
-          build() {
+          for round in first second; do
             SECONDS=0
             code=0
             npx tauri ios build --debug --target aarch64-sim --ci > /tmp/build.log 2>&1 || code=$?
-            echo "QA app $1: code $code, ${SECONDS}s, crates $(grep -c '^ *Compiling' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$code" = 0 ] || grep -iE 'download|Error.*failed|error:|error\[' /tmp/build.log | sort -u | head -8 | cut -c1-900
-            return "$code"
-          }
-          SECONDS=0
-          npx tauri ios init --ci > /tmp/init.log 2>&1 || { tail -20 /tmp/init.log | cut -c1-300; exit 1; }
-          echo "QA app Tauri init: ${SECONDS}s, targets now: $(rustup target list --installed | paste -sd' ' -)"
-          SECONDS=0
-          rustup target add aarch64-apple-ios-sim aarch64-apple-ios > /tmp/target.log 2>&1 || { tail -5 /tmp/target.log | cut -c1-600; exit 1; }
-          echo "QA app targets added in the shell: ${SECONDS}s"
-          if ! build "build after adding the targets"; then
-            SECONDS=0
-            cargo fetch --manifest-path src-tauri/Cargo.toml > /tmp/fetch.log 2>&1 || { tail -5 /tmp/fetch.log | cut -c1-400; exit 1; }
-            echo "QA app crates fetched in the shell: ${SECONDS}s"
-            build "build after fetching the crates"
-          fi
-          build "second build, nothing changed"
+            echo "QA app $round build: code $code, ${SECONDS}s, crates $(grep -c 'Compiling' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$code" != 0 ]; then
+              grep -iE 'download|Failed to|error:|error\[' /tmp/build.log | sort -u | head -8 | sed -E 's#//[^/@ ]+@#//***@#g' | cut -c1-600
+              exit 1
+            fi
+          done
+          echo "QA app Rust results folder: $(du -sm src-tauri/target | cut -f1) MB"
       - name: Open the app
         run: |
           cd /tmp/hello
@@ -63,4 +62,9 @@ jobs:
             echo "QA app on iOS 27.2: stopped" | tee -a "$GITHUB_STEP_SUMMARY"
             xcrun simctl spawn "$id" log show --last 30s --style compact --predicate "process == \"$name\" AND messageType >= 16" 2>/dev/null | tail -5 | cut -c1-400
           fi
+      - name: Clean up
+        if: always()
+        run: |
+          git config --global --unset http.proxy || true
+          if [ -e /tmp/made-cargo-config ]; then rm -f "$HOME/.cargo/config.toml"; fi
           rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/hello-* || true
