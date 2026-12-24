@@ -5,38 +5,26 @@ jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 20
-    env:
-      WAY: jetbrains
-    steps: &steps
+    steps:
       - run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          copy=http://artifacts.ci.xeno/https/repo.maven.apache.org/maven2
-          origin=https://repo.maven.apache.org/maven2
-          ask() {
-            for from in copy origin; do
-              curl -sIL --max-time 40 -o /tmp/head -w "QA $GITHUB_JOB $from, $1: answer %{http_code}" "${!from}/$2" || true
-              echo ", size $(grep -i '^content-length' /tmp/head | tail -1 | tr -dc '0-9')"
-            done
-          }
-          ask "small .tar.gz" org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.tar.gz
-          ask "medium .jar" org/jetbrains/kotlin/kotlin-compiler-embeddable/2.4.21/kotlin-compiler-embeddable-2.4.21.jar
-          ask "large .jar" org/apache/spark/spark-connect_2.13/3.5.3/spark-connect_2.13-3.5.3.jar
-          ask "large .tar.gz" org/jetbrains/kotlin/kotlin-native-prebuilt/2.4.21/kotlin-native-prebuilt-2.4.21-macos-aarch64.tar.gz
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          version=2.4.21
+          curl -sIL --max-time 30 -o /dev/null -w 'QA app JetBrains server answer: %{http_code}\n' "https://download.jetbrains.com/kotlin/native/builds/releases/$version/macos-aarch64/kotlin-native-prebuilt-macos-aarch64-$version.tar.gz" || true
+          SECONDS=0
+          curl -fsSL --max-time 300 -o /tmp/native.tar.gz "https://github.com/JetBrains/kotlin/releases/download/v$version/kotlin-native-prebuilt-macos-aarch64-$version.tar.gz"
+          echo "QA app iOS tools from GitHub: ${SECONDS}s, $(du -m /tmp/native.tar.gz | cut -f1) MB"
+          mkdir -p /tmp/native
+          tar -xzf /tmp/native.tar.gz -C /tmp/native --strip-components 1
           if ! command -v gradle > /dev/null; then
             HOMEBREW_NO_AUTO_UPDATE=1 brew install gradle > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
           fi
           mkdir -p /tmp/shared/src/commonMain/kotlin /tmp/shared/src/commonTest/kotlin
           cd /tmp/shared
-          if [ "$WAY" = jetbrains ]; then
-            central='mavenCentral()'
-            echo 'kotlin.native.distribution.downloadFromMaven=false' > gradle.properties
-          else
-            central='maven("https://repo1.maven.org/maven2")'
-          fi
+          echo 'kotlin.native.home=/tmp/native' > gradle.properties
           printf 'pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }\nrootProject.name = "shared"\n' > settings.gradle.kts
           cat > build.gradle.kts <<EOF
-          plugins { kotlin("multiplatform") version "2.4.21" }
-          repositories { $central }
+          plugins { kotlin("multiplatform") version "$version" }
+          repositories { mavenCentral() }
           kotlin {
             iosArm64 { binaries.framework { baseName = "Shared" } }
             iosSimulatorArm64 { binaries.framework { baseName = "Shared" } }
@@ -48,16 +36,10 @@ jobs:
           step() {
             name="$1"; shift
             SECONDS=0
-            "$@" > /tmp/step.log 2>&1 || { echo "QA $GITHUB_JOB $name failed after ${SECONDS}s"; grep -A14 'What went wrong' /tmp/step.log | cut -c1-300; exit 1; }
-            echo "QA $GITHUB_JOB $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; grep -E '^e: |error:|Could not' /tmp/step.log | sort -u | head -8 | cut -c1-300; grep -A14 'What went wrong' /tmp/step.log | cut -c1-300; exit 1; }
+            echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
           step "first setup and iPhone framework" gradle --console=plain linkReleaseFrameworkIosArm64
           step "simulator framework" gradle --console=plain linkDebugFrameworkIosSimulatorArm64
           step "tests on the simulator" gradle --console=plain iosSimulatorArm64Test
-          echo "QA $GITHUB_JOB tools downloaded: .konan $(du -sm "$HOME/.konan" | cut -f1) MB, .gradle $(du -sm "$HOME/.gradle" | cut -f1) MB"
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 20
-    env:
-      WAY: repo1
-    steps: *steps
+          echo "QA app tools downloaded: .konan $(du -sm "$HOME/.konan" | cut -f1) MB, .gradle $(du -sm "$HOME/.gradle" | cut -f1) MB"
