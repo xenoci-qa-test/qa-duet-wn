@@ -2,60 +2,43 @@ name: qa-test
 on:
   workflow_dispatch:
 jobs:
-  app:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 8
-    steps:
-      - run: |
-          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
-          cd /tmp/af
-          echo "QA app sanitizer settings in the project:"
-          grep -rnE "SANITIZER|sanitize|enableThreadSanitizer" --include=project.pbxproj --include="*.xcscheme" --include="*.xcconfig" . | cut -c1-200 | head -20 || true
-          cd Example
-          s=$(date +%s)
-          xcodebuild build -quiet -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd ENABLE_THREAD_SANITIZER=NO CODE_SIGNING_ALLOWED=NO
-          echo "QA app unsigned device build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
   tool:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          check() {
-            mkdir -p "$1/qa-times"
-            cd "$1/qa-times"
-            echo "QA tool disk for $2: $(df . | tail -1 | cut -d' ' -f1), $(mount | grep -c hfs) hfs mounts"
-            printf 'out: in ; @cp in out\n' > Makefile
-            stale=0
-            for i in $(seq 1 20); do
-              rm -f in out
-              echo "old $i" > in
-              make -s out
-              echo "new $i" > in
-              make -s out
-              if [ "$(cat out)" != "new $i" ]; then stale=$(( stale + 1 )); fi
+          echo "QA tool hfs mounts:"
+          mount | grep hfs || echo "QA tool no hfs mount"
+          dd="$HOME/Library/Developer/Xcode/DerivedData"
+          mkdir -p "$dd"
+          for dir in "$dd" "$GITHUB_WORKSPACE" /tmp; do
+            echo "QA tool folder $dir is on $(df "$dir" | tail -1 | cut -d' ' -f1)"
+            for i in 1 2 3; do
+              echo "$i" > "$dir/qa-time.txt"
+              python3 -c 'import os,sys; print("QA tool time in ns:", os.stat(sys.argv[1]).st_mtime_ns)' "$dir/qa-time.txt"
+              sleep 0.3
             done
-            echo "QA tool $2: make missed $stale of 20 changes" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          check "$GITHUB_WORKSPACE" "work disk"
-          check /tmp "tmp"
+            rm -f "$dir/qa-time.txt"
+          done
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 8
     steps:
       - run: |
-          check() {
-            mkdir -p "$1/qa-swift/Sources/qa"
-            cd "$1/qa-swift"
-            printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "qa", targets: [.executableTarget(name: "qa")])\n' > Package.swift
-            echo 'print("start")' > Sources/qa/main.swift
-            swift build -c debug > /tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
-            stale=0
-            for i in 1 2 3 4 5; do
-              echo "print(\"value $i\")" > Sources/qa/main.swift
-              swift build -c debug > /tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
-              if [ "$(.build/debug/qa)" != "value $i" ]; then stale=$(( stale + 1 )); fi
-            done
-            echo "QA probe $2: swift build missed $stale of 5 changes" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          check "$GITHUB_WORKSPACE" "work disk"
-          check /tmp "tmp"
+          mkdir -p qa-xc/Sources/qa
+          cd qa-xc
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "qa", targets: [.executableTarget(name: "qa")])\n' > Package.swift
+          dd="$HOME/Library/Developer/Xcode/DerivedData"
+          echo "QA probe DerivedData is on $(df "$HOME/Library/Developer/Xcode" | tail -1 | cut -d' ' -f1), hfs mounts $(mount | grep -c hfs || true)"
+          build() { xcodebuild build -quiet -scheme qa -destination "platform=macOS" > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }; }
+          echo 'print("start")' > Sources/qa/main.swift
+          build
+          stale=0
+          for i in 1 2 3 4 5; do
+            echo "print(\"value $i\")" > Sources/qa/main.swift
+            build
+            bin=$(find -L "$dd" -path "*qa-xc*/Build/Products/Debug/qa" -type f | head -1)
+            got=$("$bin")
+            if [ "$got" != "value $i" ]; then stale=$(( stale + 1 )); echo "QA probe change $i gave $got"; fi
+          done
+          echo "QA probe xcodebuild missed $stale of 5 changes" | tee -a "$GITHUB_STEP_SUMMARY"
