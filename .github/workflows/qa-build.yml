@@ -4,30 +4,33 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      CI: "true"
+      RCT_USE_RN_DEP: "1"
+      RCT_USE_PREBUILT_RNCORE: "1"
+      LC_ALL: en_US.UTF-8
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app flutter before setup: $(command -v flutter || echo 'not installed')"
-          date +%s > /tmp/setup-start
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-      - run: |
-          echo "QA app flutter setup: $(( $(date +%s) - $(cat /tmp/setup-start) ))s"
-          flutter config --no-analytics > /dev/null 2>&1 || true
-          flutter --version | head -3 | sed 's/^/QA app /'
+          echo "QA app node $(node --version), npm $(npm --version), pod $(pod --version)"
           step() {
             name="$1"; shift
             SECONDS=0
-            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; tail -30 /tmp/step.log; exit 1; }
+            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; grep -vE '^\s*$' /tmp/step.log | tail -30 | cut -c1-300; exit 1; }
             echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
           cd /tmp
-          step "flutter create" flutter create --platforms ios,macos --org com.example hello
-          cd hello
-          step "flutter analyze" flutter analyze
-          step "flutter test" flutter test
-          step "iOS simulator build" flutter build ios --simulator --debug
-          step "iOS release build, no signing" flutter build ios --release --no-codesign
-          echo "QA app size: $(du -sm build/ios/iphoneos/Runner.app | cut -f1) MB, SDK $(du -sm "$FLUTTER_ROOT" | cut -f1) MB"
+          step "create the project" npx --yes @react-native-community/cli@latest init Hello --skip-install --skip-git-init --pm npm
+          cd Hello
+          echo "QA app React Native $(jq -r '.dependencies["react-native"]' package.json)"
+          step "npm install" npm install --no-audit --no-fund
+          echo "QA app node_modules: $(du -sm node_modules | cut -f1) MB, $(find node_modules -type f | wc -l | tr -d ' ') files"
+          step "npm test" npm test
+          cd ios
+          step "pod install" pod install
+          echo "QA app Pods: $(du -sm Pods | cut -f1) MB"
+          step "simulator build" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          step "simulator build again" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          echo "QA app DerivedData: $(du -smL "$HOME/Library/Developer/Xcode/DerivedData" | cut -f1) MB"
+          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/Hello-*
