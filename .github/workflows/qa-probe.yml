@@ -4,28 +4,35 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - timeout-minutes: 1
-        run: |
-          echo "QA app started a step limited to one minute"
-          for i in $(seq 1 18); do echo "QA app still working $(( i * 10 ))s"; sleep 10; done
-      - if: always()
-        run: echo "QA app cleanup ran at $(date -u +%H:%M:%S)"
+    timeout-minutes: 10
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps: &steps
+      - run: |
+          have=""
+          missing=""
+          for t in swiftlint swiftformat xcodegen tuist fastlane pod carthage xcbeautify xcpretty mint mise gh git-lfs jq yq node npm yarn pnpm bun deno go rustc cargo java gradle kotlin python3 pip3 uv ruby bundle cmake ninja ccache wget aria2c rg flutter dart aws gcloud az docker xcodes cosign gpg; do
+            if command -v "$t" > /dev/null 2>&1; then have="$have $t"; else missing="$missing $t"; fi
+          done
+          echo "QA $GITHUB_JOB has:$have"
+          echo "QA $GITHUB_JOB missing:$missing"
+          echo "QA $GITHUB_JOB java: $(java -version 2>&1 | head -1)"
+          echo "QA $GITHUB_JOB versions: python $(python3 --version 2>&1 | cut -d' ' -f2), ruby $(ruby -e 'print RUBY_VERSION'), brew $(brew --version | head -1 | cut -d' ' -f2), git $(git --version | cut -d' ' -f3)"
+          echo "QA $GITHUB_JOB brew packages: $(brew list --formula | wc -l | tr -d ' '), casks: $(brew list --cask | wc -l | tr -d ' ')"
+          for t in tuist aria2; do
+            SECONDS=0
+            if brew install "$t" > /tmp/brew.log 2>&1; then
+              echo "QA $GITHUB_JOB brew install $t: ${SECONDS}s"
+            else
+              echo "QA $GITHUB_JOB brew install $t failed after ${SECONDS}s"
+              tail -6 /tmp/brew.log | cut -c1-250
+            fi
+          done
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 1
-    steps:
-      - run: |
-          echo "QA probe started in a job limited to one minute"
-          for i in $(seq 1 18); do echo "QA probe still working $(( i * 10 ))s"; sleep 10; done
-      - if: always()
-        run: echo "QA probe cleanup ran at $(date -u +%H:%M:%S)"
-  tool:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          nohup sleep 240 > /dev/null 2>&1 &
-          echo "QA tool left a background program running, number $!"
-      - run: echo "QA tool last step at $(date -u +%H:%M:%S), background programs $(pgrep -f 'sleep 240' | wc -l | tr -d ' ')"
+    timeout-minutes: 10
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps: *steps
