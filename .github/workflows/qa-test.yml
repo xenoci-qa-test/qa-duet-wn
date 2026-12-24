@@ -4,33 +4,32 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
-    steps:
+    timeout-minutes: 15
+    steps: &steps
       - run: |
-          mkdir -p /tmp/flaky/Sources/Flaky /tmp/flaky/Tests/FlakyTests
-          cd /tmp/flaky
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Flaky", products: [.library(name: "Flaky", targets: ["Flaky"])], targets: [.target(name: "Flaky"), .testTarget(name: "FlakyTests", dependencies: ["Flaky"])])\n' > Package.swift
-          echo 'public let ready = true' > Sources/Flaky/Flaky.swift
-          cat > Tests/FlakyTests/FlakyTests.swift <<'EOF'
-          import XCTest
-          import Flaky
-          final class FlakyTests: XCTestCase {
-            func testAlwaysPasses() { XCTAssertTrue(ready) }
-            func testPassesOnSecondTry() {
-              let mark = "/tmp/flaky-tried"
-              let tried = FileManager.default.fileExists(atPath: mark)
-              FileManager.default.createFile(atPath: mark, contents: nil)
-              XCTAssertTrue(tried, "fails the first time on purpose")
-            }
+          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          echo "QA $GITHUB_JOB setting: XENO_TEST_DIAGNOSTICS=${XENO_TEST_DIAGNOSTICS:-not set}, xcodebuild at $(command -v xcodebuild)"
+          mkdir -p /tmp/diag/Sources/Diag /tmp/diag/Tests/DiagTests
+          cd /tmp/diag
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Diag", platforms: [.iOS(.v17)], products: [.library(name: "Diag", targets: ["Diag"])], targets: [.target(name: "Diag"), .testTarget(name: "DiagTests", dependencies: ["Diag"])])\n' > Package.swift
+          echo 'public let ready = true' > Sources/Diag/Diag.swift
+          printf 'import XCTest\nimport Diag\nfinal class DiagTests: XCTestCase {\n  func testFails() { XCTAssertFalse(ready, "fails on purpose") }\n}\n' > Tests/DiagTests/DiagTests.swift
+          run() {
+            name="$1"; shift
+            rm -rf /tmp/diag.xcresult
+            SECONDS=0
+            code=0
+            xcodebuild test -scheme Diag -destination 'platform=iOS Simulator,OS=27.2,name=iPhone 17' -derivedDataPath /tmp/derived -resultBundlePath /tmp/diag.xcresult "$@" > /tmp/test.log 2>&1 || code=$?
+            echo "QA $GITHUB_JOB $name: ${SECONDS}s, code $code, result file $(du -sk /tmp/diag.xcresult | cut -f1) KB" | tee -a "$GITHUB_STEP_SUMMARY"
+            grep -A1 -m1 'Command line invocation' /tmp/test.log | tail -1 | grep -oE 'collect-test-diagnostics [a-z-]+' | sed "s/^/QA $GITHUB_JOB command had: /" || echo "QA $GITHUB_JOB command had no diagnostics option"
+            grep -i 'diagnostics' /tmp/test.log | grep -v 'Command\|/xcodebuild' | cut -c1-220 | head -3 | sed "s/^/QA $GITHUB_JOB says /" || true
           }
-          EOF
-          rm -f /tmp/flaky-tried
-          SECONDS=0
-          code=0
-          xcodebuild test -scheme Flaky -destination 'platform=macOS' -derivedDataPath /tmp/derived -resultBundlePath /tmp/flaky.xcresult -retry-tests-on-failure -test-iterations 3 > /tmp/test.log 2>&1 || code=$?
-          grep -E "Test Case .*(passed|failed)|error:|TEST (SUCCEEDED|FAILED)" /tmp/test.log | cut -c1-220
-          echo "QA app retry run: ${SECONDS}s, code $code" | tee -a "$GITHUB_STEP_SUMMARY"
-          xcrun xcresulttool get test-results summary --path /tmp/flaky.xcresult | jq -r '"QA app summary: result \(.result), passed \(.passedTests), failed \(.failedTests), total \(.totalTestCount)"'
-          xcrun xcresulttool get test-results tests --path /tmp/flaky.xcresult | jq -r '[.. | objects | select(.nodeType? == "Repetition")] | "QA app repetitions recorded: \(length), results \([.[].result] | join(", "))"'
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          exit $code
+          run "failing test, first run"
+          run "failing test, second run"
+          run "failing test, option written by hand" -collect-test-diagnostics on-failure
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    env:
+      XENO_TEST_DIAGNOSTICS: "1"
+    steps: *steps
