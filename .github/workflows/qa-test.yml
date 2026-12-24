@@ -7,34 +7,30 @@ jobs:
     timeout-minutes: 8
     steps:
       - run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/count/Sources/Count /tmp/count/Tests/CountTests
-          cd /tmp/count
-          printf '// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: "Count", platforms: [.macOS(.v14)], products: [.library(name: "Count", targets: ["Count"])], targets: [.target(name: "Count"), .testTarget(name: "CountTests", dependencies: ["Count"])])\n' > Package.swift
-          echo 'public func double(_ n: Int) -> Int { n * 2 }' > Sources/Count/Count.swift
-          cat > Tests/CountTests/OldTests.swift <<'EOF'
+          mkdir -p /tmp/flaky/Sources/Flaky /tmp/flaky/Tests/FlakyTests
+          cd /tmp/flaky
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Flaky", products: [.library(name: "Flaky", targets: ["Flaky"])], targets: [.target(name: "Flaky"), .testTarget(name: "FlakyTests", dependencies: ["Flaky"])])\n' > Package.swift
+          echo 'public let ready = true' > Sources/Flaky/Flaky.swift
+          cat > Tests/FlakyTests/FlakyTests.swift <<'EOF'
           import XCTest
-          import Count
-          final class OldTests: XCTestCase {
-            func testOldPassOne() { XCTAssertEqual(double(1), 2) }
-            func testOldPassTwo() { XCTAssertEqual(double(2), 4) }
-            func testOldPassThree() { XCTAssertEqual(double(3), 6) }
-            func testOldFails() { XCTAssertEqual(double(4), 9, "old style failure") }
-            func testOldSkipped() throws { throw XCTSkip("skipped on purpose") }
+          import Flaky
+          final class FlakyTests: XCTestCase {
+            func testAlwaysPasses() { XCTAssertTrue(ready) }
+            func testPassesOnSecondTry() {
+              let mark = "/tmp/flaky-tried"
+              let tried = FileManager.default.fileExists(atPath: mark)
+              FileManager.default.createFile(atPath: mark, contents: nil)
+              XCTAssertTrue(tried, "fails the first time on purpose")
+            }
           }
           EOF
-          cat > Tests/CountTests/NewTests.swift <<'EOF'
-          import Testing
-          import Count
-          @Suite struct NewTests {
-            @Test func newPassOne() { #expect(double(5) == 10) }
-            @Test func newPassTwo() { #expect(double(6) == 12) }
-            @Test func newFailsOne() { #expect(double(7) == 15, "new style failure one") }
-            @Test func newFailsTwo() { #expect(double(8) == 17, "new style failure two") }
-            @Test(.disabled("skipped on purpose")) func newSkipped() {}
-          }
-          EOF
+          rm -f /tmp/flaky-tried
+          SECONDS=0
           code=0
-          xcodebuild test -scheme Count -destination 'platform=macOS' -derivedDataPath /tmp/derived -resultBundlePath /tmp/count.xcresult || code=$?
-          xcrun xcresulttool get test-results summary --path /tmp/count.xcresult | jq -r '"QA app real numbers: passed \(.passedTests), failed \(.failedTests), skipped \(.skippedTests), total \(.totalTestCount)"' | tee -a "$GITHUB_STEP_SUMMARY"
+          xcodebuild test -scheme Flaky -destination 'platform=macOS' -derivedDataPath /tmp/derived -resultBundlePath /tmp/flaky.xcresult -retry-tests-on-failure -test-iterations 3 > /tmp/test.log 2>&1 || code=$?
+          grep -E "Test Case .*(passed|failed)|error:|TEST (SUCCEEDED|FAILED)" /tmp/test.log | cut -c1-220
+          echo "QA app retry run: ${SECONDS}s, code $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          xcrun xcresulttool get test-results summary --path /tmp/flaky.xcresult | jq -r '"QA app summary: result \(.result), passed \(.passedTests), failed \(.failedTests), total \(.totalTestCount)"'
+          xcrun xcresulttool get test-results tests --path /tmp/flaky.xcresult | jq -r '[.. | objects | select(.nodeType? == "Repetition")] | "QA app repetitions recorded: \(length), results \([.[].result] | join(", "))"'
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
           exit $code
