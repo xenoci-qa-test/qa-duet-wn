@@ -8,12 +8,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [one, two, three]
+        leg: [one, two, three, four]
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - run: |
-          echo "QA tool ${{ matrix.leg }} asked 26.4.1, got $(xcodebuild -version | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA tool ${{ matrix.leg }} chip $(sysctl -n machdep.cpu.brand_string), path $(readlink /Applications/Xcode_26.4.1.app || echo not-a-link)" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA tool ${{ matrix.leg }} swift $(swift --version 2>&1 | head -1)" | tee -a "$GITHUB_STEP_SUMMARY"
-          ls -d /Applications/Xcode*.app | sed 's/^/QA tool installed: /' | tee -a "$GITHUB_STEP_SUMMARY"
+          app=/Applications/Xcode_26.2.app
+          echo "QA tool ${{ matrix.leg }} asked 26.2, xcodebuild says $(xcodebuild -version | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA tool ${{ matrix.leg }} Info.plist says $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA tool ${{ matrix.leg }} link $(readlink "$app" || echo not-a-link), real path $(cd "$app" && pwd -P)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA tool ${{ matrix.leg }} simulator SDK $(xcrun --sdk iphonesimulator --show-sdk-version), start $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
+          xcrun simctl list runtimes | grep iOS | sed 's/^/QA tool runtime: /' | tee -a "$GITHUB_STEP_SUMMARY"
