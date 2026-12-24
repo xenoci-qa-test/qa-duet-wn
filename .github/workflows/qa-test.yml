@@ -4,33 +4,37 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
-    steps:
+    timeout-minutes: 10
+    env:
+      EXPECTED: "3"
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_OPT_OUT_USAGE: "1"
+      LC_ALL: en_US.UTF-8
+    steps: &steps
       - run: |
-          mkdir -p /tmp/pods
-          cd /tmp/pods
-          printf "platform :ios, '15.0'\ninstall! 'cocoapods', :integrate_targets => false\ntarget 'QA' do\n  pod 'SnapKit'\n  pod 'Kingfisher'\n  pod 'lottie-ios'\nend\n" > Podfile
-          echo "QA app CocoaPods $(pod --version)"
+          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          echo "QA $GITHUB_JOB fastlane at: $(command -v fastlane || echo 'not installed')"
+          command -v fastlane > /dev/null || brew install fastlane
+          mkdir -p /tmp/lane/Sources/Lane /tmp/lane/Tests/LaneTests
+          cd /tmp/lane
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Lane", products: [.library(name: "Lane", targets: ["Lane"])], targets: [.target(name: "Lane"), .testTarget(name: "LaneTests", dependencies: ["Lane"])])\n' > Package.swift
+          printf 'public func total(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Lane/Lane.swift
+          printf 'import XCTest\nimport Lane\nfinal class LaneTests: XCTestCase {\n  func testTotal() { XCTAssertEqual(total(1, 2), %s) }\n  func testZero() { XCTAssertEqual(total(0, 0), 0) }\n}\n' "$EXPECTED" > Tests/LaneTests/LaneTests.swift
           s=$(date +%s)
-          pod install 2>&1 | tail -15
-          echo "QA app first pod install: $(( $(date +%s) - s ))s, $(du -sm Pods | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-          rm -rf Pods Podfile.lock
+          fastlane --version 2>/dev/null | tail -1 | sed "s/^/QA $GITHUB_JOB version: /"
+          echo "QA $GITHUB_JOB fastlane start time: $(( $(date +%s) - s ))s"
           s=$(date +%s)
-          pod install > /tmp/pod.log 2>&1
-          echo "QA app second pod install: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          for d in "$HOME/.cocoapods" "$HOME/Library/Caches/CocoaPods"; do echo "QA app $d: $(du -smL "$d" 2>/dev/null | cut -f1) MB"; done
+          code=0
+          fastlane scan --package_path . --scheme Lane --destination 'platform=macOS' --output_directory /tmp/lane/report || code=$?
+          echo "QA $GITHUB_JOB scan: $(( $(date +%s) - s ))s, exit code $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls /tmp/lane/report 2>/dev/null | sed "s/^/QA $GITHUB_JOB report file: /" || true
+          exit $code
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          echo "QA probe node $(node --version), npm $(npm --version), corepack $(command -v corepack || echo missing)"
-          s=$(date +%s)
-          npm install -g yarn pnpm > /tmp/npm.log 2>&1 || tail -10 /tmp/npm.log
-          echo "QA probe after npm install -g: yarn $(yarn --version 2>&1 | head -1), pnpm $(pnpm --version 2>&1 | head -1), $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir -p /tmp/js
-          cd /tmp/js
-          echo '{"name":"qa","version":"1.0.0","private":true,"dependencies":{"react":"18.3.1","lodash":"4.17.21"}}' > package.json
-          s=$(date +%s)
-          yarn install --ignore-scripts 2>&1 | tail -4
-          echo "QA probe yarn install: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+    timeout-minutes: 10
+    env:
+      EXPECTED: "4"
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_OPT_OUT_USAGE: "1"
+      LC_ALL: en_US.UTF-8
+    steps: *steps
