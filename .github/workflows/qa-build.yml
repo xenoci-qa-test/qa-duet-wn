@@ -13,7 +13,8 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app node $(node --version), npm $(npm --version), pod $(pod --version)"
+          derived="$HOME/Library/Developer/Xcode/DerivedData"
+          echo "QA app carried over: CocoaPods cache $(du -smL "$HOME/Library/Caches/CocoaPods" 2>/dev/null | cut -f1) MB, Hello build folders $(ls "$derived" 2>/dev/null | grep -c '^Hello-' || true)"
           step() {
             name="$1"; shift
             SECONDS=0
@@ -21,16 +22,16 @@ jobs:
             echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
           cd /tmp
-          step "create the project" npx --yes @react-native-community/cli@latest init Hello --skip-install --skip-git-init --pm npm
+          step "create the project" npx --yes @react-native-community/cli@latest init Hello --version 0.89.1 --skip-install --skip-git-init --pm npm
           cd Hello
-          echo "QA app React Native $(jq -r '.dependencies["react-native"]' package.json)"
           step "npm install" npm install --no-audit --no-fund
-          echo "QA app node_modules: $(du -sm node_modules | cut -f1) MB, $(find node_modules -type f | wc -l | tr -d ' ') files"
-          step "npm test" npm test
           cd ios
           step "pod install" pod install
-          echo "QA app Pods: $(du -sm Pods | cut -f1) MB"
+          grep -cE '^Installing ' /tmp/step.log | sed 's/^/QA app pods installed: /' || true
+          grep -iE 'download' /tmp/step.log | cut -c1-200 | head -8 | sed 's/^/QA app pod log: /' || true
+          touch /tmp/mark
+          sleep 1
           step "simulator build" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
-          step "simulator build again" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
-          echo "QA app DerivedData: $(du -smL "$HOME/Library/Developer/Xcode/DerivedData" | cut -f1) MB"
-          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/Hello-*
+          echo "QA app object files: $(find -L "$derived" -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ') new of $(find -L "$derived" -name '*.o' | wc -l | tr -d ' ')"
+          step "release build, no signing" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+          echo "QA app release app: $(du -sm "$derived"/Hello-*/Build/Products/Release-iphoneos/Hello.app | cut -f1) MB"
