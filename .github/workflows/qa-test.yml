@@ -5,13 +5,17 @@ jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [2, 4, 6]
     steps:
       - run: |
           mkdir -p /tmp/par/Sources/Par /tmp/par/Tests/ParTests
           cd /tmp/par
           printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Par", platforms: [.iOS(.v16)], products: [.library(name: "Par", targets: ["Par"])], targets: [.target(name: "Par"), .testTarget(name: "ParTests", dependencies: ["Par"])])\n' > Package.swift
           echo 'public let ready = true' > Sources/Par/Par.swift
-          for c in 1 2 3 4 5 6 7 8; do
+          for c in 1 2 3 4 5 6 7 8 9 10 11 12; do
             {
               echo "import XCTest"
               echo "final class Group${c}Tests: XCTestCase {"
@@ -19,18 +23,9 @@ jobs:
               echo "}"
             } > "Tests/ParTests/Group${c}Tests.swift"
           done
-          echo "QA app $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
+          machine="$(sysctl -n machdep.cpu.brand_string), $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
           dest="platform=iOS Simulator,name=iPhone 17,OS=27.2"
-          s=$(date +%s)
           xcodebuild build-for-testing -scheme Par -destination "$dest" -derivedDataPath /tmp/dd > /tmp/out.log 2>&1 || { tail -30 /tmp/out.log; exit 1; }
-          echo "QA app build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          run() {
-            label="$1"
-            shift
-            s=$(date +%s)
-            xcodebuild test-without-building -scheme Par -destination "$dest" -derivedDataPath /tmp/dd "$@" > /tmp/out.log 2>&1 || { tail -40 /tmp/out.log; exit 1; }
-            echo "QA app $label: $(( $(date +%s) - s ))s, $(grep -cE "passed \(|passed on" /tmp/out.log || true) passed lines, $(sysctl -n vm.swapusage)" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          run "one simulator, first run" -parallel-testing-enabled NO
-          run "one simulator, second run" -parallel-testing-enabled NO
-          run "four simulators" -parallel-testing-enabled YES -parallel-testing-worker-count 4
+          s=$(date +%s)
+          xcodebuild test-without-building -scheme Par -destination "$dest" -derivedDataPath /tmp/dd -parallel-testing-enabled YES -parallel-testing-worker-count ${{ matrix.workers }} > /tmp/out.log 2>&1 || { tail -40 /tmp/out.log; exit 1; }
+          echo "QA app ${{ matrix.workers }} simulators on $machine: $(( $(date +%s) - s ))s for 60 one-second tests, $(grep -cE "passed \(|passed on" /tmp/out.log || true) passed lines, $(sysctl -n vm.swapusage)" | tee -a "$GITHUB_STEP_SUMMARY"
