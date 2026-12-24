@@ -1,32 +1,18 @@
 name: qa-test
 on:
   workflow_dispatch:
+concurrency:
+  group: qa-test
+  cancel-in-progress: true
 jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
-    outputs:
-      done_at: ${{ steps.mark.outputs.done_at }}
     steps:
-      - id: mark
-        run: |
-          now=$(date +%s)
-          echo "done_at=$now" >> "$GITHUB_OUTPUT"
-          echo "QA app finished at $now" | tee -a "$GITHUB_STEP_SUMMARY"
-  tool:
-    needs: app
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - env:
-          DONE_AT: ${{ needs.app.outputs.done_at }}
-        run: |
-          echo "QA tool started $(( $(date +%s) - DONE_AT ))s after app finished" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA tool fails on purpose"
-          exit 4
-  probe:
-    needs: tool
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: echo "QA probe should be skipped"
+      - run: |
+          echo "QA app run $GITHUB_RUN_NUMBER attempt $GITHUB_RUN_ATTEMPT started $(date -u +%H:%M:%S)" | tee -a "$GITHUB_STEP_SUMMARY"
+          for i in $(seq 1 9); do
+            sleep 10
+            echo "QA app alive after $(( i * 10 ))s"
+          done
+          echo "QA app reached the end" | tee -a "$GITHUB_STEP_SUMMARY"
