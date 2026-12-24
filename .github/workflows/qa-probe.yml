@@ -1,86 +1,74 @@
 name: qa-probe
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps: &steps
-      - name: Make the project
+    timeout-minutes: 12
+    steps:
+      - name: Look at the image and the GitHub limit
         run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), Mac up for $(( $(date +%s) - $(sysctl -n kern.boottime | sed -E 's/^\{ sec = ([0-9]+).*/\1/') ))s"
-          mkdir -p /tmp/hello && cd /tmp/hello
-          cat > MODULE.bazel <<'END'
-          module(name = "hello")
-          bazel_dep(name = "apple_support", version = "2.13.0")
-          bazel_dep(name = "rules_swift", version = "4.4.0")
-          bazel_dep(name = "rules_apple", version = "5.5.0")
-          END
-          cat > BUILD.bazel <<'END'
-          load("@rules_apple//apple:ios.bzl", "ios_application")
-          load("@rules_swift//swift:swift.bzl", "swift_library")
-
-          swift_library(
-              name = "lib",
-              srcs = ["App.swift"],
-              copts = ["-parse-as-library"],
-              module_name = "HelloLib",
-          )
-
-          ios_application(
-              name = "hello",
-              bundle_id = "com.example.qa.bazel",
-              families = ["iphone"],
-              infoplists = ["Info.plist"],
-              minimum_os_version = "17.0",
-              deps = [":lib"],
-          )
-          END
-          cat > App.swift <<'END'
-          import SwiftUI
-
-          @main
-          struct HelloApp: App {
-              var body: some Scene {
-                  WindowGroup { Text("Hello from Bazel") }
-              }
-          }
-          END
-          plutil -create xml1 Info.plist
-          plutil -insert CFBundleShortVersionString -string 1.0 Info.plist
-          plutil -insert CFBundleVersion -string 1 Info.plist
-      - name: Ask Bazel first, with nothing else before it
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), mise $(command -v mise > /dev/null && echo yes || echo no), asdf $(command -v asdf > /dev/null && echo yes || echo no)"
+          curl -sS https://api.github.com/rate_limit | jq -r '"QA app GitHub limit without a token: \(.resources.core.remaining) of \(.resources.core.limit) left"' || true
+      - name: Install mise
         run: |
-          cd /tmp/hello
-          ask() {
+          SECONDS=0
+          curl -fsSL https://mise.run -o /tmp/mise-install.sh
+          sh /tmp/mise-install.sh > /tmp/mise.log 2>&1 || { tail -5 /tmp/mise.log | cut -c1-300; exit 1; }
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "QA app $("$HOME/.local/bin/mise" --version 2> /dev/null | tail -1), installed in ${SECONDS}s"
+      - name: Install tools without a token
+        env:
+          MISE_YES: 1
+        run: |
+          : > /tmp/failed.txt
+          for tool in swiftlint swiftformat tuist xcbeautify node@22; do
             SECONDS=0
             code=0
-            bazelisk build //:hello --nobuild --ios_multi_cpus=sim_arm64 --repository_cache=/tmp/repos --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
-            echo "QA $GITHUB_JOB $1: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            mise install "$tool" > /tmp/tool.log 2>&1 || code=$?
+            echo "QA app $tool: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
             if [ "$code" != 0 ]; then
-              { grep -B 3 -A 12 -m 1 'Error in fail' /tmp/build.log || grep -m 5 'ERROR' /tmp/build.log || true; } | cut -c1-300
-              return 1
+              echo "$tool" >> /tmp/failed.txt
+              grep -iE 'error|403|rate|proxy' /tmp/tool.log | head -4 | cut -c1-300 || true
+            fi
+          done
+          curl -sS https://api.github.com/rate_limit | jq -r '"QA app GitHub limit after: \(.resources.core.remaining) of \(.resources.core.limit) left"' || true
+      - name: Try the failed ones again with the job token
+        env:
+          MISE_YES: 1
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "QA app failed without a token: $(wc -l < /tmp/failed.txt | tr -d ' ')"
+          while read -r tool; do
+            SECONDS=0
+            code=0
+            mise install "$tool" < /dev/null > /tmp/tool.log 2>&1 || code=$?
+            echo "QA app $tool with a token: code $code, ${SECONDS}s"
+            if [ "$code" != 0 ]; then grep -iE 'error|403|rate|proxy' /tmp/tool.log | head -4 | cut -c1-300 || true; fi
+          done < /tmp/failed.txt
+      - name: Run the tools
+        env:
+          MISE_YES: 1
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bad=0
+          check() {
+            local tool=$1
+            shift
+            local out
+            if out=$(mise exec "$tool" -- "$@" 2> /tmp/run.log); then
+              echo "QA app runs $tool: $(echo "$out" | tail -1 | cut -c1-80)"
+            else
+              echo "QA app does not run $tool: $(tail -2 /tmp/run.log | tr '\n' ' ' | cut -c1-300)"
+              bad=1
             fi
           }
-          if ask "first try"; then exit 0; fi
-          bazelisk clean --expunge > /dev/null 2>&1 || true
-          ask "same again, nothing changed" || true
-          cat > /tmp/known.swift <<'END'
-          import AppKit
-          print(NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.apple.dt.Xcode").map(\.lastPathComponent).joined(separator: " "))
-          END
-          echo "QA $GITHUB_JOB Xcodes macOS offers now: $(swift /tmp/known.swift)"
-          bazelisk clean --expunge > /dev/null 2>&1 || true
-          ask "after asking macOS for the list" || true
-      - name: Clean up
-        if: always()
-        run: |
-          cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1 || true
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps: *steps
-  tool:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps: *steps
+          check swiftlint swiftlint version
+          check swiftformat swiftformat --version
+          check tuist tuist version
+          check xcbeautify xcbeautify --version
+          check node@22 node --version
+          echo "QA app size of all tools: $(du -sm "$HOME/.local/share/mise" | cut -f1) MB"
+          exit "$bad"
