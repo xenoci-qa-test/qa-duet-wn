@@ -8,72 +8,33 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app logged-in user on screen: $(stat -f %Su /dev/console), display: $(system_profiler SPDisplaysDataType 2>/dev/null | grep -m1 -i resolution | sed 's/^ *//')"
-          echo "QA app automation mode: $(automationmodetool 2>&1 | paste -sd' ' - | cut -c1-200)"
-          mkdir -p /tmp/mac/App /tmp/mac/UITests
-          cd /tmp/mac
-          cat > App/Main.swift <<'EOF'
-          import SwiftUI
-          @main struct Main: App {
-            @State private var count = 0
-            var body: some Scene {
-              WindowGroup {
-                VStack {
-                  Text("Count \(count)").accessibilityIdentifier("count")
-                  Button("Add") { count += 1 }
-                }.frame(width: 320, height: 200)
-              }
-            }
-          }
-          EOF
-          cat > UITests/MacTests.swift <<'EOF'
+          mkdir -p /tmp/count/Sources/Count /tmp/count/Tests/CountTests
+          cd /tmp/count
+          printf '// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: "Count", platforms: [.macOS(.v14)], products: [.library(name: "Count", targets: ["Count"])], targets: [.target(name: "Count"), .testTarget(name: "CountTests", dependencies: ["Count"])])\n' > Package.swift
+          echo 'public func double(_ n: Int) -> Int { n * 2 }' > Sources/Count/Count.swift
+          cat > Tests/CountTests/OldTests.swift <<'EOF'
           import XCTest
-          final class MacTests: XCTestCase {
-            @MainActor func testAdd() {
-              let app = XCUIApplication()
-              app.launch()
-              XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
-              app.buttons["Add"].click()
-              app.buttons["Add"].click()
-              let text = app.staticTexts["count"]
-              XCTAssertEqual(text.value as? String ?? text.label, "Count 2")
-            }
+          import Count
+          final class OldTests: XCTestCase {
+            func testOldPassOne() { XCTAssertEqual(double(1), 2) }
+            func testOldPassTwo() { XCTAssertEqual(double(2), 4) }
+            func testOldPassThree() { XCTAssertEqual(double(3), 6) }
+            func testOldFails() { XCTAssertEqual(double(4), 9, "old style failure") }
+            func testOldSkipped() throws { throw XCTSkip("skipped on purpose") }
           }
           EOF
-          cat > project.yml <<'EOF'
-          name: Desk
-          options:
-            bundleIdPrefix: com.example
-          settings:
-            GENERATE_INFOPLIST_FILE: YES
-            CODE_SIGN_IDENTITY: "-"
-            CODE_SIGN_STYLE: Manual
-          targets:
-            Desk:
-              type: application
-              platform: macOS
-              deploymentTarget: "14.0"
-              sources: [App]
-            DeskUITests:
-              type: bundle.ui-testing
-              platform: macOS
-              deploymentTarget: "14.0"
-              sources: [UITests]
-              dependencies:
-                - target: Desk
-          schemes:
-            Desk:
-              build:
-                targets:
-                  Desk: all
-              test:
-                targets: [DeskUITests]
+          cat > Tests/CountTests/NewTests.swift <<'EOF'
+          import Testing
+          import Count
+          @Suite struct NewTests {
+            @Test func newPassOne() { #expect(double(5) == 10) }
+            @Test func newPassTwo() { #expect(double(6) == 12) }
+            @Test func newFailsOne() { #expect(double(7) == 15, "new style failure one") }
+            @Test func newFailsTwo() { #expect(double(8) == 17, "new style failure two") }
+            @Test(.disabled("skipped on purpose")) func newSkipped() {}
+          }
           EOF
-          xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          for turn in first second; do
-            SECONDS=0
-            code=0
-            xcodebuild test -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' -derivedDataPath /tmp/derived > /tmp/test.log 2>&1 || code=$?
-            echo "QA app Mac UI test, $turn: ${SECONDS}s, code $code, $(grep -m1 -oE '(passed|failed) \([0-9.]+ seconds\)' /tmp/test.log || echo 'no test result')" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$code" != 0 ]; then grep -E 'error|failed|authentication|permission' /tmp/test.log | sort -u | tail -12 | cut -c1-300; exit "$code"; fi
-          done
+          code=0
+          xcodebuild test -scheme Count -destination 'platform=macOS' -derivedDataPath /tmp/derived -resultBundlePath /tmp/count.xcresult || code=$?
+          xcrun xcresulttool get test-results summary --path /tmp/count.xcresult | jq -r '"QA app real numbers: passed \(.passedTests), failed \(.failedTests), skipped \(.skippedTests), total \(.totalTestCount)"' | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $code
