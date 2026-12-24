@@ -5,16 +5,25 @@ jobs:
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     steps:
       - run: |
-          echo "QA probe local $(date '+%Y-%m-%d %H:%M %Z %z'), utc $(date -u '+%Y-%m-%d %H:%M')" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA probe TZ is '${TZ:-not set}', LANG is '${LANG:-not set}', LC_ALL is '${LC_ALL:-not set}'"
-          echo "QA probe swift sees: $(xcrun swift -e 'import Foundation; print(TimeZone.current.identifier, Locale.current.identifier)')"
-          echo "QA probe shell $SHELL, bash $BASH_VERSION, user $(id -un), sudo $(sudo -n true 2>/dev/null && echo yes || echo no)"
-          echo "QA probe RUNNER_OS=$RUNNER_OS RUNNER_ARCH=$RUNNER_ARCH ImageOS=${ImageOS:-not set} ImageVersion=${ImageVersion:-not set} CI=${CI:-not set}"
-          echo "QA probe environment names: $(env | cut -d= -f1 | grep -E '^[A-Za-z_][A-Za-z0-9_]*$' | sort | tr '\n' ' ')"
-          for tool in brew git gh jq node npm yarn pnpm python3 pip3 ruby gem bundle pod fastlane carthage swiftlint swiftformat xcbeautify xcpretty xcodes tuist mint java gradle go rustc cargo docker aws az gcloud flutter cmake ninja wget gpg 7z; do
-            if path=$(command -v "$tool"); then found="$found $tool"; else missing="$missing $tool"; fi
+          echo "QA probe image=$ImageVersion chip=$(sysctl -n machdep.cpu.brand_string | tr ' ' '_')"
+          one() { printf 'QA tool %s=%s\n' "$1" "$(shift; "$@" 2>&1 | head -1 | tr -s ' ' | cut -c1-60)"; }
+          for tool in yarn pnpm corepack node npm pod fastlane swiftlint swiftformat xcbeautify xcodes tuist mint carthage java cargo aws cmake ninja jq gh git ruby bundle python3 go gradle; do
+            if command -v "$tool" > /dev/null; then
+              case "$tool" in
+                fastlane) one fastlane sh -c "fastlane --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -1" ;;
+                java) one java java -version ;;
+                carthage|tuist|swiftlint|xcodes|mint) one "$tool" "$tool" version ;;
+                *) one "$tool" "$tool" --version ;;
+              esac
+            else
+              echo "QA tool $tool=missing"
+            fi
           done
-          echo "QA probe has:$found" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA probe missing:$missing" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -d /Applications/Xcode*.app | sed 's/^/QA xcode /'
+          xcrun simctl list runtimes | grep -E "^(iOS|watchOS|tvOS|visionOS)" | cut -d'(' -f1 | sed 's/^/QA runtime /'
