@@ -5,22 +5,17 @@ jobs:
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 6
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: [plain-one, plain-two, quiet-one, quiet-two]
     steps:
       - run: |
-          set -o pipefail
-          case "${{ matrix.leg }}" in
-            quiet-*) sudo -n mdutil -a -i off > /tmp/mdutil.txt 2>&1 && echo "QA probe indexing off" || echo "QA probe could not turn indexing off";;
-          esac
-          echo "QA probe ${{ matrix.leg }} $(sysctl -n machdep.cpu.brand_string), load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
-          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
-          cd /tmp/af
-          for n in first second; do
-            rm -rf /tmp/dd
-            s=$(date +%s)
-            xcodebuild build -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO > /tmp/build.txt
-            echo "QA probe ${{ matrix.leg }} $n build $(( $(date +%s) - s ))s, load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
+          mkdir -p /tmp/out
+          head -c 300000000 /dev/urandom > /tmp/out/app.bin
+          echo "QA probe upload start $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-probe-output
+          path: /tmp/out/app.bin
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+      - run: |
+          echo "QA probe upload end $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
