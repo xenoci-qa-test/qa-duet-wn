@@ -8,44 +8,16 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
+      DOTNET_INSTALL_DIR: /tmp/dotnet
     steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          if ! command -v dotnet > /dev/null; then
-            curl -fsSL --max-time 60 -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
-            bash /tmp/dotnet-install.sh --channel 11.0 --install-dir /tmp/dotnet > /tmp/install.log 2>&1 || { tail -10 /tmp/install.log; exit 1; }
-            export DOTNET_ROOT=/tmp/dotnet PATH="/tmp/dotnet:$PATH"
-          fi
           echo "QA app .NET $(dotnet --version) at $(command -v dotnet)"
-          SECONDS=0
-          dotnet workload install ios > /tmp/workload.log 2>&1 || { tail -10 /tmp/workload.log; exit 1; }
-          echo "QA app iOS workload install: ${SECONDS}s, $(dotnet workload list | grep -E '^ios' | tr -s ' ')"
-          mkdir -p /tmp/net/Hello
-          cd /tmp/net/Hello
-          cat > Hello.csproj <<'EOF'
-          <Project Sdk="Microsoft.NET.Sdk">
-            <PropertyGroup>
-              <TargetFramework>net11.0-ios</TargetFramework>
-              <OutputType>Exe</OutputType>
-              <Nullable>enable</Nullable>
-              <ImplicitUsings>true</ImplicitUsings>
-              <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
-              <ApplicationId>com.example.qa.dotnet</ApplicationId>
-              <ApplicationTitle>Hello</ApplicationTitle>
-              <ApplicationVersion>1</ApplicationVersion>
-              <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-            </PropertyGroup>
-          </Project>
-          EOF
-          cat > Main.cs <<'EOF'
-          using Foundation;
-          using UIKit;
-          UIApplication.Main(args, null, typeof(AppDelegate));
-          [Register("AppDelegate")]
-          public class AppDelegate : UIApplicationDelegate {
-              public override bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions) => true;
-          }
-          EOF
+          mkdir -p /tmp/net
+          cd /tmp/net
           build() {
             name="$1"; shift
             SECONDS=0
@@ -55,9 +27,21 @@ jobs:
             [ "$code" = 0 ] || grep -E 'error' /tmp/build.log | sort -u | head -3 | cut -c1-450
             return "$code"
           }
-          dotnet workload search version > /tmp/versions.txt 2>/dev/null || true
-          head -12 /tmp/versions.txt | cut -c1-120 | sed 's/^/QA app published set: /'
-          if ! build ".NET 11 with the default Xcode"; then
-            build ".NET 11 without the version check" -p:ValidateXcodeVersion=false
-          fi
+          good=""
+          for set in 11.0.100 11.0.101.2; do
+            SECONDS=0
+            if ! dotnet workload install ios --version "$set" > /tmp/workload.log 2>&1; then
+              echo "QA app set $set failed: $(grep -v '^$' /tmp/workload.log | tail -2 | tr '\n' ' ' | cut -c1-300)"
+              continue
+            fi
+            echo "QA app set $set: ${SECONDS}s, $(dotnet workload list | grep -E '^ios' | tr -s ' ')"
+            rm -rf Hello
+            dotnet new ios -n Hello > /tmp/new.log 2>&1 || { tail -10 /tmp/new.log; continue; }
+            cd Hello
+            if build "set $set with Xcode 27.2"; then good="$set"; cd ..; break; fi
+            cd ..
+          done
+          echo "QA app working set: ${good:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          cd Hello
+          [ -n "$good" ] || build "last set without the version check" -p:ValidateXcodeVersion=false
           build "second build, nothing changed" -p:ValidateXcodeVersion=false
