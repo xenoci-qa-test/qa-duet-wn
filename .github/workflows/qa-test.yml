@@ -7,16 +7,18 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: |
-          dd="$HOME/Library/Developer/Xcode/DerivedData"
-          echo "QA app before: $(du -sm "$dd/" | cut -f1) MB in DerivedData"
-          df -m "$dd" | tail -1
-          ls -la "$dd/"
-          for name in qa-big qa-runs qa-chain qa-serial qa-parallel; do
-            if [ -d "$dd/$name" ]; then
-              echo "QA app removes $name, $(du -sm "$dd/$name" | cut -f1) MB"
-              rm -rf "$dd/$name"
-            fi
-          done
-          sync
-          echo "QA app after: $(du -sm "$dd/" | cut -f1) MB in DerivedData" | tee -a "$GITHUB_STEP_SUMMARY"
-          df -m "$dd" | tail -1
+          echo "QA app attempt $GITHUB_RUN_ATTEMPT always passes" | tee -a "$GITHUB_STEP_SUMMARY"
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-rerun"
+          mkdir -p "$dir"
+          echo "QA tool attempt $GITHUB_RUN_ATTEMPT, sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if [ "$GITHUB_RUN_ATTEMPT" -eq 1 ]; then
+            echo "QA tool fails on the first attempt on purpose"
+            exit 7
+          fi
+          echo "QA tool passes on attempt $GITHUB_RUN_ATTEMPT"
