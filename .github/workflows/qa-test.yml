@@ -1,21 +1,27 @@
 name: qa-test
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/qa-test.yml]
   workflow_dispatch:
-concurrency:
-  group: qa-test
-  cancel-in-progress: true
+permissions:
+  actions: write
 jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: |
-          echo "QA app $GITHUB_EVENT_NAME run $GITHUB_RUN_NUMBER started $(date -u +%H:%M:%S)" | tee -a "$GITHUB_STEP_SUMMARY"
-          for i in $(seq 1 6); do
-            sleep 10
-            echo "QA app alive after $(( i * 10 ))s"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          trap 'echo "QA app got a stop signal at $(date -u +%H:%M:%S)"' INT TERM
+          echo "QA app started $(date -u +%H:%M:%S)"
+          sleep 20
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel")
+          echo "QA app asked for cancel at $(date -u +%H:%M:%S), answer $code"
+          for i in $(seq 1 60); do
+            sleep 1
+            echo "QA app still alive ${i}s after cancel"
           done
-          echo "QA app reached the end" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: cancelled()
+        run: |
+          echo "QA app cleanup step started $(date -u +%H:%M:%S)"
+          sleep 5
+          echo "QA app cleanup step finished $(date -u +%H:%M:%S)"
