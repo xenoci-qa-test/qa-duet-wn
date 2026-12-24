@@ -16,7 +16,7 @@ jobs:
             shift
             rm -rf /tmp/dd
             s=$(date +%s)
-            xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd "$@" > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+            xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 "$@" > /tmp/build.log 2>&1 || { grep -E "error:" /tmp/build.log | sort -u | head -20; tail -5 /tmp/build.log; exit 1; }
             echo "QA app $label: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
           build "cache on, first build of this job" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
