@@ -1,26 +1,20 @@
 name: qa-probe
 on:
   workflow_dispatch:
-permissions:
-  actions: write
 jobs:
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 6
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RUN_ID: "51565647583"
+    timeout-minutes: 5
     steps:
       - run: |
-          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
-          call() { curl -sS -H "Authorization: Bearer $GH_TOKEN" "$@"; }
-          echo "QA probe asks for rerun at $(date -u +%H:%M:%S), answer $(call -o /tmp/answer.json -w '%{http_code}' -X POST "$api/rerun-failed-jobs")" | tee -a "$GITHUB_STEP_SUMMARY"
-          cat /tmp/answer.json
-          for i in $(seq 1 15); do
-            sleep 10
-            call "$api" > /tmp/run.json
-            state=$(jq -r '"attempt \(.run_attempt), \(.status), \(.conclusion)"' /tmp/run.json)
-            echo "QA probe after $(( i * 10 ))s: $state"
-            if [ "$(jq -r '.run_attempt' /tmp/run.json)" -ge 2 ] && [ "$(jq -r '.status' /tmp/run.json)" = "completed" ]; then break; fi
+          echo "QA probe local $(date '+%Y-%m-%d %H:%M %Z %z'), utc $(date -u '+%Y-%m-%d %H:%M')" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA probe TZ is '${TZ:-not set}', LANG is '${LANG:-not set}', LC_ALL is '${LC_ALL:-not set}'"
+          echo "QA probe swift sees: $(xcrun swift -e 'import Foundation; print(TimeZone.current.identifier, Locale.current.identifier)')"
+          echo "QA probe shell $SHELL, bash $BASH_VERSION, user $(id -un), sudo $(sudo -n true 2>/dev/null && echo yes || echo no)"
+          echo "QA probe RUNNER_OS=$RUNNER_OS RUNNER_ARCH=$RUNNER_ARCH ImageOS=${ImageOS:-not set} ImageVersion=${ImageVersion:-not set} CI=${CI:-not set}"
+          echo "QA probe environment names: $(env | cut -d= -f1 | grep -E '^[A-Za-z_][A-Za-z0-9_]*$' | sort | tr '\n' ' ')"
+          for tool in brew git gh jq node npm yarn pnpm python3 pip3 ruby gem bundle pod fastlane carthage swiftlint swiftformat xcbeautify xcpretty xcodes tuist mint java gradle go rustc cargo docker aws az gcloud flutter cmake ninja wget gpg 7z; do
+            if path=$(command -v "$tool"); then found="$found $tool"; else missing="$missing $tool"; fi
           done
-          call "$api/jobs?filter=all" | jq -r '.jobs[] | "QA probe job \(.name), attempt \(.run_attempt), \(.conclusion), \(.started_at) to \(.completed_at), runner \(.runner_name)"' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA probe has:$found" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA probe missing:$missing" | tee -a "$GITHUB_STEP_SUMMARY"
