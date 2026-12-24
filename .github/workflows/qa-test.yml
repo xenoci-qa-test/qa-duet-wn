@@ -4,26 +4,56 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/diag/Sources/Diag /tmp/diag/Tests/DiagTests
-          cd /tmp/diag
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Diag", platforms: [.iOS(.v17)], products: [.library(name: "Diag", targets: ["Diag"])], targets: [.target(name: "Diag"), .testTarget(name: "DiagTests", dependencies: ["Diag"])])\n' > Package.swift
-          echo 'public let ready = true' > Sources/Diag/Diag.swift
-          printf 'import XCTest\nimport Diag\nfinal class DiagTests: XCTestCase {\n  func testFails() { XCTAssertFalse(ready, "fails on purpose") }\n}\n' > Tests/DiagTests/DiagTests.swift
-          run() {
+          echo "QA app language settings: LANG=${LANG:-not set}, LC_ALL=${LC_ALL:-not set}"
+          root="/tmp/우리 회사 앱"
+          mkdir -p "$root/Sources/인사" "$root/Tests/인사Tests"
+          cd "$root"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(
+            name: "인사",
+            platforms: [.iOS(.v17), .macOS(.v14)],
+            products: [.library(name: "인사", targets: ["인사"])],
+            targets: [.target(name: "인사"), .testTarget(name: "인사Tests", dependencies: ["인사"])]
+          )
+          EOF
+          cat > "Sources/인사/인사말.swift" <<'EOF'
+          public func 인사말(_ 이름: String) -> String { "안녕하세요, \(이름)님" }
+          EOF
+          cat > "Tests/인사Tests/인사말Tests.swift" <<'EOF'
+          import XCTest
+          import 인사
+          final class 인사말Tests: XCTestCase {
+            func test_이름을_넣으면_인사한다() { XCTAssertEqual(인사말("도리"), "안녕하세요, 도리님") }
+            func test_일부러_틀린_기대값() { XCTAssertEqual(인사말("도리"), "안녕, 도리") }
+          }
+          EOF
+          step() {
             name="$1"; shift
-            rm -rf /tmp/diag.xcresult
             SECONDS=0
             code=0
-            "$@" test -scheme Diag -destination 'platform=iOS Simulator,OS=27.2,name=iPhone 17' -derivedDataPath /tmp/derived -resultBundlePath /tmp/diag.xcresult > /tmp/test.log 2>&1 || code=$?
-            option=$(grep -A1 -m1 'Command line invocation' /tmp/test.log | tail -1 | grep -oE 'collect-test-diagnostics [a-z-]+' || echo "no diagnostics option")
-            echo "QA app $name: ${SECONDS}s, code $code, result file $(du -sk /tmp/diag.xcresult | cut -f1) KB, $option" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$@" > /tmp/step.log 2>&1 || code=$?
+            echo "QA app $name: ${SECONDS}s, code $code" | tee -a "$GITHUB_STEP_SUMMARY"
+            grep -E 'error:|passed \(|failed \(' /tmp/step.log | cut -c1-260 | head -6 || true
           }
-          run "warm-up" xcodebuild
-          run "xcodebuild" xcodebuild
-          run "xcrun xcodebuild" xcrun xcodebuild
-          run "/usr/bin/xcodebuild" /usr/bin/xcodebuild
-          run "xcodebuild once more" xcodebuild
+          step "swift build" swift build
+          mkdir -p "/tmp/테스트 결과"
+          step "Mac test (one failure on purpose)" xcodebuild test -scheme "인사" -destination 'platform=macOS' -derivedDataPath "/tmp/빌드 폴더" -resultBundlePath "/tmp/테스트 결과/맥.xcresult"
+          step "iPhone test (one failure on purpose)" xcodebuild test -scheme "인사" -destination 'platform=iOS Simulator,OS=27.2,name=iPhone 17' -derivedDataPath "/tmp/빌드 폴더" -resultBundlePath "/tmp/테스트 결과/아이폰.xcresult"
+          for name in 맥 아이폰; do
+            xcrun xcresulttool get test-results summary --path "/tmp/테스트 결과/$name.xcresult" | jq -r --arg n "$name" '"QA app \($n): passed \(.passedTests), failed \(.failedTests), first failure \(.testFailures[0].testName)"'
+          done
+          echo "결과 요약: 한글 확인" > "/tmp/테스트 결과/요약 파일.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 테스트 결과
+          path: /tmp/테스트 결과
+          retention-days: 1
+      - run: |
+          echo "::error file=Tests/인사Tests/인사말Tests.swift,line=5::일부러 실패하는 단계예요"
+          exit 1
