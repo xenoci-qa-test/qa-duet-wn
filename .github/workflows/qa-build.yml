@@ -6,53 +6,57 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     steps:
-      - run: |
+      - name: Package registries
+        run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          home="$HOME/.xenoci-disk/home"
+          mkdir -p /tmp/registry
+          cd /tmp/registry
+          echo "QA app npm registry: $(npm config get registry), pip index: $(pip3 config get global.index-url 2>/dev/null || echo default), gem: $(gem sources | tail -1)"
+          try() {
+            name="$1"; shift
+            SECONDS=0
+            code=0
+            "$@" > /tmp/try.log 2>&1 || code=$?
+            echo "QA app $name: code $code, ${SECONDS}s $([ "$code" = 0 ] || tail -2 /tmp/try.log | tr '\n' ' ' | cut -c1-250)"
+          }
+          try "npm package" npm pack typescript@5.6.3
+          try "npm native package" npm pack @esbuild/darwin-arm64@0.24.0
+          try "pip wheel" pip3 download --no-deps -d wheels numpy
+          try "pip source archive" pip3 download --no-deps --no-binary :all: -d source six
+          try "gem" gem fetch rake -v 13.2.1
+          try "native gem" gem fetch nokogiri -v 1.16.7 --platform arm64-darwin
+      - name: Prepare the protobuf project
+        run: |
           if ! command -v gradle > /dev/null; then
             HOMEBREW_NO_AUTO_UPDATE=1 brew install gradle > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
           fi
-          mkdir -p /tmp/files
-          cd /tmp/files
-          cat > list.txt <<'EOF'
-          org.jetbrains.kotlin:kotlin-stdlib:2.1.0:sources@jar
-          org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0@module
-          org.jetbrains.kotlinx:kotlinx-datetime-iosarm64:0.6.1@klib
-          com.squareup.leakcanary:leakcanary-android:2.14@aar
-          com.google.protobuf:protoc:3.25.5:osx-aarch_64@exe
-          org.apache.maven:apache-maven:3.9.9:bin@zip
-          org.apache.maven:apache-maven:3.9.9:bin@tar.gz
-          com.facebook.react:react-native-artifacts:0.76.0:hermes-ios-debug@tar.gz
-          com.facebook.react:react-android:0.76.0:debug@aar
-          EOF
-          echo 'rootProject.name = "files"' > settings.gradle
+          mkdir -p /tmp/proto/src/main/proto
+          cd /tmp/proto
+          echo 'rootProject.name = "proto"' > settings.gradle
           cat > build.gradle <<'EOF'
-          repositories { mavenCentral() }
-          file('list.txt').readLines().findAll { it.trim() }.each { name ->
-            def start = System.currentTimeMillis()
-            try {
-              def conf = configurations.detachedConfiguration(dependencies.create(name.trim()))
-              conf.transitive = false
-              def f = conf.singleFile
-              println "RESULT|${name}|ok, ${(f.length() / 1048576).setScale(1, java.math.RoundingMode.HALF_UP)} MB in ${System.currentTimeMillis() - start} ms"
-            } catch (Exception e) {
-              def c = e
-              while (c.cause != null && c.cause != c) { c = c.cause }
-              println "RESULT|${name}|failed: " + c.message.readLines().collect { it.trim() }.join(' ').take(260)
-            }
+          plugins {
+            id 'java'
+            id 'com.google.protobuf' version '0.9.5'
           }
+          repositories {
+            if (project.hasProperty('extra')) {
+              maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+            }
+            mavenCentral()
+          }
+          dependencies { implementation 'com.google.protobuf:protobuf-java:3.25.5' }
+          protobuf { protoc { artifact = 'com.google.protobuf:protoc:3.25.5' } }
           EOF
-          gradle --console=plain help > out.log 2>&1 || { tail -20 out.log | cut -c1-300; exit 1; }
-          while IFS='|' read -r _ name result; do
-            coords="${name%@*}"
-            ext="${name##*@}"
-            IFS=: read -r group artifact version classifier <<< "$coords"
-            url="https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version${classifier:+-$classifier}.$ext"
-            direct=$(curl -sSIL --max-time 20 -o /dev/null -w '%{http_code}' "$url" || true)
-            echo "QA app $artifact .$ext: $result; original address answers $direct" | tee -a "$GITHUB_STEP_SUMMARY"
-          done < <(grep '^RESULT|' out.log)
-          gradle --stop > /dev/null 2>&1 || true
-          sleep 5
-          for d in caches wrapper; do rm -rf "$home/.gradle/$d"/* || true; done
-          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/Runner-* || true
-          echo "QA app saved disk after cleanup: $(du -sm "$home" | cut -f1) MB"
+          printf 'syntax = "proto3";\noption java_package = "qa";\nmessage Hello { string name = 1; }\n' > src/main/proto/hello.proto
+      - name: Build with an extra repository
+        run: |
+          cd /tmp/proto
+          SECONDS=0
+          code=0
+          gradle --console=plain build -Pextra=1 > /tmp/extra.log 2>&1 || code=$?
+          echo "QA app protobuf with an extra repository: code $code, ${SECONDS}s, classes $(find build/classes -name '*.class' 2>/dev/null | wc -l | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$code" = 0 ] || grep -A8 'What went wrong' /tmp/extra.log | cut -c1-300 | sed 's/^/QA app /'
+      - name: Build with the default setup
+        run: |
+          cd /tmp/proto
+          gradle --console=plain clean build --refresh-dependencies
