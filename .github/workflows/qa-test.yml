@@ -9,8 +9,10 @@ jobs:
       - run: |
           git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
           cd /tmp/af/Example
-          ls -d ./*.xcodeproj
-          xcodebuild build -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd
+          s=$(date +%s)
+          xcodebuild build -quiet -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO
+          echo "QA app unsigned device build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -d /tmp/dd/Build/Products/*/*.app
   tool:
     runs-on: xenobox-macos-latest
     timeout-minutes: 8
@@ -18,12 +20,18 @@ jobs:
       - run: |
           git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
           cd /tmp/af
-          xcodebuild build -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "platform=iOS Simulator,name=iPhone 15" -derivedDataPath /tmp/dd
+          s=$(date +%s)
+          xcodebuild build -quiet -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -derivedDataPath /tmp/dd
+          echo "QA tool suggested simulator build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - run: |
-          mkdir -p /tmp/nopods
-          cd /tmp/nopods
-          pod install
+          s=$(date +%s)
+          id=$(xcrun simctl create "QA iPhone 15" "iPhone 15")
+          echo "QA probe created iPhone 15: $id, $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          xcrun simctl list devices | grep -B 20 "QA iPhone 15" | grep -E "^--|QA iPhone 15"
+          s=$(date +%s)
+          xcrun simctl bootstatus "$id" -b
+          echo "QA probe booted iPhone 15: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
