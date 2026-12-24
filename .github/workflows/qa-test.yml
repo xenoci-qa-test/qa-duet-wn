@@ -13,13 +13,13 @@ jobs:
       - name: Look at the image
         run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), maestro $(command -v maestro > /dev/null && echo yes || echo no), java $(java -version 2>&1 | head -1 | cut -c1-120)"
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Get Maestro
+      - name: Get Maestro while the simulator starts
         run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          echo "DEVICE=$id" >> "$GITHUB_ENV"
           SECONDS=0
+          xcrun simctl bootstatus "$id" -b > /dev/null &
+          boot=$!
           mkdir -p /tmp/maestro && cd /tmp/maestro
           curl -fsSL --retry 2 -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
           unzip -q maestro.zip
@@ -28,6 +28,8 @@ jobs:
           chmod +x "$bin"
           dirname "$bin" >> "$GITHUB_PATH"
           echo "QA app Maestro $("$bin" --version 2> /dev/null | tail -1), $(du -sm maestro.zip | cut -f1) MB, ready in ${SECONDS}s"
+          wait "$boot"
+          echo "QA app simulator also ready: ${SECONDS}s"
       - name: Make a small app
         run: |
           mkdir -p /tmp/hello/Hello.app && cd /tmp/hello
@@ -59,33 +61,34 @@ jobs:
           plutil -insert MinimumOSVersion -string 17.0 "$plist"
           plutil -insert UILaunchScreen -dictionary "$plist"
           plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":false}' "$plist"
-          cat > good.yaml <<'END'
+          mkdir -p flows
+          cat > flows/good.yaml <<'END'
           appId: com.example.qa.maestro
+          name: Count goes up
           ---
           - launchApp
           - assertVisible: "Count 0"
           - tapOn: "Add one"
           - assertVisible: "Count 1"
           END
-          SECONDS=0
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
-          xcrun simctl bootstatus "$id" -b > /dev/null
-          xcrun simctl install "$id" Hello.app
-          echo "DEVICE=$id" >> "$GITHUB_ENV"
-          echo "QA app simulator ready and installed: ${SECONDS}s"
-      - name: Run the screen test twice
+          cat > flows/bad.yaml <<'END'
+          appId: com.example.qa.maestro
+          name: Count jumps to five
+          ---
+          - launchApp
+          - tapOn: "Add one"
+          - assertVisible: "Count 5"
+          END
+          xcrun simctl install "$DEVICE" Hello.app
+      - name: Run one good and one bad screen test
         timeout-minutes: 7
         run: |
+          mkdir -p "$GITHUB_WORKSPACE/test-results"
           cd /tmp/hello
-          for round in first second; do
-            SECONDS=0
-            code=0
-            maestro --device "$DEVICE" test good.yaml > /tmp/test.log 2>&1 || code=$?
-            echo "QA app $round screen test: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$code" != 0 ]; then
-              tail -25 /tmp/test.log | cut -c1-300
-              log=$(find "$HOME/.maestro/tests" -name maestro.log 2> /dev/null | tail -1)
-              if [ -n "$log" ]; then grep -iE 'error|exception|failed|refused|timed out' "$log" | sort -u | head -15 | cut -c1-300 || true; fi
-              exit 1
-            fi
-          done
+          SECONDS=0
+          code=0
+          maestro --device "$DEVICE" test --format junit --output "$GITHUB_WORKSPACE/test-results/maestro.xml" flows || code=$?
+          echo "QA app screen tests: code $code, ${SECONDS}s"
+          echo "QA app saved pictures: $(find "$HOME/.maestro/tests" -name '*.png' 2> /dev/null | wc -l | tr -d ' ')"
+          cut -c1-400 "$GITHUB_WORKSPACE/test-results/maestro.xml" | head -20 || true
+          exit "$code"
