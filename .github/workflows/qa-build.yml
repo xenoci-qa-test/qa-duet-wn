@@ -5,24 +5,14 @@ jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
-    steps: &steps
+    steps:
       - run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/apps/App/Assets.xcassets/AccentColor.colorset /tmp/apps/App/Assets.xcassets/Logo.imageset
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          mkdir -p /tmp/apps/App/Assets.xcassets/AccentColor.colorset
           cd /tmp/apps
           echo '{"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/Contents.json
           echo '{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0.2","green":"0.5","blue":"0.9","alpha":"1.0"}}}],"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/AccentColor.colorset/Contents.json
-          echo '{"images":[{"idiom":"universal","filename":"logo.png","scale":"1x"}],"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/Logo.imageset/Contents.json
-          python3 -I - <<'EOF'
-          import struct, zlib
-          size = 64
-          raw = b"".join(b"\0" + b"\x33\x80\xe6" * size for _ in range(size))
-          def chunk(kind, data):
-              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-          open("App/Assets.xcassets/Logo.imageset/logo.png", "wb").write(png)
-          EOF
-          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Image("Logo") } }\n}\n' > App/Main.swift
+          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Text("Hello").foregroundStyle(Color("AccentColor")) } }\n}\n' > App/Main.swift
           cat > project.yml <<'EOF'
           name: Every
           options:
@@ -44,35 +34,47 @@ jobs:
               settings:
                 INFOPLIST_KEY_WKApplication: YES
                 INFOPLIST_KEY_WKWatchOnly: YES
-            TVApp:
-              type: application
-              platform: tvOS
-              deploymentTarget: "17.0"
-              sources: [App]
-            VisionApp:
-              type: application
-              platform: visionOS
-              deploymentTarget: "1.0"
-              sources: [App]
           EOF
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
+          failed=0
           build() {
             SECONDS=0
-            if xcodebuild build -project Every.xcodeproj -target "$1" -sdk "$2" -configuration Release SYMROOT=/tmp/out > /tmp/build.log 2>&1; then
-              echo "QA $GITHUB_JOB $1 for $2: ok, ${SECONDS}s, Assets.car $(find /tmp/out -path "*$1.app/Assets.car" | wc -l | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+            if xcodebuild build -project Every.xcodeproj -target "$1" -sdk "$2" -configuration Release SYMROOT=/tmp/out ASSETCATALOG_COMPILER_APPICON_NAME= > /tmp/build.log 2>&1; then
+              echo "QA app $1 for $2: ok, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
             else
-              echo "QA $GITHUB_JOB $1 for $2: failed after ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-              grep -E 'error:' /tmp/build.log | sort -u | head -3 | cut -c1-300 | sed "s/^/QA $GITHUB_JOB says /"
+              failed=1
+              echo "QA app $1 for $2: failed after ${SECONDS}s"
+              grep -E 'error:' /tmp/build.log | sort -u | head -3 | cut -c1-300 | sed "s/^/QA app says /"
             fi
           }
           build PhoneApp iphoneos
+          build PhoneApp iphonesimulator
           build WatchApp watchos
           build WatchApp watchsimulator
-          build TVApp appletvos
-          build TVApp appletvsimulator
-          build VisionApp xros
-          build VisionApp xrsimulator
+          exit $failed
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
-    steps: *steps
+    steps:
+      - run: |
+          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          free() { df -m "$HOME" | awk 'NR==2 {print $4}'; }
+          before=$(free)
+          SECONDS=0
+          xcodebuild -downloadPlatform watchOS > /tmp/platform.log 2>&1 &
+          pid=$!
+          while kill -0 "$pid" 2> /dev/null && [ "$SECONDS" -lt 360 ]; do
+            sleep 5
+            if [ $(( SECONDS % 60 )) -lt 5 ]; then echo "QA probe at ${SECONDS}s: $(tr '\r' '\n' < /tmp/platform.log | grep -v '^\s*$' | tail -1 | cut -c1-160)"; fi
+          done
+          if kill -0 "$pid" 2> /dev/null; then
+            kill "$pid"
+            echo "QA probe stopped the download after ${SECONDS}s"
+          else
+            code=0
+            wait "$pid" || code=$?
+            echo "QA probe download finished in ${SECONDS}s with code $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          tr '\r' '\n' < /tmp/platform.log | grep -v '^\s*$' | tail -4 | cut -c1-200 | sed 's/^/QA probe says /'
+          echo "QA probe space used: $(( before - $(free) )) MB"
+          echo "QA probe simulator systems now: $(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable) | .name] | join(", ")')"
