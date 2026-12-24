@@ -4,34 +4,42 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 25
-    env:
-      CI: "1"
-      EXPO_NO_TELEMETRY: "1"
-      LC_ALL: en_US.UTF-8
+    timeout-minutes: 20
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          home="$HOME/.xenoci-disk/home"
+          echo "QA app saved disk: $(du -sm "$home" | cut -f1) MB"
+          du -m -d 5 "$home" 2>/dev/null | sort -rn | head -14 | sed "s#$home/##; s/^/QA app size /"
+      - run: |
+          SECONDS=0
+          if ! command -v gradle > /dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install gradle > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
+          fi
+          echo "QA app gradle ready: ${SECONDS}s, $(gradle --version | grep '^Gradle')"
+          kotlin=$(curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/maven-metadata.xml | grep -oE '<release>[^<]+' | cut -d'>' -f2)
+          echo "QA app Kotlin version: $kotlin"
+          mkdir -p /tmp/shared/src/commonMain/kotlin /tmp/shared/src/commonTest/kotlin
+          cd /tmp/shared
+          printf 'pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositories { mavenCentral() } }\nrootProject.name = "shared"\n' > settings.gradle.kts
+          cat > build.gradle.kts <<EOF
+          plugins { kotlin("multiplatform") version "$kotlin" }
+          kotlin {
+            iosArm64 { binaries.framework { baseName = "Shared" } }
+            iosSimulatorArm64 { binaries.framework { baseName = "Shared" } }
+            sourceSets { commonTest.dependencies { implementation(kotlin("test")) } }
+          }
+          EOF
+          printf 'fun greet(name: String) = "Hello, $name"\n' > src/commonMain/kotlin/Greet.kt
+          printf 'import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass GreetTest { @Test fun greets() = assertEquals("Hello, QA", greet("QA")) }\n' > src/commonTest/kotlin/GreetTest.kt
           step() {
             name="$1"; shift
             SECONDS=0
-            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; grep -E 'error:|Error:|\[!\]' /tmp/step.log | sort -u | head -8 | cut -c1-300; grep -vE '^\s*$' /tmp/step.log | tail -15 | cut -c1-300; exit 1; }
+            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; grep -vE '^\s*$' /tmp/step.log | tail -25 | cut -c1-300; exit 1; }
             echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
-          cd /tmp
-          step "create the app" npx --yes create-expo-app@latest hello --template blank-typescript --yes
-          cd hello
-          echo "QA app Expo $(jq -r '.dependencies.expo' package.json), React Native $(jq -r '.dependencies["react-native"]' package.json)"
-          jq '.expo.ios.bundleIdentifier = "com.example.hello"' app.json > /tmp/app.json
-          mv /tmp/app.json app.json
-          step "make the iOS project" npx expo prebuild --platform ios --no-install
-          cd ios
-          step "pod install" pod install
-          echo "QA app Pods: $(du -sm Pods | cut -f1) MB, installed $(grep -cE '^Installing ' /tmp/step.log || true)"
-          workspace=$(ls -d ./*.xcworkspace | head -1)
-          scheme=$(basename "$workspace" .xcworkspace)
-          step "simulator build" xcodebuild build -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
-          step "release build, no signing" xcodebuild build -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
-          derived="$HOME/Library/Developer/Xcode/DerivedData"
-          echo "QA app release app: $(du -sm "$derived/$scheme"-*/Build/Products/Release-iphoneos/*.app | cut -f1 | head -1) MB, DerivedData $(du -sm "$derived"/"$scheme"-* | cut -f1 | head -1) MB"
-          rm -rf "$derived/$scheme"-* "$HOME/Library/Caches/CocoaPods"/*
+          step "first setup and iPhone framework" gradle --console=plain linkReleaseFrameworkIosArm64
+          step "simulator framework" gradle --console=plain linkDebugFrameworkIosSimulatorArm64
+          step "tests on the simulator" gradle --console=plain iosSimulatorArm64Test
+          echo "QA app tools downloaded: .konan $(du -sm "$HOME/.konan" | cut -f1) MB, .gradle $(du -sm "$HOME/.gradle" | cut -f1) MB"
+          echo "QA app framework: $(du -sm build/bin/iosArm64/releaseFramework/Shared.framework | cut -f1) MB"
