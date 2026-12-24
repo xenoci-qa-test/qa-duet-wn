@@ -4,65 +4,91 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
-      FASTLANE_SKIP_UPDATE_CHECK: "1"
-      FASTLANE_OPT_OUT_USAGE: "1"
       HOMEBREW_NO_AUTO_UPDATE: "1"
-      LC_ALL: en_US.UTF-8
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          derived="$HOME/Library/Developer/Xcode/DerivedData"
-          echo "QA app DerivedData: $(ls -ld "$derived" | cut -c1-10), real place $(cd "$derived" && pwd -P)"
-          mkdir -p /tmp/lane/Sources/Lane /tmp/lane/Tests/LaneTests
-          cd /tmp/lane
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Lane", products: [.library(name: "Lane", targets: ["Lane"])], targets: [.target(name: "Lane"), .testTarget(name: "LaneTests", dependencies: ["Lane"])])\n' > Package.swift
-          printf 'public func total(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Lane/Lane.swift
-          printf 'import XCTest\nimport Lane\nfinal class LaneTests: XCTestCase {\n  func testTotal() { XCTAssertEqual(total(1, 2), 3) }\n}\n' > Tests/LaneTests/LaneTests.swift
-          scan() {
-            name="$1"; shift
-            s=$(date +%s)
-            code=0
-            fastlane scan --destination 'platform=macOS' --output_directory /tmp/report "$@" > /tmp/scan.log 2>&1 || code=$?
-            echo "QA app $name: $(( $(date +%s) - s ))s, exit code $code, tests passed $(grep -c 'Test Succeeded' /tmp/scan.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
-            grep -F '[!]' /tmp/scan.log | cut -c1-200 | sed 's/^/QA app says /' || true
-          }
-          scan "package, default settings" --package_path . --scheme Lane
-          scan "package, own DerivedData folder" --package_path . --scheme Lane --derived_data_path /tmp/derived
-          scan "package, result_bundle on" --package_path . --scheme Lane --result_bundle true
+          s=$(date +%s)
           command -v xcodegen > /dev/null || brew install xcodegen > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
-          mkdir -p /tmp/proj
-          cp -R Sources Tests /tmp/proj/
-          cd /tmp/proj
+          echo "QA app xcodegen ready: $(( $(date +%s) - s ))s"
+          mkdir -p /tmp/ui/App /tmp/ui/UITests
+          cd /tmp/ui
+          cat > App/Main.swift <<'EOF'
+          import SwiftUI
+          @main struct Main: App {
+            @State private var count = 0
+            var body: some Scene {
+              WindowGroup {
+                VStack(spacing: 20) {
+                  Text("Count \(count)").font(.largeTitle).accessibilityIdentifier("count")
+                  Text(Date(timeIntervalSince1970: 0), style: .date)
+                  Button("Add") { count += 1 }.buttonStyle(.borderedProminent)
+                }
+              }
+            }
+          }
+          EOF
+          cat > UITests/CountTests.swift <<'EOF'
+          import XCTest
+          final class CountTests: XCTestCase {
+            @MainActor func testCount() {
+              let app = XCUIApplication()
+              let begin = Date()
+              app.launch()
+              XCTAssertTrue(app.staticTexts["count"].waitForExistence(timeout: 60))
+              print("QA app launch to first screen: \(String(format: "%.1f", Date().timeIntervalSince(begin)))s")
+              for _ in 1...3 { app.buttons["Add"].tap() }
+              XCTAssertEqual(app.staticTexts["count"].label, "Count 3")
+              let shot = XCTAttachment(screenshot: app.screenshot())
+              shot.name = "after-three-taps"
+              shot.lifetime = .keepAlways
+              add(shot)
+            }
+          }
+          EOF
           cat > project.yml <<'EOF'
-          name: LaneApp
+          name: Shots
           options:
             bundleIdPrefix: com.example
           settings:
             GENERATE_INFOPLIST_FILE: YES
           targets:
-            Lane:
-              type: framework
-              platform: macOS
-              deploymentTarget: "13.0"
-              sources: [Sources/Lane]
-            LaneTests:
-              type: bundle.unit-test
-              platform: macOS
-              deploymentTarget: "13.0"
-              sources: [Tests/LaneTests]
+            Shots:
+              type: application
+              platform: iOS
+              deploymentTarget: "17.0"
+              sources: [App]
+              settings:
+                INFOPLIST_KEY_UILaunchScreen_Generation: YES
+            ShotsUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              deploymentTarget: "17.0"
+              sources: [UITests]
               dependencies:
-                - target: Lane
+                - target: Shots
           schemes:
-            Lane:
+            Shots:
               build:
                 targets:
-                  Lane: all
+                  Shots: all
               test:
-                targets: [LaneTests]
+                targets: [ShotsUITests]
           EOF
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          scan "Xcode project, default settings" --project LaneApp.xcodeproj --scheme Lane
-          tail -5 /tmp/scan.log
-          rm -rf "$derived"/Lane-* "$derived"/LaneApp-*
+          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
+          echo "QA app device: $device"
+          s=$(date +%s)
+          xcodebuild test -project Shots.xcodeproj -scheme Shots -destination "platform=iOS Simulator,name=$device" -derivedDataPath /tmp/derived -resultBundlePath /tmp/ui.xcresult > /tmp/test.log 2>&1 || { grep -E 'error|failed' /tmp/test.log | tail -15; exit 1; }
+          echo "QA app UI test total: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E 'QA app launch|Executed 1 test|testCount.*passed' /tmp/test.log | sort -u | head -5
+          s=$(date +%s)
+          xcrun xcresulttool export attachments --path /tmp/ui.xcresult --output-path /tmp/shots
+          echo "QA app export: $(( $(date +%s) - s ))s, $(ls /tmp/shots | grep -cv manifest || true) files, $(du -sk /tmp/shots | cut -f1) KB, result bundle $(du -sm /tmp/ui.xcresult | cut -f1) MB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: /tmp/shots
+          retention-days: 1
