@@ -10,12 +10,17 @@ concurrency:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-runs"
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-big"
           mkdir -p "$dir"
-          echo "QA app $GITHUB_EVENT_NAME started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-$GITHUB_EVENT_NAME"
-          sleep 30
+          echo "QA app $GITHUB_EVENT_NAME started $(date -u +%H:%M:%S), sees: $(ls "$dir" | tr '\n' ' '), $(du -sm "$dir" | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            dd if=/dev/urandom of="$dir/$GITHUB_RUN_ID.bin" bs=1m count=1500 2>&1 | tail -1
+          else
+            rm -rf "$dir"
+            echo "QA app removed the big file"
+          fi
+          sync
           echo "QA app $GITHUB_EVENT_NAME finished $(date -u +%H:%M:%S)"
