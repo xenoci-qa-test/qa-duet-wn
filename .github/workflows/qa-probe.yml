@@ -1,48 +1,30 @@
 name: qa-probe
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - run: |
           echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          cat > /tmp/form.py <<'PY'
-          import os, time
-          root = os.path.expanduser("~/Library/Developer/Xcode/DerivedData/qa-form")
-          small, big = os.path.join(root, "small"), os.path.join(root, "big.bin")
-          def read(path):
-              size = 0
-              with open(path, "rb") as f:
-                  while True:
-                      data = f.read(1 << 22)
-                      if not data:
-                          return size
-                      size += len(data)
-          def timed(label, paths):
-              start = time.time()
-              size = sum(read(p) for p in paths)
-              spent = max(time.time() - start, 0.001)
-              print("QA probe %s: %d files, %d MB in %.1fs, %d MB/s" % (label, len(paths), size / 1e6, spent, size / 1e6 / spent))
-          if os.path.isdir(root):
-              print("QA probe files came with the disk")
-              timed("one big file, first read", [big])
-              names = [os.path.join(small, n) for n in sorted(os.listdir(small))]
-              timed("many small files, first read", names)
-              for p in names + [big]:
-                  os.remove(p)
-              os.rmdir(small)
-              os.rmdir(root)
-              print("QA probe removed the files")
-          else:
-              os.makedirs(small)
-              with open(big, "wb") as f:
-                  for _ in range(1000):
-                      f.write(os.urandom(1000000))
-              for i in range(10000):
-                  with open(os.path.join(small, "%05d.bin" % i), "wb") as f:
-                      f.write(os.urandom(100000))
-              print("QA probe wrote 1 GB as one file and 1 GB as 10000 files")
-          PY
-          python3 /tmp/form.py | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA probe git redirects set on this Mac: $(git config --get-regexp '^url\..*insteadof$' | wc -l | tr -d ' ')"
+          for item in swiftlang/swift:main llvm/llvm-project:main flutter/flutter:master Homebrew/homebrew-core:main; do
+            repo="${item%%:*}"
+            branch="${item##*:}"
+            api=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/commits/$branch")
+            want=$(echo "$api" | jq -r '.sha')
+            when=$(echo "$api" | jq -r '.commit.committer.date')
+            got=$(git ls-remote "https://github.com/$repo.git" "refs/heads/$branch" | cut -f1)
+            s=$(date +%s)
+            rm -rf /tmp/one
+            git clone --quiet --depth 1 --no-checkout --filter=blob:none --branch "$branch" "https://github.com/$repo.git" /tmp/one
+            cloned=$(git -C /tmp/one rev-parse HEAD)
+            same=$([ "$want" = "$cloned" ] && echo same || echo different)
+            echo "QA probe $repo: api ${want:0:10} from $when, ls-remote ${got:0:10}, clone ${cloned:0:10} dated $(TZ=UTC git -C /tmp/one log -1 --format=%cd --date=iso-local), $same, $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo "QA probe now: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
