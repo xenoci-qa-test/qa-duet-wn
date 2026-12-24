@@ -9,9 +9,14 @@ jobs:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
           home="$HOME/.xenoci-disk/home"
-          for d in .gradle .gem .cocoapods; do
-            find "$HOME/$d" -maxdepth 2 -type l 2>/dev/null | while read -r link; do echo "QA app link: ${link#$HOME/} goes to $(readlink "$link")"; done
-          done
+          begin=$(date +%s)
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          (
+            s=$(date +%s)
+            xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1
+            echo "$(( $(date +%s) - s ))" > /tmp/boot.time
+          ) &
+          boot=$!
           version=2.4.21
           curl -fsSL --max-time 300 -o /tmp/native.tar.gz "https://github.com/JetBrains/kotlin/releases/download/v$version/kotlin-native-prebuilt-macos-aarch64-$version.tar.gz"
           mkdir -p /tmp/native
@@ -23,33 +28,32 @@ jobs:
           cd /tmp/shared
           echo 'kotlin.native.home=/tmp/native' > gradle.properties
           printf 'pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }\nrootProject.name = "shared"\n' > settings.gradle.kts
-          printf 'plugins { kotlin("multiplatform") version "%s" }\nrepositories { mavenCentral() }\nkotlin {\n  iosSimulatorArm64()\n  sourceSets { commonTest.dependencies { implementation(kotlin("test")) } }\n}\n' "$version" > build.gradle.kts
+          cat > build.gradle.kts <<EOF
+          import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
+          plugins { kotlin("multiplatform") version "$version" }
+          repositories { mavenCentral() }
+          kotlin {
+            iosSimulatorArm64()
+            sourceSets { commonTest.dependencies { implementation(kotlin("test")) } }
+          }
+          tasks.withType<KotlinNativeSimulatorTest>().configureEach {
+            standalone.set(false)
+            device.set("$id")
+          }
+          EOF
           printf 'fun greet(name: String) = "Hello, $name"\n' > src/commonMain/kotlin/Greet.kt
           printf 'import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass GreetTest { @Test fun greets() = assertEquals("Hello, QA", greet("QA")) }\n' > src/commonTest/kotlin/GreetTest.kt
           SECONDS=0
           gradle --console=plain linkDebugTestIosSimulatorArm64 > /tmp/step.log 2>&1 || { grep -A14 'What went wrong' /tmp/step.log | cut -c1-300; exit 1; }
           echo "QA app setup and compile: ${SECONDS}s"
-          test=$(find "$PWD/build/bin" -name 'test.kexe' | head -1)
-          pick() { xcrun simctl list devices available -j | jq -r --arg n "$1" '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == $n)][0].udid'; }
-          spawn() {
-            name="$1"; shift
-            SECONDS=0
-            code=0
-            xcrun simctl spawn "$@" "$test" > /tmp/spawn.log 2>&1 || code=$?
-            echo "QA app $name: ${SECONDS}s, code $code, $(grep -m1 -iE 'PASSED' /tmp/spawn.log | tail -1 | cut -c1-80)" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
           SECONDS=0
-          xcrun simctl list devices > /dev/null
-          echo "QA app simulator service start: ${SECONDS}s"
-          spawn "prepared iPhone 17 by number, first" --standalone "$(pick 'iPhone 17')"
-          spawn "prepared iPhone 17 by number, second" --standalone "$(pick 'iPhone 17')"
-          spawn "iPhone 18 Pro by number" --standalone "$(pick 'iPhone 18 Pro')"
+          wait "$boot" || { tail -10 /tmp/boot.log; exit 1; }
+          echo "QA app iPhone 17 boot: $(cat /tmp/boot.time)s, extra wait ${SECONDS}s"
           SECONDS=0
           gradle --console=plain iosSimulatorArm64Test > /tmp/step.log 2>&1 || { grep -A14 'What went wrong' /tmp/step.log | cut -c1-300; exit 1; }
-          echo "QA app the same test through gradle: ${SECONDS}s"
+          echo "QA app test on the booted iPhone 17: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app everything: $(( $(date +%s) - begin ))s" | tee -a "$GITHUB_STEP_SUMMARY"
           gradle --stop > /dev/null 2>&1 || true
-          for d in caches wrapper daemon native; do
-            real=$(cd "$HOME/.gradle/$d" 2>/dev/null && pwd -P || true)
-            case "$real" in "$home"/.gradle/*) rm -rf "$real"/* ;; esac
-          done
-          echo "QA app saved disk after cleanup: $(du -sm "$home" | cut -f1) MB"
+          sleep 5
+          for d in caches wrapper; do rm -rf "$home/.gradle/$d"/* || true; done
+          echo "QA app saved disk after cleanup: $(du -sm "$home" | cut -f1) MB, gradle $(du -sm "$home/.gradle" | cut -f1) MB"
