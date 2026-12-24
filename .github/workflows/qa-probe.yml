@@ -4,17 +4,23 @@ on:
 jobs:
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 4
+    timeout-minutes: 6
     strategy:
       fail-fast: false
       matrix:
-        leg: [one, two]
+        leg: [plain-one, plain-two, quiet-one, quiet-two]
     steps:
       - run: |
-          for n in 1 2 3 4; do
-            echo "QA probe ${{ matrix.leg }} check $n at $(date -u +%T): load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
-            top -l 2 -n 6 -o cpu -stats command,cpu > /tmp/top.txt
-            grep 'CPU usage' /tmp/top.txt | tail -1 | sed 's/^/QA probe total: /' | tee -a "$GITHUB_STEP_SUMMARY"
-            tail -6 /tmp/top.txt | sed 's/^/QA probe busy: /' | tee -a "$GITHUB_STEP_SUMMARY"
-            sleep 15
+          set -o pipefail
+          case "${{ matrix.leg }}" in
+            quiet-*) sudo -n mdutil -a -i off > /tmp/mdutil.txt 2>&1 && echo "QA probe indexing off" || echo "QA probe could not turn indexing off";;
+          esac
+          echo "QA probe ${{ matrix.leg }} $(sysctl -n machdep.cpu.brand_string), load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
+          cd /tmp/af
+          for n in first second; do
+            rm -rf /tmp/dd
+            s=$(date +%s)
+            xcodebuild build -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO > /tmp/build.txt
+            echo "QA probe ${{ matrix.leg }} $n build $(( $(date +%s) - s ))s, load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
