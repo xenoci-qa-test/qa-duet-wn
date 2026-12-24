@@ -8,22 +8,29 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          home="$HOME/.xenoci-disk/home"
-          echo "QA app saved disk: $(du -sm "$home" | cut -f1) MB"
-          du -m -d 5 "$home" 2>/dev/null | sort -rn | head -14 | sed "s#$home/##; s/^/QA app size /"
+          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/Runner-*
+          copy=http://artifacts.ci.xeno/https/repo.maven.apache.org/maven2/org/jetbrains/kotlin
+          origin=https://repo.maven.apache.org/maven2/org/jetbrains/kotlin
+          ask() {
+            for from in copy origin; do
+              curl -sIL --max-time 40 -o /tmp/head -w "QA app $from, $1: answer %{http_code}, %{time_total}s" "${!from}/$2" || true
+              echo ", size $(grep -i '^content-length' /tmp/head | tail -1 | tr -dc '0-9')"
+            done
+          }
+          ask "beta, small file" kotlin-native-prebuilt/2.5.20-Beta1/kotlin-native-prebuilt-2.5.20-Beta1.pom
+          ask "beta, iOS tools" kotlin-native-prebuilt/2.5.20-Beta1/kotlin-native-prebuilt-2.5.20-Beta1-macos-aarch64.tar.gz
+          ask "2.5.0, small file" kotlin-native-prebuilt/2.5.0/kotlin-native-prebuilt-2.5.0.pom
+          ask "2.5.0, iOS tools" kotlin-native-prebuilt/2.5.0/kotlin-native-prebuilt-2.5.0-macos-aarch64.tar.gz
+          ask "2.4.21, iOS tools" kotlin-native-prebuilt/2.4.21/kotlin-native-prebuilt-2.4.21-macos-aarch64.tar.gz
       - run: |
-          SECONDS=0
           if ! command -v gradle > /dev/null; then
             HOMEBREW_NO_AUTO_UPDATE=1 brew install gradle > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
           fi
-          echo "QA app gradle ready: ${SECONDS}s, $(gradle --version | grep '^Gradle')"
-          kotlin=$(curl -fsSL https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/maven-metadata.xml | grep -oE '<release>[^<]+' | cut -d'>' -f2)
-          echo "QA app Kotlin version: $kotlin"
           mkdir -p /tmp/shared/src/commonMain/kotlin /tmp/shared/src/commonTest/kotlin
           cd /tmp/shared
           printf 'pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositories { mavenCentral() } }\nrootProject.name = "shared"\n' > settings.gradle.kts
-          cat > build.gradle.kts <<EOF
-          plugins { kotlin("multiplatform") version "$kotlin" }
+          cat > build.gradle.kts <<'EOF'
+          plugins { kotlin("multiplatform") version "2.5.0" }
           kotlin {
             iosArm64 { binaries.framework { baseName = "Shared" } }
             iosSimulatorArm64 { binaries.framework { baseName = "Shared" } }
@@ -42,4 +49,3 @@ jobs:
           step "simulator framework" gradle --console=plain linkDebugFrameworkIosSimulatorArm64
           step "tests on the simulator" gradle --console=plain iosSimulatorArm64Test
           echo "QA app tools downloaded: .konan $(du -sm "$HOME/.konan" | cut -f1) MB, .gradle $(du -sm "$HOME/.gradle" | cut -f1) MB"
-          echo "QA app framework: $(du -sm build/bin/iosArm64/releaseFramework/Shared.framework | cut -f1) MB"
