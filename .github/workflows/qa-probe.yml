@@ -8,31 +8,41 @@ jobs:
     steps:
       - run: |
           echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          df -h "$GITHUB_WORKSPACE" | sed 's/^/QA probe work folder: /'
-          df -h "$HOME/Library/Developer/Xcode/DerivedData" | tail -1 | sed 's/^/QA probe DerivedData: /'
-          cat > /tmp/disk.py <<'PY'
-          import os, sys, time
-          path, size_gb, label = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-          block = os.urandom(1 << 24)
-          count = size_gb * 64
-          start = time.time()
-          with open(path, "wb") as f:
-              for _ in range(count):
-                  f.write(block)
-              f.flush()
-              os.fsync(f.fileno())
-          spent = time.time() - start
-          mb = count * len(block) / 1e6
-          print("QA probe %s write: %d MB in %.1fs, %d MB/s" % (label, mb, spent, mb / spent))
-          import fcntl
-          start = time.time()
-          with open(path, "rb", buffering=0) as f:
-              fcntl.fcntl(f.fileno(), 48, 1)
-              while f.read(1 << 24):
-                  pass
-          spent = time.time() - start
-          print("QA probe %s read without memory cache: %.1fs, %d MB/s" % (label, spent, mb / spent))
-          os.remove(path)
+          cat > /tmp/form.py <<'PY'
+          import os, time
+          root = os.path.expanduser("~/Library/Developer/Xcode/DerivedData/qa-form")
+          small, big = os.path.join(root, "small"), os.path.join(root, "big.bin")
+          def read(path):
+              size = 0
+              with open(path, "rb") as f:
+                  while True:
+                      data = f.read(1 << 22)
+                      if not data:
+                          return size
+                      size += len(data)
+          def timed(label, paths):
+              start = time.time()
+              size = sum(read(p) for p in paths)
+              spent = max(time.time() - start, 0.001)
+              print("QA probe %s: %d files, %d MB in %.1fs, %d MB/s" % (label, len(paths), size / 1e6, spent, size / 1e6 / spent))
+          if os.path.isdir(root):
+              print("QA probe files came with the disk")
+              timed("one big file, first read", [big])
+              names = [os.path.join(small, n) for n in sorted(os.listdir(small))]
+              timed("many small files, first read", names)
+              for p in names + [big]:
+                  os.remove(p)
+              os.rmdir(small)
+              os.rmdir(root)
+              print("QA probe removed the files")
+          else:
+              os.makedirs(small)
+              with open(big, "wb") as f:
+                  for _ in range(1000):
+                      f.write(os.urandom(1000000))
+              for i in range(10000):
+                  with open(os.path.join(small, "%05d.bin" % i), "wb") as f:
+                      f.write(os.urandom(100000))
+              print("QA probe wrote 1 GB as one file and 1 GB as 10000 files")
           PY
-          python3 /tmp/disk.py "$GITHUB_WORKSPACE/qa-10gb.bin" 10 "work folder" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 /tmp/disk.py "$HOME/Library/Developer/Xcode/DerivedData/qa-2gb.bin" 2 "DerivedData" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 /tmp/form.py | tee -a "$GITHUB_STEP_SUMMARY"
