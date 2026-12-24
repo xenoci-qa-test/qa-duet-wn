@@ -1,32 +1,21 @@
 name: qa-test
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/qa-test.yml]
   workflow_dispatch:
+concurrency:
+  group: qa-test
+  cancel-in-progress: false
 jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-chain"
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-runs"
           mkdir -p "$dir"
-          echo "QA app started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-app"
-  tool:
-    needs: app
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-chain"
-          mkdir -p "$dir"
-          echo "QA tool started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-tool"
-  probe:
-    needs: tool
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-chain"
-          mkdir -p "$dir"
-          echo "QA probe started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app $GITHUB_EVENT_NAME started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-$GITHUB_EVENT_NAME"
+          sleep 30
+          echo "QA app $GITHUB_EVENT_NAME finished $(date -u +%H:%M:%S)"
