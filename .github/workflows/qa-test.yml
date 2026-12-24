@@ -2,49 +2,31 @@ name: qa-test
 on:
   workflow_dispatch:
 jobs:
+  app:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    outputs:
+      done_at: ${{ steps.mark.outputs.done_at }}
+    steps:
+      - id: mark
+        run: |
+          now=$(date +%s)
+          echo "done_at=$now" >> "$GITHUB_OUTPUT"
+          echo "QA app finished at $now" | tee -a "$GITHUB_STEP_SUMMARY"
   tool:
+    needs: app
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-git"
-          rm -rf "$dir"
-          mkdir -p "$dir"
-          cd "$dir"
-          git init -q .
-          git config user.name qa
-          git config user.email qa@example.com
-          missed=0
-          for i in $(seq 1 20); do
-            echo "aaa $i" > file.txt
-            git add file.txt
-            git commit -q -m "change $i"
-            echo "bbb $i" > file.txt
-            if [ -z "$(git status --porcelain)" ]; then missed=$(( missed + 1 )); fi
-          done
-          echo "QA tool git missed $missed of 20 quick edits on the saved disk" | tee -a "$GITHUB_STEP_SUMMARY"
-          cd /tmp
-          rm -rf "$dir"
+      - env:
+          DONE_AT: ${{ needs.app.outputs.done_at }}
+        run: |
+          echo "QA tool started $(( $(date +%s) - DONE_AT ))s after app finished" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA tool fails on purpose"
+          exit 4
   probe:
+    needs: tool
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
-      - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-src"
-          rm -rf "$dir"
-          mkdir -p "$dir/Sources/qa"
-          cd "$dir"
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "qa", targets: [.executableTarget(name: "qa")])\n' > Package.swift
-          echo 'print("start")' > Sources/qa/main.swift
-          build() { swift build -c debug > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }; }
-          build
-          stale=0
-          for i in 0 1 2 3 4 5 6 7 8 9; do
-            echo "print(\"value $i\")" > Sources/qa/main.swift
-            build
-            got=$(.build/debug/qa)
-            if [ "$got" != "value $i" ]; then stale=$(( stale + 1 )); echo "QA probe change $i gave $got"; fi
-          done
-          echo "QA probe sources on the saved disk: swift build missed $stale of 10 changes" | tee -a "$GITHUB_STEP_SUMMARY"
-          cd /tmp
-          rm -rf "$dir"
+      - run: echo "QA probe should be skipped"
