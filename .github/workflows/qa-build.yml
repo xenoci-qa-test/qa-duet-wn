@@ -4,24 +4,32 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - run: |
-          cas="$HOME/Library/Developer/Xcode/DerivedData/qa-cas"
-          if [ -d "$cas" ]; then echo "QA app cache came with the disk: $(du -sm "$cas" | cut -f1) MB"; else echo "QA app no cache on the disk yet"; fi | tee -a "$GITHUB_STEP_SUMMARY"
           git clone --quiet --depth 1 https://github.com/ReactiveX/RxSwift.git /tmp/rx
           cd /tmp/rx
-          build() {
-            label="$1"
-            shift
+          t() { label="$1"; shift; s=$(python3 -c 'import time; print(time.time())'); "$@" > /tmp/out.log 2>&1 || true; python3 -c "import time; print('QA app %s: %.1fs' % ('$label', time.time() - $s))" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          rx() { rm -rf /tmp/dd; xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0; tail -3 /tmp/out.log; }
+          echo 'import Foundation; print("hi")' > /tmp/hi.swift
+          t "warm python" true
+          t "xcodebuild version" xcodebuild -version
+          t "simulator list" xcrun simctl list devices
+          t "swiftc small file" xcrun swiftc /tmp/hi.swift -o /tmp/hi
+          t "swiftc for simulator" xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios15.0-simulator -emit-module -module-name Hi /tmp/hi.swift -o /tmp/Hi.swiftmodule
+          t "read project" xcodebuild -list -project Rx.xcodeproj
+          t "first full build after warming" rx
+          t "second full build" rx
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          git clone --quiet --depth 1 https://github.com/ReactiveX/RxSwift.git /tmp/rx
+          cd /tmp/rx
+          for n in first second; do
             rm -rf /tmp/dd
             s=$(date +%s)
-            xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 "$@" > /tmp/build.log 2>&1 || { grep -E "error:" /tmp/build.log | sort -u | head -20; tail -5 /tmp/build.log; exit 1; }
-            echo "QA app $label: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          build "cache from the last run, first build of this job" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
-          echo "QA app cache hits: $(grep -ci 'cache hit' /tmp/build.log || true), misses: $(grep -ci 'cache miss' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
-          build "no cache, second build of this job"
-          build "cache again, third build of this job" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
-          rm -rf "$cas"
-          echo "QA app removed the cache"
+            xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 > /tmp/build.log 2>&1 || { grep "error:" /tmp/build.log | sort -u | head; exit 1; }
+            echo "QA tool $n full build without warming: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
