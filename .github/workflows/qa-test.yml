@@ -4,56 +4,71 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
-      - run: |
+      - name: Make the package
+        run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app language settings: LANG=${LANG:-not set}, LC_ALL=${LC_ALL:-not set}"
-          root="/tmp/우리 회사 앱"
-          mkdir -p "$root/Sources/인사" "$root/Tests/인사Tests"
-          cd "$root"
+          echo "QA app visionOS before: $(xcrun simctl list runtimes | grep -c visionOS || true) runtimes, free disk $(df -g /System/Volumes/Data | awk 'NR==2 {print $4}') GB"
+          mkdir -p /tmp/vision/Sources/Vision /tmp/vision/Tests/VisionTests
+          cd /tmp/vision
           cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
+          // swift-tools-version: 6.0
           import PackageDescription
           let package = Package(
-            name: "인사",
-            platforms: [.iOS(.v17), .macOS(.v14)],
-            products: [.library(name: "인사", targets: ["인사"])],
-            targets: [.target(name: "인사"), .testTarget(name: "인사Tests", dependencies: ["인사"])]
+              name: "Vision",
+              platforms: [.visionOS(.v2)],
+              products: [.library(name: "Vision", targets: ["Vision"])],
+              targets: [
+                  .target(name: "Vision"),
+                  .testTarget(name: "VisionTests", dependencies: ["Vision"]),
+              ]
           )
           EOF
-          cat > "Sources/인사/인사말.swift" <<'EOF'
-          public func 인사말(_ 이름: String) -> String { "안녕하세요, \(이름)님" }
-          EOF
-          cat > "Tests/인사Tests/인사말Tests.swift" <<'EOF'
-          import XCTest
-          import 인사
-          final class 인사말Tests: XCTestCase {
-            func test_이름을_넣으면_인사한다() { XCTAssertEqual(인사말("도리"), "안녕하세요, 도리님") }
-            func test_일부러_틀린_기대값() { XCTAssertEqual(인사말("도리"), "안녕, 도리") }
+          cat > Sources/Vision/Room.swift <<'EOF'
+          import RealityKit
+          import SwiftUI
+          public struct Room: View {
+              public init() {}
+              public var body: some View { RealityView { content in content.add(Room.ball()) } }
+              @MainActor public static func ball() -> Entity {
+                  let entity = Entity()
+                  entity.name = "ball"
+                  entity.position = [0, 1, -1]
+                  return entity
+              }
           }
           EOF
-          step() {
-            name="$1"; shift
+          cat > Tests/VisionTests/RoomTests.swift <<'EOF'
+          import RealityKit
+          import Testing
+          @testable import Vision
+          @MainActor @Test func ballIsInFront() {
+              let ball = Room.ball()
+              #expect(ball.name == "ball")
+              #expect(ball.position.z == -1)
+          }
+          EOF
+      - name: Download visionOS
+        run: |
+          SECONDS=0
+          xcodebuild -downloadPlatform visionOS > /tmp/download.log 2>&1 || { tail -5 /tmp/download.log; exit 1; }
+          echo "QA app visionOS download: ${SECONDS}s, $(tr '\r' '\n' < /tmp/download.log | grep -oE '[0-9.]+ GB of [0-9.]+ GB' | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          xcrun simctl list devices available | grep -i vision | sed 's/^/QA app device: /'
+      - name: Test on Vision Pro
+        run: |
+          cd /tmp/vision
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("visionOS|xrOS")) | .value[]][0].udid // empty')
+          if [ -z "$id" ]; then
+            runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.identifier | test("visionOS|xrOS"))][0].identifier')
+            type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("Vision"))][0].identifier')
+            id=$(xcrun simctl create "QA Vision" "$type" "$runtime")
+          fi
+          for round in first second; do
             SECONDS=0
             code=0
-            "$@" > /tmp/step.log 2>&1 || code=$?
-            echo "QA app $name: ${SECONDS}s, code $code" | tee -a "$GITHUB_STEP_SUMMARY"
-            grep -E 'error:|passed \(|failed \(' /tmp/step.log | cut -c1-260 | head -6 || true
-          }
-          step "swift build" swift build
-          mkdir -p "/tmp/테스트 결과"
-          step "Mac test (one failure on purpose)" xcodebuild test -scheme "인사" -destination 'platform=macOS' -derivedDataPath "/tmp/빌드 폴더" -resultBundlePath "/tmp/테스트 결과/맥.xcresult"
-          step "iPhone test (one failure on purpose)" xcodebuild test -scheme "인사" -destination 'platform=iOS Simulator,OS=27.2,name=iPhone 17' -derivedDataPath "/tmp/빌드 폴더" -resultBundlePath "/tmp/테스트 결과/아이폰.xcresult"
-          for name in 맥 아이폰; do
-            xcrun xcresulttool get test-results summary --path "/tmp/테스트 결과/$name.xcresult" | jq -r --arg n "$name" '"QA app \($n): passed \(.passedTests), failed \(.failedTests), first failure \(.testFailures[0].testName)"'
+            xcodebuild test -scheme Vision -destination "id=$id" -derivedDataPath /tmp/dd-vision > /tmp/test.log 2>&1 || code=$?
+            echo "QA app $round test on Vision Pro: code $code, ${SECONDS}s, $(grep -E 'Test run with' /tmp/test.log | tail -1 | cut -c1-120)" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$code" = 0 ] || { grep -E 'error:|failed' /tmp/test.log | sort -u | head -8 | cut -c1-300; exit 1; }
           done
-          echo "결과 요약: 한글 확인" > "/tmp/테스트 결과/요약 파일.txt"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: 테스트 결과
-          path: /tmp/테스트 결과
-          retention-days: 1
-      - run: |
-          echo "::error file=Tests/인사Tests/인사말Tests.swift,line=5::일부러 실패하는 단계예요"
-          exit 1
+          echo "QA app free disk at the end: $(df -g /System/Volumes/Data | awk 'NR==2 {print $4}') GB"
