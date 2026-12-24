@@ -1,22 +1,18 @@
 name: qa-probe
 on:
   workflow_dispatch:
-permissions:
-  actions: read
-  contents: read
 jobs:
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 5
     steps:
       - run: |
-          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts"
-          id=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" "$api?name=qa-probe-output&per_page=20" | jq '[.artifacts[] | select(.expired == false)][0].id')
-          echo "QA probe artifact $id" | tee -a "$GITHUB_STEP_SUMMARY"
           fmt='%{http_code} %{size_download} bytes in %{time_total}s, %{speed_download} B/s'
+          get() {
+            echo "QA probe $1: $(curl -sSL -m 60 -o /tmp/file.bin -w "$fmt" "$2")" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
           for n in first second; do
-            echo "QA probe $n proxy: $(curl -sSL -m 240 -o /tmp/a.zip -w "$fmt" -H "Authorization: Bearer $GH_TOKEN" "$api/$id/zip")" | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "QA probe $n direct: $(curl -sSL -m 240 --noproxy '*' -o /tmp/b.zip -w "$fmt" -H "Authorization: Bearer $GH_TOKEN" "$api/$id/zip")" | tee -a "$GITHUB_STEP_SUMMARY"
+            get "$n nodejs.org" "https://nodejs.org/dist/v22.12.0/node-v22.12.0-darwin-arm64.tar.gz"
+            get "$n cloudflare" "https://speed.cloudflare.com/__down?bytes=50000000"
+            get "$n github release" "https://github.com/cli/cli/releases/download/v2.63.0/gh_2.63.0_macOS_arm64.zip"
           done
