@@ -2,48 +2,24 @@ name: qa-probe
 on:
   workflow_dispatch:
 jobs:
-  probe:
+  app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 3
     steps:
       - run: |
-          echo "image: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)" > /tmp/results
-          cat > /tmp/note.sh <<'EOF'
-          now=$(date +%s)
-          if [ -n "$1" ]; then
-            echo "$1: $(( now - $(cat /tmp/t) ))s, git data $(du -sm "$2/.git" | cut -f1) MB, all files $(du -sm "$2" | cut -f1) MB, commits $(git -C "$2" rev-list --count HEAD)" >> /tmp/results
-          fi
-          date +%s > /tmp/t
-          EOF
-          bash /tmp/note.sh ""
-      - uses: actions/checkout@v4
-        with:
-          path: own
-      - run: bash /tmp/note.sh "own repository" own
-      - uses: actions/checkout@v4
-        with:
-          repository: firebase/firebase-ios-sdk
-          path: firebase-latest
-      - run: bash /tmp/note.sh "Firebase, latest commit only" firebase-latest
-      - uses: actions/checkout@v4
-        with:
-          repository: firebase/firebase-ios-sdk
-          path: firebase-full
-          fetch-depth: 0
-      - run: bash /tmp/note.sh "Firebase, full history" firebase-full
-      - uses: actions/checkout@v4
-        with:
-          repository: flutter/flutter
-          path: flutter-latest
-      - run: bash /tmp/note.sh "Flutter, latest commit only" flutter-latest
-      - uses: actions/checkout@v4
-        with:
-          repository: flutter/flutter
-          path: flutter-light
-          fetch-depth: 0
-          filter: blob:none
-      - run: bash /tmp/note.sh "Flutter, full history without old file contents" flutter-light
-      - if: always()
-        run: |
-          sed 's/^/QA probe /' /tmp/results
-          cat /tmp/results >> "$GITHUB_STEP_SUMMARY"
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          sleep 10
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          sleep 10
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          echo "QA tool image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          sleep 10
