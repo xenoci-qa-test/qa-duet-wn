@@ -5,9 +5,14 @@ jobs:
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [one, two, three, four]
     steps:
       - run: |
-          d=/Users/admin/.xenoci-disk
-          echo "QA probe disk: $(df -h "$d" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA probe visible total: $(du -sh "$d" 2>/dev/null | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
-          du -xh -d 5 "$d" 2>/dev/null | sort -rh | head -15 | sed 's/^/QA probe du: /' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA probe ${{ matrix.leg }} runtimes: $(xcrun simctl list runtimes | grep -o 'iOS [0-9.]* ' | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          id=$(xcrun simctl create qa-phone com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0)
+          s=$(date +%s)
+          xcrun simctl bootstatus "$id" -b
+          echo "QA probe ${{ matrix.leg }} iOS 27.0 booted in $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
