@@ -8,15 +8,16 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          home="$HOME/.xenoci-disk/home"
           cache="$HOME/Library/Caches/org.swift.swiftpm"
-          for d in "$cache" "$HOME/Library/Developer/Xcode/DerivedData" "$HOME/.cocoapods" "$HOME/Library/Caches/CocoaPods" "$HOME/.gradle" "$HOME/.npm" "$HOME/Library/Caches/Homebrew"; do
-            if [ -e "$d" ]; then echo "QA app folder ${d#$HOME/}: real place $(cd "$d" && pwd -P), $(du -smL "$d" 2>/dev/null | cut -f1) MB"; else echo "QA app folder ${d#$HOME/}: not there"; fi
-          done
           mkdir -p /tmp/fire/Sources/Fire
           cd /tmp/fire
           printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Fire", platforms: [.iOS(.v15), .macOS(.v12)], dependencies: [.package(url: "https://github.com/firebase/firebase-ios-sdk.git", exact: "11.15.0")], targets: [.target(name: "Fire", dependencies: [.product(name: "FirebaseAnalytics", package: "firebase-ios-sdk"), .product(name: "FirebaseFirestore", package: "firebase-ios-sdk")])])\n' > Package.swift
           echo 'public let ready = true' > Sources/Fire/Fire.swift
           s=$(date +%s)
           swift package resolve > /tmp/resolve.log 2>&1 || { tail -25 /tmp/resolve.log; exit 1; }
-          echo "QA app resolve with default settings: $(( $(date +%s) - s ))s, from cache $(grep -c 'from cache' /tmp/resolve.log || true) of $(grep -c '^Fetched' /tmp/resolve.log || true) repos" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA app default cache now: $(du -smL "$cache" 2>/dev/null | cut -f1) MB at $(cd "$cache" && pwd -P)"
+          echo "QA app resolve with the cache from the last run: $(( $(date +%s) - s ))s, from cache $(grep -c 'from cache' /tmp/resolve.log || true) of $(grep -c '^Fetched' /tmp/resolve.log || true) repos" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app big folders on the saved disk:"
+          du -m -d 6 "$home" 2>/dev/null | sort -rn | head -25 | sed "s#$home/##; s/^/QA app size /"
+          rm -rf "$cache"/*
+          echo "QA app after cleanup: $(du -sm "$home" | cut -f1) MB"
