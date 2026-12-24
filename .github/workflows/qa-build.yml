@@ -8,63 +8,99 @@ jobs:
     steps:
       - name: Make the project
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          cd /tmp
-          npx --yes create-tauri-app@latest hello --template vanilla --manager npm --identifier com.example.qa.tauri --yes > /tmp/create.log 2>&1 || { tail -15 /tmp/create.log; exit 1; }
-          cd hello
-          npm install --no-audit --no-fund > /tmp/npm.log 2>&1 || { tail -10 /tmp/npm.log; exit 1; }
-          npx tauri ios init --ci > /tmp/init.log 2>&1 || { tail -20 /tmp/init.log | cut -c1-300; exit 1; }
-      - name: Tell git and cargo about the proxy
-        run: |
-          proxy="${HTTPS_PROXY:-${https_proxy:-}}"
-          if [ -z "$proxy" ]; then echo "QA app no proxy in this job"; exit 0; fi
-          git config --global http.proxy "$proxy"
-          config="$HOME/.cargo/config.toml"
-          if [ -e "$config" ] || [ -e "$HOME/.cargo/config" ]; then
-            echo "QA app cargo already has a config file, left as it is"
-          else
-            printf '[http]\nproxy = "%s"\n' "$proxy" > "$config"
-            touch /tmp/made-cargo-config
-          fi
-          code=0
-          env -i HOME="$HOME" PATH="$PATH" git ls-remote https://github.com/Brendonovich/swift-rs HEAD > /tmp/git.log 2>&1 || code=$?
-          echo "QA app git with an empty environment: code $code"
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), bazel $(command -v bazel > /dev/null && echo yes || echo no), bazelisk $(command -v bazelisk > /dev/null && echo yes || echo no)"
+          mkdir -p /tmp/hello && cd /tmp/hello
+          bcr=https://bcr.bazel.build/modules
+          apple=$(curl -fsSL "$bcr/rules_apple/metadata.json" | jq -r '[.versions[] | select(test("^[0-9.]+$"))][-1]')
+          curl -fsSL "$bcr/rules_apple/$apple/MODULE.bazel" > /tmp/rules_apple.txt
+          pick() { tr -d '\n' < /tmp/rules_apple.txt | grep -oE "bazel_dep\([^)]*\"$1\"[^)]*\)" | head -1 | grep -oE 'version *= *"[^"]+"' | cut -d'"' -f2; }
+          support=$(pick apple_support)
+          swift=$(pick rules_swift)
+          echo "QA app rules_apple $apple, rules_swift $swift, apple_support $support"
+          cat > MODULE.bazel <<END
+          module(name = "hello")
+          bazel_dep(name = "apple_support", version = "$support")
+          bazel_dep(name = "rules_swift", version = "$swift")
+          bazel_dep(name = "rules_apple", version = "$apple")
+          END
+          cat > BUILD.bazel <<'END'
+          load("@rules_apple//apple:ios.bzl", "ios_application")
+          load("@rules_swift//swift:swift.bzl", "swift_library")
+
+          swift_library(
+              name = "lib",
+              srcs = ["App.swift"],
+              copts = ["-parse-as-library"],
+              module_name = "HelloLib",
+          )
+
+          ios_application(
+              name = "hello",
+              bundle_id = "com.example.qa.bazel",
+              families = ["iphone"],
+              infoplists = ["Info.plist"],
+              minimum_os_version = "17.0",
+              deps = [":lib"],
+          )
+          END
+          cat > App.swift <<'END'
+          import SwiftUI
+
+          @main
+          struct HelloApp: App {
+              var body: some Scene {
+                  WindowGroup { Text("Hello from Bazel") }
+              }
+          }
+          END
+          plutil -create xml1 Info.plist
+          plutil -insert CFBundleShortVersionString -string 1.0 Info.plist
+          plutil -insert CFBundleVersion -string 1 Info.plist
+          plutil -insert UILaunchScreen -dictionary Info.plist
+          plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":false}' Info.plist
+          SECONDS=0
+          npm install --prefix /tmp/bazelisk --no-audit --no-fund @bazel/bazelisk > /tmp/npm.log 2>&1 || { tail -10 /tmp/npm.log; exit 1; }
+          /tmp/bazelisk/node_modules/.bin/bazelisk version > /tmp/version.log 2>&1 || { tail -10 /tmp/version.log | cut -c1-400; exit 1; }
+          echo "QA app $(grep 'Build label' /tmp/version.log), ready in ${SECONDS}s"
       - name: Build for the simulator
         run: |
           cd /tmp/hello
-          for round in first second; do
+          build() {
             SECONDS=0
             code=0
-            npx tauri ios build --debug --target aarch64-sim --ci > /tmp/build.log 2>&1 || code=$?
-            echo "QA app $round build: code $code, ${SECONDS}s, crates $(grep -c 'Compiling' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+            /tmp/bazelisk/node_modules/.bin/bazelisk build //:hello --ios_multi_cpus=sim_arm64 --disk_cache=/tmp/bazel-disk --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
+            echo "QA app $1: code $code, ${SECONDS}s, $(grep -E 'processes?:|process:' /tmp/build.log | tail -1 | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
             if [ "$code" != 0 ]; then
-              grep -iE 'download|Failed to|error:|error\[' /tmp/build.log | sort -u | head -8 | sed -E 's#//[^/@ ]+@#//***@#g' | cut -c1-600
-              exit 1
+              grep -iE 'error|failed|denied|timed out' /tmp/build.log | sort -u | head -12 | sed -E 's#//[^/@ ]+@#//***@#g' | cut -c1-600
+              return 1
             fi
-          done
-          echo "QA app Rust results folder: $(du -sm src-tauri/target | cut -f1) MB"
+          }
+          build "first build"
+          build "second build, nothing changed"
+          sed -i '' 's/Hello from Bazel/Hello again/' App.swift
+          build "after one changed line"
+          /tmp/bazelisk/node_modules/.bin/bazelisk clean > /dev/null 2>&1
+          build "after a clean, with the disk cache"
+          echo "QA app Bazel disk cache: $(du -sm /tmp/bazel-disk | cut -f1) MB"
       - name: Open the app
         run: |
-          cd /tmp/hello
-          app=$(find src-tauri/gen/apple -name '*.app' -type d | head -1)
-          [ -n "$app" ] || { echo "QA app no .app found"; find src-tauri/gen/apple/build -maxdepth 3 | head -20; exit 1; }
-          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-          name=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
+          mkdir -p /tmp/out && cd /tmp/out
+          unzip -q -o /tmp/hello/bazel-bin/hello.ipa
+          app=$(find Payload -maxdepth 1 -name '*.app' -type d | head -1)
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          SECONDS=0
           xcrun simctl bootstatus "$id" -b > /dev/null
           xcrun simctl install "$id" "$app"
-          xcrun simctl launch "$id" "$bundle" > /dev/null || true
+          echo "QA app simulator ready and installed: ${SECONDS}s"
+          xcrun simctl launch "$id" com.example.qa.bazel > /dev/null || true
           sleep 8
           xcrun simctl spawn "$id" launchctl list > /tmp/list.txt || true
-          if grep "$bundle" /tmp/list.txt > /dev/null; then
-            echo "QA app on iOS 27.2: running, $(du -sm "$app" | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if grep com.example.qa.bazel /tmp/list.txt > /dev/null; then
+            echo "QA app on iOS 27.2: running" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "QA app on iOS 27.2: stopped" | tee -a "$GITHUB_STEP_SUMMARY"
-            xcrun simctl spawn "$id" log show --last 30s --style compact --predicate "process == \"$name\" AND messageType >= 16" 2>/dev/null | tail -5 | cut -c1-400
           fi
       - name: Clean up
         if: always()
         run: |
-          git config --global --unset http.proxy || true
-          if [ -e /tmp/made-cargo-config ]; then rm -f "$HOME/.cargo/config.toml"; fi
-          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/hello-* || true
+          cd /tmp/hello && /tmp/bazelisk/node_modules/.bin/bazelisk clean --expunge > /dev/null 2>&1 || true
