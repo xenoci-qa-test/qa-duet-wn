@@ -4,99 +4,112 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v5
-        with:
-          clean: false
-      - name: Choose a folder that is kept
+      - name: Look at the image
         run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(sysctl -n machdep.cpu.brand_string)"
-          home_disk=$(stat -f %d "$HOME")
-          work_disk=$(stat -L -f %d "$GITHUB_WORKSPACE")
-          echo "QA app work folder: $(cd "$GITHUB_WORKSPACE" && pwd -P), on the kept disk: $([ "$work_disk" != "$home_disk" ] && echo yes || echo no)"
-          kept="$HOME/.xenoci-disk"
-          if [ "$work_disk" != "$home_disk" ]; then keep="$GITHUB_WORKSPACE/qa-bazel"
-          elif [ -d "$kept" ] && [ "$(stat -f %d "$kept")" != "$home_disk" ]; then keep="$kept/qa-bazel"
-          else echo "QA app no kept disk found"; mount | grep -v -E 'devfs|autofs' | cut -c1-200; exit 1; fi
-          for old in "$GITHUB_WORKSPACE/qa-bazel" "$kept/qa-bazel"; do
-            if [ -d "$old" ]; then echo "found=yes" >> "$GITHUB_ENV"; echo "QA app found from the last run: $old, $(du -sm "$old" | cut -f1) MB"; else echo "QA app not there: $old"; fi
-          done
-          mkdir -p "$keep/disk" "$keep/repos" "$keep/bazelisk"
-          echo "KEEP=$keep" >> "$GITHUB_ENV"
-          echo "BAZELISK_HOME=$keep/bazelisk" >> "$GITHUB_ENV"
-          register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-          for xcode in /Applications/Xcode_*.app; do
-            [ -L "$xcode" ] && continue
-            name=$(basename "$xcode" .app); name="${name#Xcode_}"
-            real=$(plutil -extract CFBundleShortVersionString raw "$xcode/Contents/Info.plist" 2> /dev/null || echo unknown)
-            if [ "$name" != "$real" ]; then "$register" -u "$xcode" || true; fi
-          done
-      - name: Make the project
+      - name: Compile a Metal file the way Xcode does
+        continue-on-error: true
         run: |
-          mkdir -p /tmp/hello && cd /tmp/hello
-          cat > MODULE.bazel <<'END'
-          module(name = "hello")
-          bazel_dep(name = "apple_support", version = "2.13.0")
-          bazel_dep(name = "rules_swift", version = "4.4.0")
-          bazel_dep(name = "rules_apple", version = "5.5.0")
+          mkdir -p /tmp/ml && cd /tmp/ml
+          cat > work.metal <<'END'
+          #include <metal_stdlib>
+          using namespace metal;
+          kernel void work(device float *data [[buffer(0)]], uint i [[thread_position_in_grid]]) {
+              float v = data[i];
+              for (int n = 0; n < 2000; n++) { v = v * 0.999f + 0.001f; }
+              data[i] = v;
+          }
           END
-          cat > BUILD.bazel <<'END'
-          load("@rules_apple//apple:ios.bzl", "ios_application")
-          load("@rules_swift//swift:swift.bzl", "swift_library")
+          SECONDS=0
+          code=0
+          { xcrun -sdk macosx metal -c work.metal -o work.air && xcrun -sdk macosx metallib work.air -o work.metallib; } > /tmp/metal.log 2>&1 || code=$?
+          echo "QA app Metal file: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$code" != 0 ]; then head -8 /tmp/metal.log | cut -c1-300; fi
+      - name: Use the GPU and Core ML
+        run: |
+          cd /tmp/ml
+          cat > main.swift <<'END'
+          import CoreML
+          import CreateML
+          import Foundation
+          import Metal
+          import TabularData
 
-          swift_library(
-              name = "lib",
-              srcs = ["App.swift"],
-              copts = ["-parse-as-library"],
-              module_name = "HelloLib",
-          )
+          setvbuf(stdout, nil, _IONBF, 0)
 
-          ios_application(
-              name = "hello",
-              bundle_id = "com.example.qa.bazel",
-              families = ["iphone"],
-              infoplists = ["Info.plist"],
-              minimum_os_version = "17.0",
-              deps = [":lib"],
-          )
-          END
-          cat > App.swift <<'END'
-          import SwiftUI
+          func ms(_ start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
 
-          @main
-          struct HelloApp: App {
-              var body: some Scene {
-                  WindowGroup { Text("Hello from Bazel") }
+          let count = 1_000_000
+          if let gpu = MTLCreateSystemDefaultDevice() {
+              print("QA app GPU: \(gpu.name), memory limit \(gpu.recommendedMaxWorkingSetSize / 1_048_576) MB")
+              let source = try String(contentsOfFile: "work.metal", encoding: .utf8)
+              let library = try await gpu.makeLibrary(source: source, options: nil)
+              let state = try await gpu.makeComputePipelineState(function: library.makeFunction(name: "work")!)
+              let buffer = gpu.makeBuffer(length: count * 4, options: .storageModeShared)!
+              memset(buffer.contents(), 0, count * 4)
+              let start = Date()
+              let commands = gpu.makeCommandQueue()!.makeCommandBuffer()!
+              let encoder = commands.makeComputeCommandEncoder()!
+              encoder.setComputePipelineState(state)
+              encoder.setBuffer(buffer, offset: 0, index: 0)
+              encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: min(state.maxTotalThreadsPerThreadgroup, 256), height: 1, depth: 1))
+              encoder.endEncoding()
+              commands.commit()
+              await commands.completed()
+              let value = buffer.contents().load(as: Float.self)
+              print("QA app GPU work: \(ms(start)) ms, answer \(value), error \(commands.error.map { "\($0)" } ?? "none")")
+          } else {
+              print("QA app GPU: none")
+          }
+
+          var cpu = [Float](repeating: 0, count: count)
+          let cpuStart = Date()
+          cpu.withUnsafeMutableBufferPointer { data in
+              nonisolated(unsafe) let base = data.baseAddress!
+              let parts = 10
+              DispatchQueue.concurrentPerform(iterations: parts) { part in
+                  for i in (part * count / parts)..<((part + 1) * count / parts) {
+                      var v = base[i]
+                      for _ in 0..<2000 { v = v * 0.999 + 0.001 }
+                      base[i] = v
+                  }
               }
           }
-          END
-          plutil -create xml1 Info.plist
-          plutil -insert CFBundleShortVersionString -string 1.0 Info.plist
-          plutil -insert CFBundleVersion -string 1 Info.plist
-      - name: Build with the kept caches
-        run: |
-          cd /tmp/hello
-          SECONDS=0
-          bazelisk version > /tmp/version.log 2>&1 || { tail -10 /tmp/version.log | cut -c1-400; exit 1; }
-          echo "QA app $(grep 'Build label' /tmp/version.log), ready in ${SECONDS}s"
-          build() {
-            SECONDS=0
-            code=0
-            bazelisk build //:hello $2 --ios_multi_cpus=sim_arm64 --disk_cache="$KEEP/disk" --repository_cache="$KEEP/repos" --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
-            echo "QA app $1: code $code, ${SECONDS}s, $(grep -E 'processes?:' /tmp/build.log | tail -1 | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$code" != 0 ]; then
-              { grep -B 3 -A 12 -m 1 'Error in fail' /tmp/build.log || grep -m 5 'ERROR' /tmp/build.log || true; } | cut -c1-300
-              return 1
-            fi
+          print("QA app same work on the CPU: \(ms(cpuStart)) ms, answer \(cpu[0])")
+
+          for device in MLComputeDevice.allComputeDevices {
+              switch device {
+              case .cpu: print("QA app Core ML can use: CPU")
+              case .gpu(let gpu): print("QA app Core ML can use: GPU \(gpu.metalDevice.name)")
+              case .neuralEngine(let engine): print("QA app Core ML can use: Neural Engine, \(engine.totalCoreCount) cores")
+              @unknown default: print("QA app Core ML can use: something new")
+              }
           }
-          build "preparing only" --nobuild
-          build "build"
-          sed -i '' 's/Hello from Bazel/Hello again/' App.swift
-          build "after one changed line"
-          for part in bazelisk repos disk; do echo "QA app size of $part: $(du -sm "$KEEP/$part" | cut -f1) MB"; done
-      - name: Clean up
-        if: always()
-        run: |
-          (cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1) || true
-          if [ "${found:-no}" = yes ]; then rm -rf "$HOME/.xenoci-disk/qa-bazel"; echo "QA app test caches removed"; fi
+
+          var table = DataFrame()
+          let xs = (0..<200).map(Double.init)
+          table.append(column: Column(name: "x", contents: xs))
+          table.append(column: Column(name: "y", contents: xs.map { $0 * 2 + 1 }))
+          var start = Date()
+          let trained = try MLLinearRegressor(trainingData: table, targetColumn: "y")
+          let file = URL(fileURLWithPath: "/tmp/ml/line.mlmodel")
+          try trained.write(to: file)
+          print("QA app trained a small model: \(ms(start)) ms")
+          start = Date()
+          let compiled = try await MLModel.compileModel(at: file)
+          print("QA app compiled the model: \(ms(start)) ms")
+          for (name, units) in [("CPU only", MLComputeUnits.cpuOnly), ("any device", .all)] {
+              let settings = MLModelConfiguration()
+              settings.computeUnits = units
+              start = Date()
+              let model = try MLModel(contentsOf: compiled, configuration: settings)
+              let answer = try await model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["x": 10.0]))
+              print("QA app prediction with \(name): \(answer.featureValue(for: "y")?.doubleValue ?? -1), expected about 21, \(ms(start)) ms")
+          }
+          END
+          SECONDS=0
+          swiftc -O -swift-version 5 main.swift -o ml > /tmp/swift.log 2>&1 || { grep -E 'error:' /tmp/swift.log | head -10 | cut -c1-300; exit 1; }
+          echo "QA app program built in ${SECONDS}s"
+          ./ml
