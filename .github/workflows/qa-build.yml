@@ -4,56 +4,55 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
           home="$HOME/.xenoci-disk/home"
-          begin=$(date +%s)
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
-          (
-            s=$(date +%s)
-            xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1
-            echo "$(( $(date +%s) - s ))" > /tmp/boot.time
-          ) &
-          boot=$!
-          version=2.4.21
-          curl -fsSL --max-time 300 -o /tmp/native.tar.gz "https://github.com/JetBrains/kotlin/releases/download/v$version/kotlin-native-prebuilt-macos-aarch64-$version.tar.gz"
-          mkdir -p /tmp/native
-          tar -xzf /tmp/native.tar.gz -C /tmp/native --strip-components 1
           if ! command -v gradle > /dev/null; then
             HOMEBREW_NO_AUTO_UPDATE=1 brew install gradle > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
           fi
-          mkdir -p /tmp/shared/src/commonMain/kotlin /tmp/shared/src/commonTest/kotlin
-          cd /tmp/shared
-          echo 'kotlin.native.home=/tmp/native' > gradle.properties
-          printf 'pluginManagement { repositories { mavenCentral(); gradlePluginPortal() } }\nrootProject.name = "shared"\n' > settings.gradle.kts
-          cat > build.gradle.kts <<EOF
-          import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
-          plugins { kotlin("multiplatform") version "$version" }
+          mkdir -p /tmp/files
+          cd /tmp/files
+          cat > list.txt <<'EOF'
+          org.jetbrains.kotlin:kotlin-stdlib:2.1.0:sources@jar
+          org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0@module
+          org.jetbrains.kotlinx:kotlinx-datetime-iosarm64:0.6.1@klib
+          com.squareup.leakcanary:leakcanary-android:2.14@aar
+          com.google.protobuf:protoc:3.25.5:osx-aarch_64@exe
+          org.apache.maven:apache-maven:3.9.9:bin@zip
+          org.apache.maven:apache-maven:3.9.9:bin@tar.gz
+          com.facebook.react:react-native-artifacts:0.76.0:hermes-ios-debug@tar.gz
+          com.facebook.react:react-android:0.76.0:debug@aar
+          EOF
+          echo 'rootProject.name = "files"' > settings.gradle
+          cat > build.gradle <<'EOF'
           repositories { mavenCentral() }
-          kotlin {
-            iosSimulatorArm64()
-            sourceSets { commonTest.dependencies { implementation(kotlin("test")) } }
-          }
-          tasks.withType<KotlinNativeSimulatorTest>().configureEach {
-            standalone.set(false)
-            device.set("$id")
+          file('list.txt').readLines().findAll { it.trim() }.each { name ->
+            def start = System.currentTimeMillis()
+            try {
+              def conf = configurations.detachedConfiguration(dependencies.create(name.trim()))
+              conf.transitive = false
+              def f = conf.singleFile
+              println "RESULT|${name}|ok, ${(f.length() / 1048576).setScale(1, java.math.RoundingMode.HALF_UP)} MB in ${System.currentTimeMillis() - start} ms"
+            } catch (Exception e) {
+              def c = e
+              while (c.cause != null && c.cause != c) { c = c.cause }
+              println "RESULT|${name}|failed: " + c.message.readLines().collect { it.trim() }.join(' ').take(260)
+            }
           }
           EOF
-          printf 'fun greet(name: String) = "Hello, $name"\n' > src/commonMain/kotlin/Greet.kt
-          printf 'import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass GreetTest { @Test fun greets() = assertEquals("Hello, QA", greet("QA")) }\n' > src/commonTest/kotlin/GreetTest.kt
-          SECONDS=0
-          gradle --console=plain linkDebugTestIosSimulatorArm64 > /tmp/step.log 2>&1 || { grep -A14 'What went wrong' /tmp/step.log | cut -c1-300; exit 1; }
-          echo "QA app setup and compile: ${SECONDS}s"
-          SECONDS=0
-          wait "$boot" || { tail -10 /tmp/boot.log; exit 1; }
-          echo "QA app iPhone 17 boot: $(cat /tmp/boot.time)s, extra wait ${SECONDS}s"
-          SECONDS=0
-          gradle --console=plain iosSimulatorArm64Test > /tmp/step.log 2>&1 || { grep -A14 'What went wrong' /tmp/step.log | cut -c1-300; exit 1; }
-          echo "QA app test on the booted iPhone 17: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA app everything: $(( $(date +%s) - begin ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          gradle --console=plain help > out.log 2>&1 || { tail -20 out.log | cut -c1-300; exit 1; }
+          while IFS='|' read -r _ name result; do
+            coords="${name%@*}"
+            ext="${name##*@}"
+            IFS=: read -r group artifact version classifier <<< "$coords"
+            url="https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version${classifier:+-$classifier}.$ext"
+            direct=$(curl -sSIL --max-time 20 -o /dev/null -w '%{http_code}' "$url" || true)
+            echo "QA app $artifact .$ext: $result; original address answers $direct" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < <(grep '^RESULT|' out.log)
           gradle --stop > /dev/null 2>&1 || true
           sleep 5
           for d in caches wrapper; do rm -rf "$home/.gradle/$d"/* || true; done
-          echo "QA app saved disk after cleanup: $(du -sm "$home" | cut -f1) MB, gradle $(du -sm "$home/.gradle" | cut -f1) MB"
+          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/Runner-* || true
+          echo "QA app saved disk after cleanup: $(du -sm "$home" | cut -f1) MB"
