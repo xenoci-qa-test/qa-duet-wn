@@ -1,0 +1,26 @@
+.github/workflows/x266.yml
+  h_e90f0321dd544b 1-48
+App/App.swift
+  h_e90f0321dd544b 1-10
+UITests/UITests.swift
+  h_e90f0321dd544b 1-9
+UnitTests/UnitTests.swift
+  h_e90f0321dd544b 1-9
+facts.sh
+  h_e90f0321dd544b 1-17
+project.yml
+  h_e90f0321dd544b 1-35
+runtest.sh
+  h_e90f0321dd544b 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "507ff0da522080f6df2d727c87bc1dd3dc1acf64",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}

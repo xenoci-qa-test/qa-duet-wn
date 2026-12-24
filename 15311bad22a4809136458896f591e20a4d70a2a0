@@ -1,0 +1,24 @@
+.github/workflows/ios.yml
+  h_e90f0321dd544b 1,5-10,21,26-27,31-32,34,37-38,48,50-57,60-61,63,67,69-70,73-74,77-79,81,83,86,88-94,97-113,119-120
+apps/admin/Tuist/Package.swift
+  h_e90f0321dd544b 3-10
+apps/admin/ci.sh
+  h_e90f0321dd544b 1-5
+apps/shop/.xcode-version
+  h_e90f0321dd544b 1
+apps/shop/Podfile
+  h_e90f0321dd544b 6-12
+apps/shop/ci.sh
+  h_e90f0321dd544b 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15311bad22a4809136458896f591e20a4d70a2a0",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}

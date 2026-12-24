@@ -1,0 +1,16 @@
+.gitignore
+  h_e90f0321dd544b 1-6
+mise.toml
+  h_e90f0321dd544b 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc9a70270bc7fcb202c69e15947ca95f79c3f865",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}
