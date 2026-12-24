@@ -4,22 +4,30 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          sleep 10
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 3
-    steps:
-      - run: |
-          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          sleep 10
+      - &check
+        run: |
+          job="$GITHUB_JOB"
+          echo "QA $job image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), dotnet $(command -v dotnet > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          for x in /Applications/Xcode*.app; do
+            real=$(cd "$x" && pwd -P)
+            echo "QA $job ${x#/Applications/} is $(plutil -extract CFBundleShortVersionString raw "$x/Contents/Info.plist") at ${real#/Applications/}"
+          done
+          for want in 26.3 26.5 26.6 27.0 27.1; do
+            if sudo -n xcode-select -s "/Applications/Xcode_$want.app" 2> /tmp/select.log; then
+              echo "QA $job asked for Xcode $want, got $(xcodebuild -version | paste -sd' ' -)" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "QA $job asked for Xcode $want, refused: $(head -1 /tmp/select.log | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          done
   tool:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - run: |
-          echo "QA tool image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          sleep 10
+      - *check
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - *check
