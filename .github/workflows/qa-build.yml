@@ -4,81 +4,51 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
-    env:
-      USE: macro
-    steps: &steps
+    timeout-minutes: 8
+    steps:
+      - continue-on-error: true
+        run: |
+          mkdir -p /tmp/none
+          cd /tmp/none
+          xcodebuild build -workspace MyApp.xcworkspace -scheme MyApp
       - run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/guard/App
-          cd /tmp/guard
-          if [ "$USE" = macro ]; then
-            cat > App/Main.swift <<'EOF'
-          import SwiftUI
-          import CasePaths
-          @CasePathable enum Screen { case home, detail(Int) }
-          @main struct Main: App {
-            let screen = Screen.detail(3)
-            var body: some Scene { WindowGroup { Text(screen.is(\.detail) ? "Detail" : "Home") } }
-          }
-          EOF
-          else
-            cat > App/Main.swift <<'EOF'
-          import SwiftUI
-          @main struct Main: App {
-            var body: some Scene { WindowGroup { Text("Home") } }
-          }
-          EOF
-          fi
-          cat > project.yml <<'EOF'
-          name: Guard
-          options:
-            bundleIdPrefix: com.example
-          settings:
-            GENERATE_INFOPLIST_FILE: YES
-          packages:
-            CasePaths:
-              url: https://github.com/pointfreeco/swift-case-paths
-              from: "1.5.0"
-            SwiftLintPlugins:
-              url: https://github.com/SimplyDanny/SwiftLintPlugins
-              from: "0.57.0"
-          targets:
-            WithMacro:
-              type: application
-              platform: iOS
-              deploymentTarget: "17.0"
-              sources: [App]
-              dependencies:
-                - package: CasePaths
-            WithPlugin:
-              type: application
-              platform: iOS
-              deploymentTarget: "17.0"
-              sources: [App]
-              buildToolPlugins:
-                - plugin: SwiftLintBuildToolPlugin
-                  package: SwiftLintPlugins
-          schemes:
-            WithMacro:
-              build:
-                targets:
-                  WithMacro: all
-            WithPlugin:
-              build:
-                targets:
-                  WithPlugin: all
-          EOF
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          mkdir -p /tmp/sign/App
+          cd /tmp/sign
+          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Text("Home") } }\n}\n' > App/Main.swift
+          printf 'name: Sign\noptions:\n  bundleIdPrefix: com.example\nsettings:\n  GENERATE_INFOPLIST_FILE: YES\n  CODE_SIGN_STYLE: Automatic\ntargets:\n  Sign:\n    type: application\n    platform: iOS\n    deploymentTarget: "17.0"\n    sources: [App]\nschemes:\n  Sign:\n    build:\n      targets:\n        Sign: all\n' > project.yml
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          scheme=$([ "$USE" = macro ] && echo WithMacro || echo WithPlugin)
-          xcodebuild -resolvePackageDependencies -project Guard.xcodeproj -scheme "$scheme" -derivedDataPath /tmp/derived > /tmp/resolve.log 2>&1 || { tail -15 /tmp/resolve.log; exit 1; }
-      - run: |
-          cd /tmp/guard
-          scheme=$([ "$USE" = macro ] && echo WithMacro || echo WithPlugin)
-          xcodebuild build -quiet -project Guard.xcodeproj -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/derived CODE_SIGNING_ALLOWED=NO
+          xcodebuild build -quiet -project Sign.xcodeproj -scheme Sign -destination 'generic/platform=iOS' -derivedDataPath /tmp/derived
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
-    env:
-      USE: plugin
-    steps: *steps
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          mkdir -p /tmp/six/Sources/Six
+          cd /tmp/six
+          printf '// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: "Six", platforms: [.macOS(.v14)], targets: [.target(name: "Six")])\n' > Package.swift
+          cat > Sources/Six/Six.swift <<'EOF'
+          public final class Counter {
+            public var value = 0
+            public init() {}
+          }
+          public let shared = Counter()
+          public func start() {
+            let counter = Counter()
+            Task.detached { counter.value += 1 }
+            counter.value += 1
+          }
+          EOF
+          swift build
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "QA tool image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          mkdir -p /tmp/ver/Sources/Ver
+          cd /tmp/ver
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Ver", dependencies: [.package(url: "https://github.com/apple/swift-collections.git", exact: "99.0.0")], targets: [.target(name: "Ver", dependencies: [.product(name: "Collections", package: "swift-collections")])])\n' > Package.swift
+          echo 'public let ready = true' > Sources/Ver/Ver.swift
+          swift build
