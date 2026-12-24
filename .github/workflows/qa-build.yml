@@ -4,61 +4,79 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
+    env:
+      KEEP: ${{ github.workspace }}/qa-bazel
+      BAZELISK_HOME: ${{ github.workspace }}/qa-bazel/bazelisk
     steps:
-      - name: Look at each Xcode
+      - name: Make the project
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no)"
-          cat > /tmp/look.swift <<'END'
-          import AppKit
-          let id = "com.apple.dt.Xcode"
-          func known() -> String {
-              let found = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).map(\.path)
-              return found.isEmpty ? "none" : found.joined(separator: " ")
-          }
-          print("QA app known before:", known())
-          for path in CommandLine.arguments.dropFirst() {
-              let url = URL(fileURLWithPath: path)
-              let status = LSRegisterURL(url as CFURL, true)
-              print("QA app register \(path): status \(status), bundle id \(Bundle(url: url)?.bundleIdentifier ?? "unreadable")")
-          }
-          Thread.sleep(forTimeInterval: 5)
-          print("QA app known 5s later:", known())
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(sysctl -n machdep.cpu.brand_string)"
+          if [ -d "$KEEP" ]; then echo "QA app kept from the last run: $(du -sm "$KEEP" | cut -f1) MB"; else echo "QA app nothing kept from the last run"; fi
+          mkdir -p "$KEEP/disk" "$KEEP/repos" "$KEEP/bazelisk"
+          mkdir -p /tmp/hello && cd /tmp/hello
+          cat > MODULE.bazel <<'END'
+          module(name = "hello")
+          bazel_dep(name = "apple_support", version = "2.13.0")
+          bazel_dep(name = "rules_swift", version = "4.4.0")
+          bazel_dep(name = "rules_apple", version = "5.5.0")
           END
-          swiftc -o /tmp/look /tmp/look.swift
-          for version in 27.2 26.6; do
-            xcode="/Applications/Xcode_$version.app"
-            [ -d "$xcode" ] || { echo "QA app $version is not on this Mac"; continue; }
-            echo "QA app $version: $(ls -ldO "$xcode")"
-            echo "QA app $version volume: $(df "$xcode" | tail -1)"
-            echo "QA app $version needs macOS $(plutil -extract LSMinimumSystemVersion raw "$xcode/Contents/Info.plist"), extra attributes: $(xattr "$xcode" | paste -sd' ' -)"
-          done
-          ls -ld /Applications/Xcode_*.app | awk '{print $1, $(NF-2), $(NF-1), $NF}' | head -30
-          /tmp/look /Applications/Xcode_27.2.app /Applications/Xcode_26.6.app
-      - name: Read what macOS stored
+          cat > BUILD.bazel <<'END'
+          load("@rules_apple//apple:ios.bzl", "ios_application")
+          load("@rules_swift//swift:swift.bzl", "swift_library")
+
+          swift_library(
+              name = "lib",
+              srcs = ["App.swift"],
+              copts = ["-parse-as-library"],
+              module_name = "HelloLib",
+          )
+
+          ios_application(
+              name = "hello",
+              bundle_id = "com.example.qa.bazel",
+              families = ["iphone"],
+              infoplists = ["Info.plist"],
+              minimum_os_version = "17.0",
+              deps = [":lib"],
+          )
+          END
+          cat > App.swift <<'END'
+          import SwiftUI
+
+          @main
+          struct HelloApp: App {
+              var body: some Scene {
+                  WindowGroup { Text("Hello from Bazel") }
+              }
+          }
+          END
+          plutil -create xml1 Info.plist
+          plutil -insert CFBundleShortVersionString -string 1.0 Info.plist
+          plutil -insert CFBundleVersion -string 1 Info.plist
+      - name: Build with the caches in the work folder
         run: |
-          register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-          code=0
-          "$register" -v -f /Applications/Xcode_26.6.app > /tmp/register.log 2>&1 || code=$?
-          echo "QA app lsregister: code $code"
-          tail -5 /tmp/register.log | cut -c1-300
-          "$register" -dump > /tmp/dump.txt 2> /dev/null || true
-          echo "QA app stored Xcode paths:"
-          grep -E '^ *path: .*/Xcode[^/]*\.app( |$)' /tmp/dump.txt | sort | uniq -c | head -20
-          echo "QA app stored details for 26.6:"
-          grep -E -A 25 '^ *path: .*/Xcode_26\.6(\.0)?\.app( |$)' /tmp/dump.txt | grep -iE 'path:|flags|version|identifier|reg date' | head -20 | cut -c1-300
-      - name: Try a copy in another folder
-        timeout-minutes: 4
-        continue-on-error: true
-        run: |
-          copy="$HOME/Applications/QA-Xcode.app"
-          mkdir -p "$HOME/Applications"
-          if [ "$(stat -f %d /Applications/Xcode_26.6.app/Contents)" != "$(stat -f %d "$HOME/Applications")" ]; then echo "QA app the copy would need another disk, skipped"; exit 0; fi
+          cd /tmp/hello
           SECONDS=0
-          cp -Rc /Applications/Xcode_26.6.app/ "$copy"
-          echo "QA app copy made in ${SECONDS}s"
-          /tmp/look "$copy"
+          bazelisk version > /tmp/version.log 2>&1 || { tail -10 /tmp/version.log | cut -c1-400; exit 1; }
+          echo "QA app $(grep 'Build label' /tmp/version.log), ready in ${SECONDS}s"
+          build() {
+            SECONDS=0
+            code=0
+            bazelisk build //:hello $2 --ios_multi_cpus=sim_arm64 --disk_cache="$KEEP/disk" --repository_cache="$KEEP/repos" --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
+            echo "QA app $1: code $code, ${SECONDS}s, $(grep -E 'processes?:' /tmp/build.log | tail -1 | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$code" != 0 ]; then
+              { grep -B 3 -A 12 -m 1 'Error in fail' /tmp/build.log || grep -m 5 'ERROR' /tmp/build.log || true; } | cut -c1-300
+              return 1
+            fi
+          }
+          if ! build "preparing only" --nobuild; then
+            bazelisk clean --expunge > /dev/null 2>&1 || true
+            build "preparing again, nothing changed" --nobuild
+          fi
+          build "build"
+          for part in bazelisk repos disk; do echo "QA app size of $part: $(du -sm "$KEEP/$part" | cut -f1) MB"; done
       - name: Clean up
         if: always()
         run: |
-          rm -rf "$HOME/Applications/QA-Xcode.app"
+          cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1 || true
