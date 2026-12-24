@@ -4,20 +4,26 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    container: node:22
+    timeout-minutes: 8
     steps:
-      - run: node --version
+      - run: |
+          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
+          cd /tmp/af/Example
+          ls -d ./*.xcodeproj
+          xcodebuild build -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd
   tool:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v999
-      - run: echo "QA tool should not get here"
+      - run: |
+          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
+          cd /tmp/af
+          xcodebuild build -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "platform=iOS Simulator,name=iPhone 15" -derivedDataPath /tmp/dd
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          echo "QA probe runs a Linux command on purpose"
-          apt-get install -y jq
+          mkdir -p /tmp/nopods
+          cd /tmp/nopods
+          pod install
