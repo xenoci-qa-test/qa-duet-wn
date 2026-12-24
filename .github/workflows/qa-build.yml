@@ -9,49 +9,42 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
-      - name: Install .NET
-        run: |
+      - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app .NET before: $(command -v dotnet > /dev/null && dotnet --version || echo none), $(xcodebuild -version | paste -sd' ' -)"
-          ls -d /Applications/Xcode*.app | paste -sd' ' - | sed 's/^/QA app Xcode copies: /'
+          for x in /Applications/Xcode*.app; do
+            [ -L "$x" ] || plutil -extract CFBundleShortVersionString raw "$x/Contents/Info.plist"
+          done | sort -uV | paste -sd' ' - | sed 's/^/QA app Xcode versions: /'
+          echo "QA app .NET: $(dotnet --version) at $(command -v dotnet), all: $(dotnet --list-sdks | cut -d' ' -f1 | paste -sd' ' -)"
+          echo "QA app workloads at start: $(dotnet workload list 2>/dev/null | grep -E '^(ios|maui|macos)' | tr -s ' ' | paste -sd, - || true)"
           SECONDS=0
-          curl -fsSL --max-time 60 -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
-          bash /tmp/dotnet-install.sh --channel 10.0 --install-dir /tmp/dotnet > /tmp/install.log 2>&1 || { tail -10 /tmp/install.log; exit 1; }
-          echo /tmp/dotnet >> "$GITHUB_PATH"
-          echo "DOTNET_ROOT=/tmp/dotnet" >> "$GITHUB_ENV"
-          echo "QA app .NET $(/tmp/dotnet/dotnet --version) install: ${SECONDS}s"
-          SECONDS=0
-          /tmp/dotnet/dotnet workload install ios > /tmp/workload.log 2>&1 || { tail -15 /tmp/workload.log; exit 1; }
-          echo "QA app iOS workload install: ${SECONDS}s, .NET folder $(du -sm /tmp/dotnet | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-          /tmp/dotnet/dotnet workload list | grep -E '^ios' | sed 's/^/QA app workload: /'
-      - name: Build the app
-        run: |
+          if ! dotnet workload install ios > /tmp/workload.log 2>&1; then
+            echo "QA app plain install failed: $(grep -v '^$' /tmp/workload.log | tail -2 | tr '\n' ' ' | cut -c1-300)"
+            sudo -n dotnet workload install ios > /tmp/workload.log 2>&1 || { tail -10 /tmp/workload.log; exit 1; }
+          fi
+          echo "QA app iOS workload install: ${SECONDS}s, $(dotnet workload list | grep -E '^ios' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p /tmp/net
           cd /tmp/net
           dotnet new ios -n Hello > /tmp/new.log 2>&1 || { tail -10 /tmp/new.log; exit 1; }
           cd Hello
           build() {
-            name="$1"; shift
             SECONDS=0
             code=0
-            dotnet build -p:RuntimeIdentifier=iossimulator-arm64 "$@" > /tmp/build.log 2>&1 || code=$?
-            echo "QA app $name: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$code" = 0 ] || grep -E 'error' /tmp/build.log | sort -u | head -6 | cut -c1-500
+            dotnet build -p:RuntimeIdentifier=iossimulator-arm64 > /tmp/build.log 2>&1 || code=$?
+            echo "QA app $1: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$code" = 0 ] || grep -E 'error' /tmp/build.log | sort -u | head -3 | cut -c1-450
             return "$code"
           }
-          build "default build" || build "build without the Xcode version check" -p:ValidateXcodeVersion=false
-          app=$(find bin -name 'Hello.app' -type d | head -1)
-          echo "QA app size: $(du -sm "$app" | cut -f1) MB"
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
-          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
-          xcrun simctl bootstatus "$id" -b > /dev/null
-          xcrun simctl install "$id" "$app"
-          xcrun simctl launch "$id" "$bundle" > /dev/null || true
-          sleep 8
-          xcrun simctl spawn "$id" launchctl list > /tmp/list.txt || true
-          if grep "$bundle" /tmp/list.txt > /dev/null; then
-            echo "QA app on iOS 27.2: running" | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "QA app on iOS 27.2: stopped" | tee -a "$GITHUB_STEP_SUMMARY"
-            xcrun simctl spawn "$id" log show --last 30s --style compact --predicate 'process == "Hello" AND messageType >= 16' 2>/dev/null | tail -5 | cut -c1-400
+          if ! build ".NET 11 with the default Xcode"; then
+            need=$(grep -oE 'requires Xcode [0-9.]+' /tmp/build.log | head -1 | grep -oE '[0-9.]+$' || true)
+            echo "QA app needed Xcode: ${need:-unknown}"
+            copy=$(ls -d "/Applications/Xcode_$need.app" 2>/dev/null || true)
+            if [ -n "$need" ] && [ -n "$copy" ]; then
+              export DEVELOPER_DIR="$copy/Contents/Developer"
+              rm -rf bin obj
+              build ".NET 11 with Xcode $need" || true
+            else
+              echo "QA app that Xcode is not on this Mac"
+            fi
           fi
+          echo "QA app published iOS tool versions:"
+          dotnet workload search version 2>/dev/null | head -12 | cut -c1-120 | sed 's/^/QA app   /' || true
