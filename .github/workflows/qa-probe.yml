@@ -8,15 +8,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [leave, shutdown]
+        leg: [one, two, three, four]
     steps:
       - run: |
-          s=$(date +%s)
-          xcrun simctl bootstatus "iPhone 17" -b > /tmp/boot.txt
-          echo "QA probe ${{ matrix.leg }} iPhone 17 booted in $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "${{ matrix.leg }}" = shutdown ]; then
+          echo "QA probe ${{ matrix.leg }} $(sysctl -n machdep.cpu.brand_string), load $(sysctl -n vm.loadavg), up $(uptime | sed 's/.*up //; s/,.*//')" | tee -a "$GITHUB_STEP_SUMMARY"
+          for n in first second; do
             s=$(date +%s)
-            xcrun simctl shutdown all
-            echo "QA probe shutdown took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+            xcrun simctl bootstatus "iPhone 17" -b > /tmp/boot.txt
+            echo "QA probe ${{ matrix.leg }} $n boot $(( $(date +%s) - s ))s, load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
+            xcrun simctl shutdown "iPhone 17"
+          done
           echo "QA probe ${{ matrix.leg }} last command $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
