@@ -5,16 +5,35 @@ jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
-    env: &env
-      KEEP: ${{ github.workspace }}/qa-bazel
-      BAZELISK_HOME: ${{ github.workspace }}/qa-bazel/bazelisk
-    steps: &steps
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          clean: false
+      - name: Choose a folder that is kept
+        run: |
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(sysctl -n machdep.cpu.brand_string)"
+          home_disk=$(stat -f %d "$HOME")
+          work_disk=$(stat -L -f %d "$GITHUB_WORKSPACE")
+          echo "QA app work folder: $(cd "$GITHUB_WORKSPACE" && pwd -P), on the kept disk: $([ "$work_disk" != "$home_disk" ] && echo yes || echo no)"
+          kept="$HOME/.xenoci-disk"
+          if [ "$work_disk" != "$home_disk" ]; then keep="$GITHUB_WORKSPACE/qa-bazel"
+          elif [ -d "$kept" ] && [ "$(stat -f %d "$kept")" != "$home_disk" ]; then keep="$kept/qa-bazel"
+          else echo "QA app no kept disk found"; mount | grep -v -E 'devfs|autofs' | cut -c1-200; exit 1; fi
+          for old in "$GITHUB_WORKSPACE/qa-bazel" "$kept/qa-bazel"; do
+            if [ -d "$old" ]; then echo "QA app found from the last run: $old, $(du -sm "$old" | cut -f1) MB"; else echo "QA app not there: $old"; fi
+          done
+          mkdir -p "$keep/disk" "$keep/repos" "$keep/bazelisk"
+          echo "KEEP=$keep" >> "$GITHUB_ENV"
+          echo "BAZELISK_HOME=$keep/bazelisk" >> "$GITHUB_ENV"
+          register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+          for xcode in /Applications/Xcode_*.app; do
+            [ -L "$xcode" ] && continue
+            name=$(basename "$xcode" .app); name="${name#Xcode_}"
+            real=$(plutil -extract CFBundleShortVersionString raw "$xcode/Contents/Info.plist" 2> /dev/null || echo unknown)
+            if [ "$name" != "$real" ]; then "$register" -u "$xcode" || true; fi
+          done
       - name: Make the project
         run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(sysctl -n machdep.cpu.brand_string)"
-          if [ "$GITHUB_JOB" != app ] && command -v yarn > /dev/null; then echo "skip=yes" >> "$GITHUB_ENV"; echo "QA $GITHUB_JOB nothing to test on this image"; exit 0; fi
-          if [ -d "$KEEP" ]; then echo "QA $GITHUB_JOB kept from the last run: $(du -sm "$KEEP" | cut -f1) MB"; else echo "QA $GITHUB_JOB nothing kept from the last run"; fi
-          mkdir -p "$KEEP/disk" "$KEEP/repos" "$KEEP/bazelisk"
           mkdir -p /tmp/hello && cd /tmp/hello
           cat > MODULE.bazel <<'END'
           module(name = "hello")
@@ -55,47 +74,26 @@ jobs:
           plutil -create xml1 Info.plist
           plutil -insert CFBundleShortVersionString -string 1.0 Info.plist
           plutil -insert CFBundleVersion -string 1 Info.plist
-      - name: Build with the caches in the work folder
-        if: env.skip != 'yes'
+      - name: Build with the kept caches
         run: |
           cd /tmp/hello
           SECONDS=0
           bazelisk version > /tmp/version.log 2>&1 || { tail -10 /tmp/version.log | cut -c1-400; exit 1; }
-          echo "QA $GITHUB_JOB $(grep 'Build label' /tmp/version.log), ready in ${SECONDS}s"
+          echo "QA app $(grep 'Build label' /tmp/version.log), ready in ${SECONDS}s"
           build() {
             SECONDS=0
             code=0
             bazelisk build //:hello $2 --ios_multi_cpus=sim_arm64 --disk_cache="$KEEP/disk" --repository_cache="$KEEP/repos" --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
-            echo "QA $GITHUB_JOB $1: code $code, ${SECONDS}s, $(grep -E 'processes?:' /tmp/build.log | tail -1 | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "QA app $1: code $code, ${SECONDS}s, $(grep -E 'processes?:' /tmp/build.log | tail -1 | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
             if [ "$code" != 0 ]; then
               { grep -B 3 -A 12 -m 1 'Error in fail' /tmp/build.log || grep -m 5 'ERROR' /tmp/build.log || true; } | cut -c1-300
               return 1
             fi
           }
-          if ! build "preparing only" --nobuild; then
-            register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-            for xcode in /Applications/Xcode_*.app; do
-              [ -L "$xcode" ] && continue
-              name=$(basename "$xcode" .app); name="${name#Xcode_}"
-              real=$(plutil -extract CFBundleShortVersionString raw "$xcode/Contents/Info.plist" 2> /dev/null || echo unknown)
-              if [ "$name" != "$real" ]; then "$register" -u "$xcode" || true; echo "QA $GITHUB_JOB $name is really $real, taken off the list"; fi
-            done
-            bazelisk clean --expunge > /dev/null 2>&1 || true
-            build "preparing after the fix" --nobuild
-          fi
+          build "preparing only" --nobuild
           build "build"
-          for part in bazelisk repos disk; do echo "QA $GITHUB_JOB size of $part: $(du -sm "$KEEP/$part" | cut -f1) MB"; done
+          for part in bazelisk repos disk; do echo "QA app size of $part: $(du -sm "$KEEP/$part" | cut -f1) MB"; done
       - name: Clean up
-        if: always() && env.skip != 'yes'
+        if: always()
         run: |
           cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1 || true
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 15
-    env: *env
-    steps: *steps
-  tool:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 15
-    env: *env
-    steps: *steps
