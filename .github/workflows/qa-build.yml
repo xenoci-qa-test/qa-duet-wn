@@ -4,107 +4,84 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
-      - name: Look at the image and write the test programs
+      - name: Look at the image
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), macOS $(sw_vers -productVersion)"
-          mkdir -p /tmp/san && cd /tmp/san
-          cat > memory.c <<'END'
-          #include <stdio.h>
-          #include <stdlib.h>
-          int main(int argc, char **argv) {
-              int *data = malloc(16 * sizeof(int));
-              data[3] = argc;
-              if (argc > 1) { free(data); }
-              printf("value %d\n", data[3]);
-              if (argc == 1) { free(data); }
-              return 0;
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), go $(go version 2> /dev/null | cut -d' ' -f3 || true)"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install gomobile
+        run: |
+          echo "QA app $(go version), proxy $(go env GOPROXY)"
+          SECONDS=0
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          echo "QA app gomobile installed: ${SECONDS}s"
+      - name: Turn a Go package into an iPhone framework twice
+        run: |
+          mkdir -p /tmp/goshop/shop && cd /tmp/goshop
+          go mod init example.com/goshop > /dev/null 2>&1
+          cat > shop/shop.go <<'END'
+          package shop
+
+          import "strings"
+
+          // Total adds up a price for a number of items.
+          func Total(price int, items int) int { return price * items }
+
+          // Greet makes a short greeting.
+          func Greet(name string) string { return "Hello " + strings.ToUpper(name) }
+
+          // Primes counts the prime numbers below a limit.
+          func Primes(limit int) int {
+          	found := 0
+          	for n := 2; n < limit; n++ {
+          		prime := true
+          		for d := 2; d*d <= n; d++ {
+          			if n%d == 0 {
+          				prime = false
+          				break
+          			}
+          		}
+          		if prime {
+          			found++
+          		}
+          	}
+          	return found
           }
           END
-          cat > threads.c <<'END'
-          #include <pthread.h>
-          #include <stdio.h>
-          static int count = 0;
-          static int locked = 0;
-          static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-          static void *work(void *arg) {
-              for (int i = 0; i < 10000; i++) {
-                  if (locked) pthread_mutex_lock(&lock);
-                  count++;
-                  if (locked) pthread_mutex_unlock(&lock);
-              }
-              return NULL;
-          }
-          int main(int argc, char **argv) {
-              locked = argc == 1;
-              pthread_t a, b;
-              pthread_create(&a, NULL, work, NULL);
-              pthread_create(&b, NULL, work, NULL);
-              pthread_join(a, NULL);
-              pthread_join(b, NULL);
-              printf("count %d\n", count);
-              return 0;
-          }
-          END
-          cat > number.c <<'END'
-          #include <limits.h>
-          #include <stdio.h>
-          int main(int argc, char **argv) {
-              int value = argc > 1 ? INT_MAX : 5;
-              value += argc;
-              printf("number %d\n", value);
-              return 0;
-          }
-          END
-          cat > check.sh <<'END'
-          # check.sh <place> <kind> <words to find> <program>
-          place=$1; kind=$2; words=$3; shift 3
-          for run in clean bad; do
-            extra=()
-            [ "$run" = bad ] && extra=(bad)
-            start=$(date +%s)
+          go get golang.org/x/mobile/bind > /tmp/get.log 2>&1 || { tail -5 /tmp/get.log | cut -c1-300; exit 1; }
+          for try in first second; do
+            rm -rf Shop.xcframework
+            SECONDS=0
             code=0
-            perl -e 'alarm 40; exec @ARGV' "$@" ${extra[@]+"${extra[@]}"} > /tmp/san/run.log 2>&1 || code=$?
-            took=$(($(date +%s) - start))
-            found=no
-            grep -q "$words" /tmp/san/run.log && found=yes
-            answer=WRONG
-            [ "$run" = clean ] && [ "$code" = 0 ] && [ "$found" = no ] && answer=right
-            [ "$run" = bad ] && [ "$code" != 0 ] && [ "$found" = yes ] && answer=right
-            echo "QA app $place, $kind, $run program: $answer (code $code, report $found, ${took}s)"
-            if [ "$answer" = WRONG ]; then head -4 /tmp/san/run.log | cut -c1-250; echo "$place $kind $run" >> /tmp/san/wrong.txt; fi
+            gomobile bind -target=ios,iossimulator -iosversion=17.0 -o Shop.xcframework ./shop > /tmp/bind.log 2>&1 || code=$?
+            echo "QA app $try framework build: code $code, ${SECONDS}s"
+            if [ "$code" != 0 ]; then tail -12 /tmp/bind.log | cut -c1-300; exit 1; fi
           done
+          echo "QA app framework: $(du -sm Shop.xcframework | cut -f1) MB, parts: $(ls Shop.xcframework | tr '\n' ' ')"
+          echo "QA app Go build cache: $(du -sm "$(go env GOCACHE)" | cut -f1) MB"
+      - name: Call the Go code from Swift in the simulator
+        run: |
+          cd /tmp/goshop
+          part=$(find Shop.xcframework -maxdepth 1 -type d -name '*simulator*' | head -1)
+          cat > main.swift <<'END'
+          import Foundation
+          import Shop
+
+          let start = Date()
+          let primes = ShopPrimes(2_000_000)
+          let took = Int(Date().timeIntervalSince(start) * 1000)
+          print("QA app Go in the simulator: total \(ShopTotal(12, 3)), greeting \(ShopGreet("mina")), primes \(primes) in \(took) ms")
+          exit(ShopTotal(12, 3) == 36 && ShopGreet("mina") == "Hello MINA" && primes == 148_933 ? 0 : 1)
           END
-          : > wrong.txt
-      - name: Find memory, thread and number mistakes on the Mac with two Xcodes
-        run: |
-          cd /tmp/san
-          for app in "$(xcode-select -p)" /Applications/Xcode_26.6.app/Contents/Developer; do
-            if [ ! -d "$app" ]; then echo "QA app missing: $app"; continue; fi
-            export DEVELOPER_DIR=$app
-            name="Mac, Xcode $(xcodebuild -version | head -1 | cut -d' ' -f2)"
-            xcrun -sdk macosx clang -g -fsanitize=address memory.c -o mac-memory
-            xcrun -sdk macosx clang -g -fsanitize=thread threads.c -o mac-threads
-            xcrun -sdk macosx clang -g -fsanitize=undefined -fno-sanitize-recover=all number.c -o mac-number
-            bash check.sh "$name" address "heap-use-after-free" ./mac-memory
-            bash check.sh "$name" thread "data race" ./mac-threads
-            bash check.sh "$name" undefined "signed integer overflow" ./mac-number
-          done
-      - name: Do the same in the iPhone simulator
-        run: |
-          cd /tmp/san
+          SECONDS=0
+          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator -F "$part" main.swift -lresolv -framework Security -o run
+          echo "QA app Swift program built: ${SECONDS}s"
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
           xcrun simctl bootstatus "$id" -b > /dev/null
-          build() { xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -g "$@"; }
-          build -fsanitize=address memory.c -o sim-memory
-          build -fsanitize=thread threads.c -o sim-threads
-          build -fsanitize=undefined -fno-sanitize-recover=all number.c -o sim-number
-          bash check.sh "iPhone 27.2" address "heap-use-after-free" xcrun simctl spawn "$id" /tmp/san/sim-memory
-          bash check.sh "iPhone 27.2" thread "data race" xcrun simctl spawn "$id" /tmp/san/sim-threads
-          bash check.sh "iPhone 27.2" undefined "signed integer overflow" xcrun simctl spawn "$id" /tmp/san/sim-number
-      - name: Say how it went
-        if: always()
-        run: |
-          echo "QA app wrong answers: $(wc -l < /tmp/san/wrong.txt | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ ! -s /tmp/san/wrong.txt ]
+          xcrun simctl spawn "$id" /tmp/goshop/run
