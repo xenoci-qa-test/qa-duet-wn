@@ -5,39 +5,12 @@ jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - run: |
-          mkdir -p /tmp/four/Sources/Four /tmp/four/Tests/FourTests
-          cd /tmp/four
-          printf '// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: "Four", targets: [.target(name: "Four"), .testTarget(name: "FourTests", dependencies: ["Four"])])\n' > Package.swift
-          echo 'public func qaSum(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/Four/Four.swift
-          cat > Tests/FourTests/FourTests.swift <<'SWIFT'
-          import Testing
-          @testable import Four
-          @Test func sumPasses() { #expect(qaSum(1, 1) == 2) }
-          @Test("cart total") func cartFails() { #expect(qaSum(1, 1) == 3) }
-          @Test func truthPasses() { #expect(Bool(true)) }
-          @Test func loginFails() { Issue.record("login button is missing") }
-          SWIFT
-          swift test
-  tool:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          mkdir -p /tmp/five/Sources/Five /tmp/five/Tests/FiveTests
-          cd /tmp/five
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Five", targets: [.target(name: "Five"), .testTarget(name: "FiveTests", dependencies: ["Five"])])\n' > Package.swift
-          echo 'public func qaSum(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/Five/Five.swift
-          cat > Tests/FiveTests/FiveTests.swift <<'SWIFT'
-          import XCTest
-          @testable import Five
-          final class FiveTests: XCTestCase {
-            func testOnePasses() { XCTAssertEqual(qaSum(1, 1), 2) }
-            func testTwoFails() { XCTAssertEqual(qaSum(1, 1), 3, "cart total is wrong") }
-            func testThreePasses() { XCTAssertTrue(true) }
-            func testFourFails() { XCTFail("login button is missing") }
-            func testFiveFails() throws { _ = try XCTUnwrap(nil as Int?, "user id was nil") }
-          }
-          SWIFT
-          swift test
+          echo "QA app ${{ matrix.n }} started $(date -u +%H:%M:%S) on $(sysctl -n machdep.cpu.brand_string), load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
+          sleep 20
+          echo "QA app ${{ matrix.n }} finished $(date -u +%H:%M:%S)"
