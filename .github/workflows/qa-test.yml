@@ -1,24 +1,40 @@
 name: qa-test
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/qa-test.yml]
   workflow_dispatch:
+concurrency:
+  group: qa-test
+  cancel-in-progress: false
 jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          echo "QA app attempt $GITHUB_RUN_ATTEMPT always passes" | tee -a "$GITHUB_STEP_SUMMARY"
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-moved"
+          mkdir -p "$dir"
+          echo "QA app $GITHUB_EVENT_NAME sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID"
+          sleep 5
   tool:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-rerun"
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-moved"
           mkdir -p "$dir"
-          echo "QA tool attempt $GITHUB_RUN_ATTEMPT, sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          if [ "$GITHUB_RUN_ATTEMPT" -eq 1 ]; then
-            echo "QA tool fails on the first attempt on purpose"
-            exit 7
-          fi
-          echo "QA tool passes on attempt $GITHUB_RUN_ATTEMPT"
+          echo "QA tool $GITHUB_EVENT_NAME sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID"
+          sleep 5
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-moved"
+          mkdir -p "$dir"
+          echo "QA probe $GITHUB_EVENT_NAME sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID"
+          sleep 5
