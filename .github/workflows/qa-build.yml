@@ -4,31 +4,28 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3]
     steps:
       - name: Look at the image
         run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(xcodebuild -version | tr '\n' ' ')"
-          df -g / | tail -1 | awk '{print "QA app free space before: " $4 " GB"}'
-      - name: Download the Metal tools
+          if xcrun metal --version > /tmp/before.log 2>&1; then echo "QA app Metal tools at the start: yes"; else echo "QA app Metal tools at the start: no"; fi
+          head -2 /tmp/before.log | cut -c1-200
+      - name: Download the Metal tools only if they are missing
         run: |
-          mkdir -p /tmp/metal-tools
           SECONDS=0
           code=0
-          xcodebuild -downloadComponent MetalToolchain -exportPath /tmp/metal-tools > /tmp/download.log 2>&1 || code=$?
-          echo "QA app download: code $code, ${SECONDS}s, $(du -sm /tmp/metal-tools | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-          tr '\r' '\n' < /tmp/download.log | grep -v '^$' | tail -5 | cut -c1-300
-          ls /tmp/metal-tools
-          exit "$code"
-      - name: Install the Metal tools from the saved file
-        run: |
-          saved=$(find /tmp/metal-tools -maxdepth 1 -name '*.exportedBundle' | head -1)
-          [ -n "$saved" ] || { echo "QA app no saved bundle found"; exit 1; }
-          SECONDS=0
-          code=0
-          xcodebuild -importComponent MetalToolchain -importPath "$saved" > /tmp/import.log 2>&1 || code=$?
-          echo "QA app install: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-          tail -5 /tmp/import.log | cut -c1-300
+          if xcrun metal --version > /dev/null 2>&1; then
+            echo "QA app download not needed"
+          else
+            xcodebuild -downloadComponent MetalToolchain > /tmp/download.log 2>&1 || code=$?
+            echo "QA app download and install: code $code, ${SECONDS}s"
+            tr '\r' '\n' < /tmp/download.log | grep -v '^$' | tail -3 | cut -c1-300
+          fi
           exit "$code"
       - name: Compile a Metal file for the Mac and the iPhone
         run: |
@@ -44,8 +41,34 @@ jobs:
             SECONDS=0
             code=0
             xcrun -sdk "$sdk" metal work.metal -o "$sdk.metallib" > /tmp/metal.log 2>&1 || code=$?
-            echo "QA app Metal file for $sdk: code $code, ${SECONDS}s, $(stat -f %z "$sdk.metallib" 2> /dev/null || echo 0) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "QA app Metal file for $sdk: code $code, ${SECONDS}s, $(stat -f %z "$sdk.metallib" 2> /dev/null || echo 0) bytes"
             if [ "$code" != 0 ]; then head -5 /tmp/metal.log | cut -c1-300; fi
           done
-          df -g / | tail -1 | awk '{print "QA app free space after: " $4 " GB"}'
           [ -s macosx.metallib ] && [ -s iphoneos.metallib ] && [ -s iphonesimulator.metallib ]
+      - name: Run the compiled file on the GPU
+        run: |
+          cd /tmp/ml
+          cat > main.swift <<'END'
+          import Foundation
+          import Metal
+
+          let gpu = MTLCreateSystemDefaultDevice()!
+          let library = try gpu.makeLibrary(URL: URL(fileURLWithPath: "/tmp/ml/macosx.metallib"))
+          let state = try gpu.makeComputePipelineState(function: library.makeFunction(name: "work")!)
+          let buffer = gpu.makeBuffer(length: 16, options: .storageModeShared)!
+          let data = buffer.contents().bindMemory(to: Float.self, capacity: 4)
+          for i in 0..<4 { data[i] = Float(i) }
+          let commands = gpu.makeCommandQueue()!.makeCommandBuffer()!
+          let encoder = commands.makeComputeCommandEncoder()!
+          encoder.setComputePipelineState(state)
+          encoder.setBuffer(buffer, offset: 0, index: 0)
+          encoder.dispatchThreads(MTLSize(width: 4, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 4, height: 1, depth: 1))
+          encoder.endEncoding()
+          commands.commit()
+          commands.waitUntilCompleted()
+          let answer = (0..<4).map { data[$0] }
+          print("QA app GPU answer: \(answer), expected [1.0, 3.0, 5.0, 7.0]")
+          exit(answer == [1, 3, 5, 7] ? 0 : 1)
+          END
+          swiftc main.swift -o run
+          ./run
