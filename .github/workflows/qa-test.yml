@@ -88,7 +88,19 @@ jobs:
           SECONDS=0
           code=0
           maestro --device "$DEVICE" test --format junit --output "$GITHUB_WORKSPACE/test-results/maestro.xml" flows || code=$?
-          echo "QA app screen tests: code $code, ${SECONDS}s"
-          echo "QA app saved pictures: $(find "$HOME/.maestro/tests" -name '*.png' 2> /dev/null | wc -l | tr -d ' ')"
-          cut -c1-400 "$GITHUB_WORKSPACE/test-results/maestro.xml" | head -20 || true
+          echo "code $code, ${SECONDS}s" > /tmp/result.txt
           exit "$code"
+      - name: Collect the pictures and the result
+        if: always()
+        run: |
+          mkdir -p /tmp/screen-test
+          cp /tmp/result.txt "$GITHUB_WORKSPACE/test-results/maestro.xml" /tmp/screen-test/ 2> /dev/null || true
+          find "$HOME/.maestro/tests" -name '*.png' -exec cp {} /tmp/screen-test/ \; 2> /dev/null || true
+          echo "QA app $(cat /tmp/result.txt 2> /dev/null), files kept: $(ls /tmp/screen-test | wc -l | tr -d ' '), $(du -sk /tmp/screen-test | cut -f1) KB"
+      - name: Upload them
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-test
+          path: /tmp/screen-test
+          retention-days: 3
