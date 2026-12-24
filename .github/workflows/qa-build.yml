@@ -59,19 +59,37 @@ jobs:
           plutil -insert UILaunchScreen -dictionary Info.plist
           plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":false}' Info.plist
           SECONDS=0
-          npm install --prefix /tmp/bazelisk --no-audit --no-fund @bazel/bazelisk > /tmp/npm.log 2>&1 || { tail -10 /tmp/npm.log; exit 1; }
-          /tmp/bazelisk/node_modules/.bin/bazelisk version > /tmp/version.log 2>&1 || { tail -10 /tmp/version.log | cut -c1-400; exit 1; }
+          if ! command -v bazelisk > /dev/null; then
+            npm install --prefix /tmp/bazelisk --no-audit --no-fund @bazel/bazelisk > /tmp/npm.log 2>&1 || { tail -10 /tmp/npm.log; exit 1; }
+            echo /tmp/bazelisk/node_modules/.bin >> "$GITHUB_PATH"
+            export PATH="/tmp/bazelisk/node_modules/.bin:$PATH"
+          fi
+          bazelisk version > /tmp/version.log 2>&1 || { tail -10 /tmp/version.log | cut -c1-400; exit 1; }
           echo "QA app $(grep 'Build label' /tmp/version.log), ready in ${SECONDS}s"
+      - name: Let macOS know about Xcode
+        run: |
+          cat > /tmp/find.swift <<'END'
+          import AppKit
+          let found = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.apple.dt.Xcode").map(\.path)
+          print(found.isEmpty ? "none" : found.joined(separator: ", "))
+          END
+          xcode=$(xcode-select -p)
+          xcode="${xcode%/Contents/Developer}"
+          echo "QA app chosen Xcode: $xcode, real folder: $(realpath "$xcode")"
+          echo "QA app Xcodes macOS knows before: $(swift /tmp/find.swift)"
+          SECONDS=0
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$xcode"
+          echo "QA app Xcodes macOS knows after: $(swift /tmp/find.swift), ${SECONDS}s"
       - name: Build for the simulator
         run: |
           cd /tmp/hello
           build() {
             SECONDS=0
             code=0
-            /tmp/bazelisk/node_modules/.bin/bazelisk build //:hello --ios_multi_cpus=sim_arm64 --disk_cache=/tmp/bazel-disk --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
+            bazelisk build //:hello --ios_multi_cpus=sim_arm64 --disk_cache=/tmp/bazel-disk --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
             echo "QA app $1: code $code, ${SECONDS}s, $(grep -E 'processes?:|process:' /tmp/build.log | tail -1 | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
             if [ "$code" != 0 ]; then
-              grep -iE 'error|failed|denied|timed out' /tmp/build.log | sort -u | head -12 | sed -E 's#//[^/@ ]+@#//***@#g' | cut -c1-600
+              grep -iE -A 6 'error|failed|denied|timed out' /tmp/build.log | head -30 | sed -E 's#//[^/@ ]+@#//***@#g' | cut -c1-600
               return 1
             fi
           }
@@ -79,7 +97,7 @@ jobs:
           build "second build, nothing changed"
           sed -i '' 's/Hello from Bazel/Hello again/' App.swift
           build "after one changed line"
-          /tmp/bazelisk/node_modules/.bin/bazelisk clean > /dev/null 2>&1
+          bazelisk clean > /dev/null 2>&1
           build "after a clean, with the disk cache"
           echo "QA app Bazel disk cache: $(du -sm /tmp/bazel-disk | cut -f1) MB"
       - name: Open the app
@@ -103,4 +121,4 @@ jobs:
       - name: Clean up
         if: always()
         run: |
-          cd /tmp/hello && /tmp/bazelisk/node_modules/.bin/bazelisk clean --expunge > /dev/null 2>&1 || true
+          cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1 || true
