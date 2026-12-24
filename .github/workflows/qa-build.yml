@@ -4,47 +4,54 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
     steps:
-      - run: |
+      - name: Install .NET
+        run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          for major in 7 8; do
-            mkdir -p "/tmp/cap$major/www"
-            cd "/tmp/cap$major"
-            echo '<!doctype html><html><body><h1>Hello QA</h1></body></html>' > www/index.html
-            npm init -y > /dev/null
-            npm install --no-audit --no-fund "@capacitor/core@$major" "@capacitor/ios@$major" "@capacitor/cli@$major" > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; exit 1; }
-            npx cap init QA "com.example.qa.capacitor$major" --web-dir www > /dev/null
-            npx cap add ios --packagemanager CocoaPods > /tmp/cap.log 2>&1 || { tail -12 /tmp/cap.log; exit 1; }
+          echo "QA app .NET before: $(command -v dotnet > /dev/null && dotnet --version || echo none), $(xcodebuild -version | paste -sd' ' -)"
+          ls -d /Applications/Xcode*.app | paste -sd' ' - | sed 's/^/QA app Xcode copies: /'
+          SECONDS=0
+          curl -fsSL --max-time 60 -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
+          bash /tmp/dotnet-install.sh --channel 10.0 --install-dir /tmp/dotnet > /tmp/install.log 2>&1 || { tail -10 /tmp/install.log; exit 1; }
+          echo /tmp/dotnet >> "$GITHUB_PATH"
+          echo "DOTNET_ROOT=/tmp/dotnet" >> "$GITHUB_ENV"
+          echo "QA app .NET $(/tmp/dotnet/dotnet --version) install: ${SECONDS}s"
+          SECONDS=0
+          /tmp/dotnet/dotnet workload install ios > /tmp/workload.log 2>&1 || { tail -15 /tmp/workload.log; exit 1; }
+          echo "QA app iOS workload install: ${SECONDS}s, .NET folder $(du -sm /tmp/dotnet | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          /tmp/dotnet/dotnet workload list | grep -E '^ios' | sed 's/^/QA app workload: /'
+      - name: Build the app
+        run: |
+          mkdir -p /tmp/net
+          cd /tmp/net
+          dotnet new ios -n Hello > /tmp/new.log 2>&1 || { tail -10 /tmp/new.log; exit 1; }
+          cd Hello
+          build() {
+            name="$1"; shift
             SECONDS=0
-            xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath "/tmp/dd$major" build CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 > /tmp/build.log 2>&1 || { grep 'error:' /tmp/build.log | sort -u | head -6 | cut -c1-300; exit 1; }
-            echo "QA app Capacitor $major build: ${SECONDS}s, scene setting in Info.plist: $(plutil -extract UIApplicationSceneManifest raw "/tmp/dd$major/Build/Products/Debug-iphonesimulator/App.app/Info.plist" > /dev/null 2>&1 && echo yes || echo no)"
-          done
-          reports="$HOME/Library/Logs/DiagnosticReports"
-          for ios in 27-2 26-5; do
-            id=$(xcrun simctl list devices available -j | jq -r --arg v "iOS-$ios" '[.devices | to_entries[] | select(.key | endswith($v)) | .value[] | select(.name == "iPhone 17")][0].udid // empty')
-            [ -n "$id" ] || { echo "QA app iOS $ios has no iPhone 17"; continue; }
-            SECONDS=0
-            xcrun simctl bootstatus "$id" -b > /dev/null
-            echo "QA app iOS $ios boot: ${SECONDS}s"
-            for major in 7 8; do
-              touch /tmp/mark
-              app="com.example.qa.capacitor$major"
-              xcrun simctl install "$id" "/tmp/dd$major/Build/Products/Debug-iphonesimulator/App.app"
-              xcrun simctl launch "$id" "$app" > /dev/null || true
-              sleep 8
-              xcrun simctl spawn "$id" launchctl list > /tmp/list.txt || true
-              grep "$app" /tmp/list.txt > /dev/null && state=running || state=stopped
-              echo "QA app Capacitor $major on iOS $ios: $state" | tee -a "$GITHUB_STEP_SUMMARY"
-              if [ "$state" = stopped ]; then
-                report=$(find "$reports" -name 'App*.ips' -newer /tmp/mark 2>/dev/null | head -1)
-                if [ -n "$report" ]; then
-                  tail -n +2 "$report" | jq -c '{exception, termination, asi}' | cut -c1-900 | sed 's/^/QA app crash report: /'
-                else
-                  echo "QA app no crash report found"
-                fi
-                xcrun simctl spawn "$id" log show --last 30s --style compact --predicate 'process == "App" AND messageType >= 16' 2>/dev/null | tail -6 | cut -c1-400
-              fi
-            done
-            xcrun simctl shutdown "$id"
-          done
+            code=0
+            dotnet build -p:RuntimeIdentifier=iossimulator-arm64 "$@" > /tmp/build.log 2>&1 || code=$?
+            echo "QA app $name: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$code" = 0 ] || grep -E 'error' /tmp/build.log | sort -u | head -6 | cut -c1-500
+            return "$code"
+          }
+          build "default build" || build "build without the Xcode version check" -p:ValidateXcodeVersion=false
+          app=$(find bin -name 'Hello.app' -type d | head -1)
+          echo "QA app size: $(du -sm "$app" | cut -f1) MB"
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl install "$id" "$app"
+          xcrun simctl launch "$id" "$bundle" > /dev/null || true
+          sleep 8
+          xcrun simctl spawn "$id" launchctl list > /tmp/list.txt || true
+          if grep "$bundle" /tmp/list.txt > /dev/null; then
+            echo "QA app on iOS 27.2: running" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "QA app on iOS 27.2: stopped" | tee -a "$GITHUB_STEP_SUMMARY"
+            xcrun simctl spawn "$id" log show --last 30s --style compact --predicate 'process == "Hello" AND messageType >= 16' 2>/dev/null | tail -5 | cut -c1-400
+          fi
