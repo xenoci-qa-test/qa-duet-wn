@@ -8,30 +8,70 @@ jobs:
     steps: &steps
       - run: |
           echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          xcodebuild -version | paste -sd' ' - | sed "s/^/QA $GITHUB_JOB /"
-          echo "QA $GITHUB_JOB SDKs: $(xcodebuild -showsdks 2>/dev/null | grep -oE '\-sdk [a-z.0-9]+' | cut -d' ' -f2 | sort -u | paste -sd' ' -)"
-          echo "QA $GITHUB_JOB simulator systems: $(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable) | .name] | join(", ")')"
-          mkdir -p /tmp/multi/Sources/Multi
-          cd /tmp/multi
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Multi", platforms: [.iOS(.v17), .macOS(.v14), .watchOS(.v10), .tvOS(.v17), .visionOS(.v1), .macCatalyst(.v17)], products: [.library(name: "Multi", targets: ["Multi"])], targets: [.target(name: "Multi")])\n' > Package.swift
-          printf 'import SwiftUI\npublic struct Hello: View {\n  public init() {}\n  public var body: some View { Text("Hello") }\n}\n' > Sources/Multi/Hello.swift
+          mkdir -p /tmp/apps/App/Assets.xcassets/AccentColor.colorset /tmp/apps/App/Assets.xcassets/Logo.imageset
+          cd /tmp/apps
+          echo '{"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/Contents.json
+          echo '{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0.2","green":"0.5","blue":"0.9","alpha":"1.0"}}}],"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/AccentColor.colorset/Contents.json
+          echo '{"images":[{"idiom":"universal","filename":"logo.png","scale":"1x"}],"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/Logo.imageset/Contents.json
+          python3 -I - <<'EOF'
+          import struct, zlib
+          size = 64
+          raw = b"".join(b"\0" + b"\x33\x80\xe6" * size for _ in range(size))
+          def chunk(kind, data):
+              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+          open("App/Assets.xcassets/Logo.imageset/logo.png", "wb").write(png)
+          EOF
+          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Image("Logo") } }\n}\n' > App/Main.swift
+          cat > project.yml <<'EOF'
+          name: Every
+          options:
+            bundleIdPrefix: com.example
+          settings:
+            GENERATE_INFOPLIST_FILE: YES
+            CODE_SIGNING_ALLOWED: NO
+          targets:
+            PhoneApp:
+              type: application
+              platform: iOS
+              deploymentTarget: "17.0"
+              sources: [App]
+            WatchApp:
+              type: application
+              platform: watchOS
+              deploymentTarget: "10.0"
+              sources: [App]
+              settings:
+                INFOPLIST_KEY_WKApplication: YES
+                INFOPLIST_KEY_WKWatchOnly: YES
+            TVApp:
+              type: application
+              platform: tvOS
+              deploymentTarget: "17.0"
+              sources: [App]
+            VisionApp:
+              type: application
+              platform: visionOS
+              deploymentTarget: "1.0"
+              sources: [App]
+          EOF
+          xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
           build() {
             SECONDS=0
-            if xcodebuild build -scheme Multi -destination "$1" -derivedDataPath /tmp/derived CODE_SIGNING_ALLOWED=NO > /tmp/build.log 2>&1; then
-              echo "QA $GITHUB_JOB $1: ok, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            if xcodebuild build -project Every.xcodeproj -target "$1" -sdk "$2" -configuration Release SYMROOT=/tmp/out > /tmp/build.log 2>&1; then
+              echo "QA $GITHUB_JOB $1 for $2: ok, ${SECONDS}s, Assets.car $(find /tmp/out -path "*$1.app/Assets.car" | wc -l | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
             else
-              echo "QA $GITHUB_JOB $1: failed after ${SECONDS}s, $(grep -m1 -E 'error:' /tmp/build.log | cut -c1-220)" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "QA $GITHUB_JOB $1 for $2: failed after ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+              grep -E 'error:' /tmp/build.log | sort -u | head -3 | cut -c1-300 | sed "s/^/QA $GITHUB_JOB says /"
             fi
           }
-          build "generic/platform=iOS"
-          build "generic/platform=macOS"
-          build "generic/platform=macOS,variant=Mac Catalyst"
-          build "generic/platform=watchOS"
-          build "generic/platform=watchOS Simulator"
-          build "generic/platform=tvOS"
-          build "generic/platform=tvOS Simulator"
-          build "generic/platform=visionOS"
-          build "generic/platform=visionOS Simulator"
+          build PhoneApp iphoneos
+          build WatchApp watchos
+          build WatchApp watchsimulator
+          build TVApp appletvos
+          build TVApp appletvsimulator
+          build VisionApp xros
+          build VisionApp xrsimulator
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
