@@ -4,37 +4,65 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     env:
-      EXPECTED: "3"
       FASTLANE_SKIP_UPDATE_CHECK: "1"
       FASTLANE_OPT_OUT_USAGE: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
       LC_ALL: en_US.UTF-8
-    steps: &steps
+    steps:
       - run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA $GITHUB_JOB fastlane at: $(command -v fastlane || echo 'not installed')"
-          command -v fastlane > /dev/null || brew install fastlane
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          derived="$HOME/Library/Developer/Xcode/DerivedData"
+          echo "QA app DerivedData: $(ls -ld "$derived" | cut -c1-10), real place $(cd "$derived" && pwd -P)"
           mkdir -p /tmp/lane/Sources/Lane /tmp/lane/Tests/LaneTests
           cd /tmp/lane
           printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Lane", products: [.library(name: "Lane", targets: ["Lane"])], targets: [.target(name: "Lane"), .testTarget(name: "LaneTests", dependencies: ["Lane"])])\n' > Package.swift
           printf 'public func total(_ a: Int, _ b: Int) -> Int { a + b }\n' > Sources/Lane/Lane.swift
-          printf 'import XCTest\nimport Lane\nfinal class LaneTests: XCTestCase {\n  func testTotal() { XCTAssertEqual(total(1, 2), %s) }\n  func testZero() { XCTAssertEqual(total(0, 0), 0) }\n}\n' "$EXPECTED" > Tests/LaneTests/LaneTests.swift
-          s=$(date +%s)
-          fastlane --version 2>/dev/null | tail -1 | sed "s/^/QA $GITHUB_JOB version: /"
-          echo "QA $GITHUB_JOB fastlane start time: $(( $(date +%s) - s ))s"
-          s=$(date +%s)
-          code=0
-          fastlane scan --package_path . --scheme Lane --destination 'platform=macOS' --output_directory /tmp/lane/report || code=$?
-          echo "QA $GITHUB_JOB scan: $(( $(date +%s) - s ))s, exit code $code" | tee -a "$GITHUB_STEP_SUMMARY"
-          ls /tmp/lane/report 2>/dev/null | sed "s/^/QA $GITHUB_JOB report file: /" || true
-          exit $code
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    env:
-      EXPECTED: "4"
-      FASTLANE_SKIP_UPDATE_CHECK: "1"
-      FASTLANE_OPT_OUT_USAGE: "1"
-      LC_ALL: en_US.UTF-8
-    steps: *steps
+          printf 'import XCTest\nimport Lane\nfinal class LaneTests: XCTestCase {\n  func testTotal() { XCTAssertEqual(total(1, 2), 3) }\n}\n' > Tests/LaneTests/LaneTests.swift
+          scan() {
+            name="$1"; shift
+            s=$(date +%s)
+            code=0
+            fastlane scan --destination 'platform=macOS' --output_directory /tmp/report "$@" > /tmp/scan.log 2>&1 || code=$?
+            echo "QA app $name: $(( $(date +%s) - s ))s, exit code $code, tests passed $(grep -c 'Test Succeeded' /tmp/scan.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+            grep -F '[!]' /tmp/scan.log | cut -c1-200 | sed 's/^/QA app says /' || true
+          }
+          scan "package, default settings" --package_path . --scheme Lane
+          scan "package, own DerivedData folder" --package_path . --scheme Lane --derived_data_path /tmp/derived
+          scan "package, result_bundle on" --package_path . --scheme Lane --result_bundle true
+          command -v xcodegen > /dev/null || brew install xcodegen > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
+          mkdir -p /tmp/proj
+          cp -R Sources Tests /tmp/proj/
+          cd /tmp/proj
+          cat > project.yml <<'EOF'
+          name: LaneApp
+          options:
+            bundleIdPrefix: com.example
+          settings:
+            GENERATE_INFOPLIST_FILE: YES
+          targets:
+            Lane:
+              type: framework
+              platform: macOS
+              deploymentTarget: "13.0"
+              sources: [Sources/Lane]
+            LaneTests:
+              type: bundle.unit-test
+              platform: macOS
+              deploymentTarget: "13.0"
+              sources: [Tests/LaneTests]
+              dependencies:
+                - target: Lane
+          schemes:
+            Lane:
+              build:
+                targets:
+                  Lane: all
+              test:
+                targets: [LaneTests]
+          EOF
+          xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
+          scan "Xcode project, default settings" --project LaneApp.xcodeproj --scheme Lane
+          tail -5 /tmp/scan.log
+          rm -rf "$derived"/Lane-* "$derived"/LaneApp-*
