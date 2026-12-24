@@ -4,61 +4,76 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
-    env:
-      SYSTEM: watchOS
-    steps: &steps
+    timeout-minutes: 8
+    steps:
       - run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          begin=$(date +%s)
-          SECONDS=0
-          xcodebuild -downloadPlatform "$SYSTEM" > /tmp/platform.log 2>&1 || { tail -5 /tmp/platform.log; exit 1; }
-          echo "QA $GITHUB_JOB $SYSTEM download: ${SECONDS}s"
-          runtime=$(xcrun simctl list runtimes -j | jq -r --arg s "$SYSTEM" '[.runtimes[] | select(.isAvailable and (.name | startswith($s)))][0].identifier // empty')
-          if [ -z "$runtime" ]; then echo "QA $GITHUB_JOB no $SYSTEM system after the download"; exit 1; fi
-          echo "QA $GITHUB_JOB devices made by the download: $(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '(.devices[$r] // []) | length')"
-          id=$(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '(.devices[$r] // [])[0].udid // empty')
-          if [ -z "$id" ]; then
-            type=$(xcrun simctl list runtimes -j | jq -r --arg r "$runtime" '[.runtimes[] | select(.identifier == $r) | .supportedDeviceTypes[].identifier] | last')
-            id=$(xcrun simctl create "QA device" "$type" "$runtime")
-          fi
-          echo "QA $GITHUB_JOB device: $(xcrun simctl list devices | grep -m1 "$id" | sed 's/^ *//' | cut -d'(' -f1-2)"
-          mkdir -p /tmp/small/Sources/Small /tmp/small/Tests/SmallTests
-          cd /tmp/small
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Small", platforms: [.watchOS(.v10), .tvOS(.v17)], products: [.library(name: "Small", targets: ["Small"])], targets: [.target(name: "Small"), .testTarget(name: "SmallTests", dependencies: ["Small"])])\n' > Package.swift
-          cat > Sources/Small/Small.swift <<'EOF'
-          public func system() -> String {
-            #if os(watchOS)
-            return "watchOS"
-            #elseif os(tvOS)
-            return "tvOS"
-            #else
-            return "other"
-            #endif
-          }
-          EOF
-          cat > Tests/SmallTests/SmallTests.swift <<'EOF'
-          import XCTest
-          import Small
-          final class SmallTests: XCTestCase {
-            func testSystem() {
-              print("QA test ran on \(system()) \(ProcessInfo.processInfo.operatingSystemVersionString)")
-              XCTAssertNotEqual(system(), "other")
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          echo "QA app logged-in user on screen: $(stat -f %Su /dev/console), display: $(system_profiler SPDisplaysDataType 2>/dev/null | grep -m1 -i resolution | sed 's/^ *//')"
+          echo "QA app automation mode: $(automationmodetool 2>&1 | paste -sd' ' - | cut -c1-200)"
+          mkdir -p /tmp/mac/App /tmp/mac/UITests
+          cd /tmp/mac
+          cat > App/Main.swift <<'EOF'
+          import SwiftUI
+          @main struct Main: App {
+            @State private var count = 0
+            var body: some Scene {
+              WindowGroup {
+                VStack {
+                  Text("Count \(count)").accessibilityIdentifier("count")
+                  Button("Add") { count += 1 }
+                }.frame(width: 320, height: 200)
+              }
             }
           }
           EOF
-          SECONDS=0
-          xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1 || { tail -10 /tmp/boot.log; exit 1; }
-          echo "QA $GITHUB_JOB $SYSTEM boot: ${SECONDS}s"
+          cat > UITests/MacTests.swift <<'EOF'
+          import XCTest
+          final class MacTests: XCTestCase {
+            @MainActor func testAdd() {
+              let app = XCUIApplication()
+              app.launch()
+              XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
+              app.buttons["Add"].click()
+              app.buttons["Add"].click()
+              let text = app.staticTexts["count"]
+              XCTAssertEqual(text.value as? String ?? text.label, "Count 2")
+            }
+          }
+          EOF
+          cat > project.yml <<'EOF'
+          name: Desk
+          options:
+            bundleIdPrefix: com.example
+          settings:
+            GENERATE_INFOPLIST_FILE: YES
+            CODE_SIGN_IDENTITY: "-"
+            CODE_SIGN_STYLE: Manual
+          targets:
+            Desk:
+              type: application
+              platform: macOS
+              deploymentTarget: "14.0"
+              sources: [App]
+            DeskUITests:
+              type: bundle.ui-testing
+              platform: macOS
+              deploymentTarget: "14.0"
+              sources: [UITests]
+              dependencies:
+                - target: Desk
+          schemes:
+            Desk:
+              build:
+                targets:
+                  Desk: all
+              test:
+                targets: [DeskUITests]
+          EOF
+          xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
           for turn in first second; do
             SECONDS=0
-            xcodebuild test -scheme Small -destination "platform=$SYSTEM Simulator,id=$id" -derivedDataPath /tmp/derived > /tmp/test.log 2>&1 || { grep -E 'error|failed' /tmp/test.log | tail -10 | cut -c1-300; exit 1; }
-            echo "QA $GITHUB_JOB $SYSTEM $turn test: ${SECONDS}s, $(grep -m1 -oE 'QA test ran on .*' /tmp/test.log)" | tee -a "$GITHUB_STEP_SUMMARY"
+            code=0
+            xcodebuild test -project Desk.xcodeproj -scheme Desk -destination 'platform=macOS' -derivedDataPath /tmp/derived > /tmp/test.log 2>&1 || code=$?
+            echo "QA app Mac UI test, $turn: ${SECONDS}s, code $code, $(grep -m1 -oE '(passed|failed) \([0-9.]+ seconds\)' /tmp/test.log || echo 'no test result')" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$code" != 0 ]; then grep -E 'error|failed|authentication|permission' /tmp/test.log | sort -u | tail -12 | cut -c1-300; exit "$code"; fi
           done
-          echo "QA $GITHUB_JOB everything: $(( $(date +%s) - begin ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 12
-    env:
-      SYSTEM: tvOS
-    steps: *steps
