@@ -4,30 +4,92 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - &check
+    timeout-minutes: 15
+    steps: &steps
+      - name: Make the project
         run: |
-          job="$GITHUB_JOB"
-          echo "QA $job image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), dotnet $(command -v dotnet > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          for x in /Applications/Xcode*.app; do
-            real=$(cd "$x" && pwd -P)
-            echo "QA $job ${x#/Applications/} is $(plutil -extract CFBundleShortVersionString raw "$x/Contents/Info.plist") at ${real#/Applications/}"
-          done
-          for want in 26.3 26.5 26.6 27.0 27.1; do
-            if sudo -n xcode-select -s "/Applications/Xcode_$want.app" 2> /tmp/select.log; then
-              echo "QA $job asked for Xcode $want, got $(xcodebuild -version | paste -sd' ' -)" | tee -a "$GITHUB_STEP_SUMMARY"
-            else
-              echo "QA $job asked for Xcode $want, refused: $(head -1 /tmp/select.log | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), Xcodes $(ls -d /Applications/Xcode*.app | xargs -n1 basename | paste -sd' ' -)"
+          mkdir -p /tmp/hello && cd /tmp/hello
+          cat > MODULE.bazel <<'END'
+          module(name = "hello")
+          bazel_dep(name = "apple_support", version = "2.13.0")
+          bazel_dep(name = "rules_swift", version = "4.4.0")
+          bazel_dep(name = "rules_apple", version = "5.5.0")
+          END
+          cat > BUILD.bazel <<'END'
+          load("@rules_apple//apple:ios.bzl", "ios_application")
+          load("@rules_swift//swift:swift.bzl", "swift_library")
+
+          swift_library(
+              name = "lib",
+              srcs = ["App.swift"],
+              copts = ["-parse-as-library"],
+              module_name = "HelloLib",
+          )
+
+          ios_application(
+              name = "hello",
+              bundle_id = "com.example.qa.bazel",
+              families = ["iphone"],
+              infoplists = ["Info.plist"],
+              minimum_os_version = "17.0",
+              deps = [":lib"],
+          )
+          END
+          cat > App.swift <<'END'
+          import SwiftUI
+
+          @main
+          struct HelloApp: App {
+              var body: some Scene {
+                  WindowGroup { Text("Hello from Bazel") }
+              }
+          }
+          END
+          plutil -create xml1 Info.plist
+          plutil -insert CFBundleShortVersionString -string 1.0 Info.plist
+          plutil -insert CFBundleVersion -string 1 Info.plist
+          cat > /tmp/find.swift <<'END'
+          import AppKit
+          let found = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.apple.dt.Xcode").map(\.lastPathComponent)
+          print(found.isEmpty ? "none" : found.joined(separator: " "))
+          END
+          echo "QA $GITHUB_JOB Xcodes macOS knows: $(swift /tmp/find.swift)"
+      - name: Try each Xcode before and after registering it
+        run: |
+          cd /tmp/hello
+          register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+          try() {
+            SECONDS=0
+            code=0
+            bazelisk build //:hello --ios_multi_cpus=sim_arm64 --repository_cache=/tmp/repos --color=no --curses=no $2 > /tmp/build.log 2>&1 || code=$?
+            echo "QA $GITHUB_JOB $1: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$code" != 0 ]; then
+              { grep -A 4 -m 1 'Error in fail' /tmp/build.log || grep -m 3 'ERROR' /tmp/build.log || true; } | cut -c1-300
             fi
+            return "$code"
+          }
+          for version in 27.2 26.6; do
+            xcode="/Applications/Xcode_$version.app"
+            if [ ! -d "$xcode" ]; then echo "QA $GITHUB_JOB $version is not on this Mac"; continue; fi
+            export DEVELOPER_DIR="$xcode/Contents/Developer"
+            bazelisk clean --expunge > /dev/null 2>&1 || true
+            if try "$version as it is" --nobuild; then continue; fi
+            "$register" -f "$xcode"
+            bazelisk clean --expunge > /dev/null 2>&1 || true
+            try "$version registered, full build" || true
           done
-  tool:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - *check
+          unset DEVELOPER_DIR
+          echo "QA $GITHUB_JOB Xcodes macOS knows at the end: $(swift /tmp/find.swift)"
+      - name: Clean up
+        if: always()
+        run: |
+          cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1 || true
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - *check
+    timeout-minutes: 15
+    steps: *steps
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps: *steps
