@@ -4,51 +4,34 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
+    env:
+      CI: "1"
+      EXPO_NO_TELEMETRY: "1"
+      LC_ALL: en_US.UTF-8
     steps:
-      - continue-on-error: true
-        run: |
-          mkdir -p /tmp/none
-          cd /tmp/none
-          xcodebuild build -workspace MyApp.xcworkspace -scheme MyApp
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/sign/App
-          cd /tmp/sign
-          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Text("Home") } }\n}\n' > App/Main.swift
-          printf 'name: Sign\noptions:\n  bundleIdPrefix: com.example\nsettings:\n  GENERATE_INFOPLIST_FILE: YES\n  CODE_SIGN_STYLE: Automatic\ntargets:\n  Sign:\n    type: application\n    platform: iOS\n    deploymentTarget: "17.0"\n    sources: [App]\nschemes:\n  Sign:\n    build:\n      targets:\n        Sign: all\n' > project.yml
-          xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          xcodebuild build -quiet -project Sign.xcodeproj -scheme Sign -destination 'generic/platform=iOS' -derivedDataPath /tmp/derived
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 8
-    steps:
-      - run: |
-          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/six/Sources/Six
-          cd /tmp/six
-          printf '// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: "Six", platforms: [.macOS(.v14)], targets: [.target(name: "Six")])\n' > Package.swift
-          cat > Sources/Six/Six.swift <<'EOF'
-          public final class Counter {
-            public var value = 0
-            public init() {}
+          step() {
+            name="$1"; shift
+            SECONDS=0
+            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; grep -E 'error:|Error:|\[!\]' /tmp/step.log | sort -u | head -8 | cut -c1-300; grep -vE '^\s*$' /tmp/step.log | tail -15 | cut -c1-300; exit 1; }
+            echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
-          public let shared = Counter()
-          public func start() {
-            let counter = Counter()
-            Task.detached { counter.value += 1 }
-            counter.value += 1
-          }
-          EOF
-          swift build
-  tool:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 8
-    steps:
-      - run: |
-          echo "QA tool image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/ver/Sources/Ver
-          cd /tmp/ver
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Ver", dependencies: [.package(url: "https://github.com/apple/swift-collections.git", exact: "99.0.0")], targets: [.target(name: "Ver", dependencies: [.product(name: "Collections", package: "swift-collections")])])\n' > Package.swift
-          echo 'public let ready = true' > Sources/Ver/Ver.swift
-          swift build
+          cd /tmp
+          step "create the app" npx --yes create-expo-app@latest hello --template blank-typescript --yes
+          cd hello
+          echo "QA app Expo $(jq -r '.dependencies.expo' package.json), React Native $(jq -r '.dependencies["react-native"]' package.json)"
+          jq '.expo.ios.bundleIdentifier = "com.example.hello"' app.json > /tmp/app.json
+          mv /tmp/app.json app.json
+          step "make the iOS project" npx expo prebuild --platform ios --no-install
+          cd ios
+          step "pod install" pod install
+          echo "QA app Pods: $(du -sm Pods | cut -f1) MB, installed $(grep -cE '^Installing ' /tmp/step.log || true)"
+          workspace=$(ls -d ./*.xcworkspace | head -1)
+          scheme=$(basename "$workspace" .xcworkspace)
+          step "simulator build" xcodebuild build -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          step "release build, no signing" xcodebuild build -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+          derived="$HOME/Library/Developer/Xcode/DerivedData"
+          echo "QA app release app: $(du -sm "$derived/$scheme"-*/Build/Products/Release-iphoneos/*.app | cut -f1 | head -1) MB, DerivedData $(du -sm "$derived"/"$scheme"-* | cut -f1 | head -1) MB"
+          rm -rf "$derived/$scheme"-* "$HOME/Library/Caches/CocoaPods"/*
