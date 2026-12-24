@@ -7,12 +7,30 @@ jobs:
     timeout-minutes: 8
     steps:
       - run: |
-          cas="$HOME/Library/Developer/Xcode/DerivedData/qa-cas"
-          rm -rf "$cas"
+          dd="$HOME/Library/Developer/Xcode/DerivedData"
+          cas="$dd/qa-cas"
+          echo "QA app on $(sysctl -n machdep.cpu.brand_string), cache $(du -sm "$cas" | cut -f1) MB"
           git clone --quiet --depth 1 https://github.com/ReactiveX/RxSwift.git /tmp/rx
           cd /tmp/rx
-          s=$(date +%s)
-          xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES > /tmp/build.log 2>&1 || { grep "error:" /tmp/build.log | sort -u | head; exit 1; }
-          echo "QA app filled the cache in $(( $(date +%s) - s ))s, $(du -sm "$cas" | cut -f1) MB in $(find "$cas" -type f | wc -l | tr -d ' ') files" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA app what else is on the disk:"
-          du -m -d 3 "$HOME/Library/Developer/Xcode/DerivedData/" 2>/dev/null | sort -rn | head -12 || true
+          now() { python3 -c 'import time; print(time.time())'; }
+          took() { python3 -c "print('QA app %s: %.1fs' % ('$1', $(now) - $2))" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          build() {
+            rm -rf /tmp/dd
+            xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 "$@" > /tmp/build.log 2>&1 || { grep "error:" /tmp/build.log | sort -u | head; exit 1; }
+          }
+          on="COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES"
+          s=$(now)
+          find "$cas" -type f -print0 | xargs -0 -n 8 -P 16 cat > /dev/null
+          took "read the cache first, 16 at once" "$s"
+          s=$(now)
+          build $on COMPILATION_CACHE_CAS_PATH="$cas"
+          took "first build after reading the cache" "$s"
+          echo "QA app cache hits: $(grep -ci 'cache hit' /tmp/build.log || true), misses: $(grep -ci 'cache miss' /tmp/build.log || true)"
+          s=$(now)
+          build $on COMPILATION_CACHE_CAS_PATH="$cas"
+          took "second build with the cache" "$s"
+          s=$(now)
+          build
+          took "third build, no cache" "$s"
+          rm -rf "$cas" "$dd/qa-tca"
+          echo "QA app left on the disk: $(du -sm "$dd/" | cut -f1) MB"
