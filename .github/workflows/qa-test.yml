@@ -6,11 +6,12 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     env:
-      SETTLE: "no"
+      IOS: iOS-27-2
     steps: &steps
       - run: |
           echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS"))] | sort_by(.key | split("-") | .[1:] | map(tonumber)) | reverse | [.[].value[] | select(.name | startswith("iPhone"))][0].udid')
+          id=$(xcrun simctl list devices available -j | jq -r --arg ios "$IOS" '[.devices | to_entries[] | select(.key | endswith($ios)) | .value[] | select(.name == "iPhone 17")][0].udid // empty')
+          if [ -z "$id" ]; then echo "QA $GITHUB_JOB no iPhone 17 for $IOS"; xcrun simctl list runtimes; exit 1; fi
           mkdir -p /tmp/ui/App /tmp/ui/UITests
           cd /tmp/ui
           cat > App/Main.swift <<'EOF'
@@ -64,34 +65,20 @@ jobs:
           common=(-project Shots.xcodeproj -scheme Shots -destination "platform=iOS Simulator,id=$id" -derivedDataPath /tmp/derived)
           xcodebuild build-for-testing "${common[@]}" > /tmp/build.log 2>&1 || { tail -15 /tmp/build.log; exit 1; }
           load() { sysctl -n vm.loadavg | awk '{print $2}'; }
+          begin=$(date +%s)
           SECONDS=0
           xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1 || { tail -10 /tmp/boot.log; exit 1; }
-          echo "QA $GITHUB_JOB boot: ${SECONDS}s, load $(load)"
-          if [ "$SETTLE" = yes ]; then
-            SECONDS=0
-            for i in $(seq 1 18); do
-              awk -v l="$(load)" 'BEGIN {exit !(l < 12)}' && break
-              sleep 5
-            done
-            echo "QA $GITHUB_JOB waited for the load to drop: ${SECONDS}s, load $(load)"
-          fi
-          run() {
-            name="$1"; shift
+          echo "QA $GITHUB_JOB $IOS boot: ${SECONDS}s, load $(load), simulator processes $(ps -axo command | grep -c '[C]oreSimulator' || true)"
+          for turn in first second; do
             SECONDS=0
             before=$(load)
-            xcodebuild test-without-building "${common[@]}" "$@" > /tmp/run.log 2>&1 || { grep -E 'error|failed' /tmp/run.log | tail -10; exit 1; }
-            echo "QA $GITHUB_JOB $name: ${SECONDS}s, load $before to $(load), $(grep -oE 'passed \([0-9.]+ seconds' /tmp/run.log | head -1))" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          if [ "$SETTLE" = no ]; then
-            run "first test, parallel testing off" -parallel-testing-enabled NO
-            run "second test, default"
-          else
-            run "first test, default"
-            run "second test, parallel testing off" -parallel-testing-enabled NO
-          fi
+            xcodebuild test-without-building "${common[@]}" > /tmp/run.log 2>&1 || { grep -E 'error|failed' /tmp/run.log | tail -10; exit 1; }
+            echo "QA $GITHUB_JOB $IOS $turn test: ${SECONDS}s, load $before to $(load), $(grep -oE 'passed \([0-9.]+ seconds' /tmp/run.log | head -1))" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo "QA $GITHUB_JOB $IOS boot and both tests: $(( $(date +%s) - begin ))s" | tee -a "$GITHUB_STEP_SUMMARY"
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     env:
-      SETTLE: "yes"
+      IOS: iOS-26-5
     steps: *steps
