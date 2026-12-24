@@ -7,24 +7,30 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: |
-          s=$(date +%s)
-          for i in $(seq 1 30000); do
-            if [ "$i" -eq 15000 ]; then
-              echo "/tmp/qa/Sources/Login.swift:42:13: error: cannot find 'userToken' in scope"
-            fi
-            echo "QA app line $i of 30000, ordinary build output that says nothing important"
-          done
-          echo "QA app wrote 30000 lines in $(( $(date +%s) - s ))s"
-          exit 65
+          mkdir -p /tmp/two/Sources/Two
+          cd /tmp/two
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Two", targets: [.target(name: "Two")])\n' > Package.swift
+          echo 'public func price() -> Int { return "free" }' > Sources/Two/Price.swift
+          echo 'public func total() -> Int { return missingValue + 1 }' > Sources/Two/Total.swift
+          swift build
   tool:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
       - run: |
-          echo "QA tool korean: 빌드가 끝났어요, 결과를 확인하세요"
-          echo "QA tool emoji: ✅ 🚀 👩‍💻"
-          printf 'QA tool color: \033[31mred\033[0m and \033[32mgreen\033[0m\n'
-          printf 'QA tool long line: '
-          head -c 200000 /dev/zero | tr '\0' 'x'
-          printf ' END\n'
-          echo "QA tool after the long line"
+          mkdir -p /tmp/five/Sources/Five /tmp/five/Tests/FiveTests
+          cd /tmp/five
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Five", targets: [.target(name: "Five"), .testTarget(name: "FiveTests", dependencies: ["Five"])])\n' > Package.swift
+          echo 'public func add(_ a: Int, _ b: Int) -> Int { a + b }' > Sources/Five/Five.swift
+          cat > Tests/FiveTests/FiveTests.swift <<'SWIFT'
+          import XCTest
+          @testable import Five
+          final class FiveTests: XCTestCase {
+            func testOnePasses() { XCTAssertEqual(add(1, 1), 2) }
+            func testTwoFails() { XCTAssertEqual(add(1, 1), 3, "cart total is wrong") }
+            func testThreePasses() { XCTAssertTrue(true) }
+            func testFourFails() { XCTFail("login button is missing") }
+            func testFiveFails() throws { _ = try XCTUnwrap(nil as Int?, "user id was nil") }
+          }
+          SWIFT
+          swift test
