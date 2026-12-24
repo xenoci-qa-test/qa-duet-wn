@@ -19,8 +19,9 @@ jobs:
             xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 "$@" > /tmp/build.log 2>&1 || { grep -E "error:" /tmp/build.log | sort -u | head -20; tail -5 /tmp/build.log; exit 1; }
             echo "QA app $label: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
-          build "cache on, first build of this job" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
+          build "cache from the last run, first build of this job" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
           echo "QA app cache hits: $(grep -ci 'cache hit' /tmp/build.log || true), misses: $(grep -ci 'cache miss' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
           build "no cache, second build of this job"
-          build "no cache, third build of this job"
-          echo "QA app cache size: $(du -sm "$cas" | cut -f1) MB"
+          build "cache again, third build of this job" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
+          rm -rf "$cas"
+          echo "QA app removed the cache"
