@@ -4,85 +4,61 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     env:
-      ORDER: "26:iPhone 17 Pro,27:iPhone 18 Pro"
+      SYSTEM: watchOS
     steps: &steps
       - run: |
           echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          xcrun simctl list devices available -j | jq -r '.devices | to_entries[] | select(.value | length > 0) | "\(.key | split(".") | last): \(.value | length) devices, \([.value[].name | select(startswith("iPhone"))] | join(", "))"' | sort | sed "s/^/QA $GITHUB_JOB has /"
-          mkdir -p /tmp/ui/App /tmp/ui/UITests
-          cd /tmp/ui
-          cat > App/Main.swift <<'EOF'
-          import SwiftUI
-          @main struct Main: App {
-            var body: some Scene {
-              WindowGroup { Text("Ready").accessibilityIdentifier("ready") }
-            }
+          begin=$(date +%s)
+          SECONDS=0
+          xcodebuild -downloadPlatform "$SYSTEM" > /tmp/platform.log 2>&1 || { tail -5 /tmp/platform.log; exit 1; }
+          echo "QA $GITHUB_JOB $SYSTEM download: ${SECONDS}s"
+          runtime=$(xcrun simctl list runtimes -j | jq -r --arg s "$SYSTEM" '[.runtimes[] | select(.isAvailable and (.name | startswith($s)))][0].identifier // empty')
+          if [ -z "$runtime" ]; then echo "QA $GITHUB_JOB no $SYSTEM system after the download"; exit 1; fi
+          echo "QA $GITHUB_JOB devices made by the download: $(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '(.devices[$r] // []) | length')"
+          id=$(xcrun simctl list devices available -j | jq -r --arg r "$runtime" '(.devices[$r] // [])[0].udid // empty')
+          if [ -z "$id" ]; then
+            type=$(xcrun simctl list runtimes -j | jq -r --arg r "$runtime" '[.runtimes[] | select(.identifier == $r) | .supportedDeviceTypes[].identifier] | last')
+            id=$(xcrun simctl create "QA device" "$type" "$runtime")
+          fi
+          echo "QA $GITHUB_JOB device: $(xcrun simctl list devices | grep -m1 "$id" | sed 's/^ *//' | cut -d'(' -f1-2)"
+          mkdir -p /tmp/small/Sources/Small /tmp/small/Tests/SmallTests
+          cd /tmp/small
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Small", platforms: [.watchOS(.v10), .tvOS(.v17)], products: [.library(name: "Small", targets: ["Small"])], targets: [.target(name: "Small"), .testTarget(name: "SmallTests", dependencies: ["Small"])])\n' > Package.swift
+          cat > Sources/Small/Small.swift <<'EOF'
+          public func system() -> String {
+            #if os(watchOS)
+            return "watchOS"
+            #elseif os(tvOS)
+            return "tvOS"
+            #else
+            return "other"
+            #endif
           }
           EOF
-          cat > UITests/ReadyTests.swift <<'EOF'
+          cat > Tests/SmallTests/SmallTests.swift <<'EOF'
           import XCTest
-          final class ReadyTests: XCTestCase {
-            @MainActor func testReady() {
-              let app = XCUIApplication()
-              app.launch()
-              XCTAssertTrue(app.staticTexts["ready"].waitForExistence(timeout: 60))
+          import Small
+          final class SmallTests: XCTestCase {
+            func testSystem() {
+              print("QA test ran on \(system()) \(ProcessInfo.processInfo.operatingSystemVersionString)")
+              XCTAssertNotEqual(system(), "other")
             }
           }
           EOF
-          cat > project.yml <<'EOF'
-          name: Shots
-          options:
-            bundleIdPrefix: com.example
-          settings:
-            GENERATE_INFOPLIST_FILE: YES
-          targets:
-            Shots:
-              type: application
-              platform: iOS
-              deploymentTarget: "17.0"
-              sources: [App]
-              settings:
-                INFOPLIST_KEY_UILaunchScreen_Generation: YES
-            ShotsUITests:
-              type: bundle.ui-testing
-              platform: iOS
-              deploymentTarget: "17.0"
-              sources: [UITests]
-              dependencies:
-                - target: Shots
-          schemes:
-            Shots:
-              build:
-                targets:
-                  Shots: all
-              test:
-                targets: [ShotsUITests]
-          EOF
-          xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          xcodebuild build-for-testing -project Shots.xcodeproj -scheme Shots -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/derived > /tmp/build.log 2>&1 || { tail -15 /tmp/build.log; exit 1; }
-          IFS=',' read -r -a order <<< "$ORDER"
-          for item in "${order[@]}"; do
-            major="${item%%:*}"
-            name="${item#*:}"
-            found=$(xcrun simctl list devices available -j | jq -r --arg m "iOS-$major-" --arg n "$name" '[.devices | to_entries[] | select(.key | contains($m))] | sort_by(.key | split("-") | last | tonumber) | reverse | [.[] | .key as $k | .value[] | select(.name == $n) | "\(.udid) \($k | split(".") | last)"][0] // empty')
-            if [ -z "$found" ]; then echo "QA $GITHUB_JOB skipped: no $name for iOS $major"; continue; fi
-            id="${found%% *}"
-            label="${found#* } $name"
+          SECONDS=0
+          xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1 || { tail -10 /tmp/boot.log; exit 1; }
+          echo "QA $GITHUB_JOB $SYSTEM boot: ${SECONDS}s"
+          for turn in first second; do
             SECONDS=0
-            xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1 || { tail -10 /tmp/boot.log; exit 1; }
-            echo "QA $GITHUB_JOB $label boot: ${SECONDS}s"
-            for turn in first second; do
-              SECONDS=0
-              xcodebuild test-without-building -project Shots.xcodeproj -scheme Shots -destination "platform=iOS Simulator,id=$id" -derivedDataPath /tmp/derived > /tmp/run.log 2>&1 || { grep -E 'error|failed' /tmp/run.log | tail -10; exit 1; }
-              echo "QA $GITHUB_JOB $label $turn test: ${SECONDS}s, $(grep -oE 'passed \([0-9.]+ seconds' /tmp/run.log | head -1))" | tee -a "$GITHUB_STEP_SUMMARY"
-            done
-            xcrun simctl shutdown "$id"
+            xcodebuild test -scheme Small -destination "platform=$SYSTEM Simulator,id=$id" -derivedDataPath /tmp/derived > /tmp/test.log 2>&1 || { grep -E 'error|failed' /tmp/test.log | tail -10 | cut -c1-300; exit 1; }
+            echo "QA $GITHUB_JOB $SYSTEM $turn test: ${SECONDS}s, $(grep -m1 -oE 'QA test ran on .*' /tmp/test.log)" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+          echo "QA $GITHUB_JOB everything: $(( $(date +%s) - begin ))s" | tee -a "$GITHUB_STEP_SUMMARY"
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     env:
-      ORDER: "27:iPhone 18 Pro,26:iPhone 17 Pro"
+      SYSTEM: tvOS
     steps: *steps
