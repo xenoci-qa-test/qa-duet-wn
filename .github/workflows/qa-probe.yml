@@ -7,68 +7,53 @@ jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3]
     steps:
-      - name: Look at the image and the GitHub limit
+      - name: Look at the image
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), mise $(command -v mise > /dev/null && echo yes || echo no), asdf $(command -v asdf > /dev/null && echo yes || echo no)"
-          curl -sS https://api.github.com/rate_limit | jq -r '"QA app GitHub limit without a token: \(.resources.core.remaining) of \(.resources.core.limit) left"' || true
-      - name: Install mise
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), mise $(command -v mise || echo no), version $(mise --version 2> /dev/null | tail -1 || true)"
+      - name: Count two GitHub calls without a token
         run: |
-          SECONDS=0
-          curl -fsSL https://mise.run -o /tmp/mise-install.sh
-          sh /tmp/mise-install.sh > /tmp/mise.log 2>&1 || { tail -5 /tmp/mise.log | cut -c1-300; exit 1; }
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          echo "QA app $("$HOME/.local/bin/mise" --version 2> /dev/null | tail -1), installed in ${SECONDS}s"
-      - name: Install tools without a token
-        env:
-          MISE_YES: 1
-        run: |
-          : > /tmp/failed.txt
-          for tool in swiftlint swiftformat tuist xcbeautify node@22; do
-            SECONDS=0
-            code=0
-            mise install "$tool" > /tmp/tool.log 2>&1 || code=$?
-            echo "QA app $tool: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$code" != 0 ]; then
-              echo "$tool" >> /tmp/failed.txt
-              grep -iE 'error|403|rate|proxy' /tmp/tool.log | head -4 | cut -c1-300 || true
-            fi
-          done
-          curl -sS https://api.github.com/rate_limit | jq -r '"QA app GitHub limit after: \(.resources.core.remaining) of \(.resources.core.limit) left"' || true
-      - name: Try the failed ones again with the job token
-        env:
-          MISE_YES: 1
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          echo "QA app failed without a token: $(wc -l < /tmp/failed.txt | tr -d ' ')"
-          while read -r tool; do
-            SECONDS=0
-            code=0
-            mise install "$tool" < /dev/null > /tmp/tool.log 2>&1 || code=$?
-            echo "QA app $tool with a token: code $code, ${SECONDS}s"
-            if [ "$code" != 0 ]; then grep -iE 'error|403|rate|proxy' /tmp/tool.log | head -4 | cut -c1-300 || true; fi
-          done < /tmp/failed.txt
-      - name: Run the tools
-        env:
-          MISE_YES: 1
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          bad=0
-          check() {
-            local tool=$1
-            shift
-            local out
-            if out=$(mise exec "$tool" -- "$@" 2> /tmp/run.log); then
-              echo "QA app runs $tool: $(echo "$out" | tail -1 | cut -c1-80)"
-            else
-              echo "QA app does not run $tool: $(tail -2 /tmp/run.log | tr '\n' ' ' | cut -c1-300)"
-              bad=1
-            fi
+          limit() {
+            curl -sS https://api.github.com/rate_limit | jq -r '"\(.resources.core.used) used, \(.resources.core.remaining) of \(.resources.core.limit) left, resets at \(.resources.core.reset | todate)"' || true
           }
-          check swiftlint swiftlint version
-          check swiftformat swiftformat --version
-          check tuist tuist version
-          check xcbeautify xcbeautify --version
-          check node@22 node --version
-          echo "QA app size of all tools: $(du -sm "$HOME/.local/share/mise" | cut -f1) MB"
-          exit "$bad"
+          echo "QA app $(date -u +%H:%M:%S) before: $(limit)"
+          for name in realm/SwiftLint yonaskolb/XcodeGen; do
+            code=$(curl -sS -o /tmp/release.json -w '%{http_code}' "https://api.github.com/repos/$name/releases/latest" || true)
+            echo "QA app $name: HTTP $code, $(jq -r '.tag_name // .message' /tmp/release.json | cut -c1-120)"
+          done
+          echo "QA app $(date -u +%H:%M:%S) after: $(limit)"
+      - name: Install tools with the mise of this image and a project file
+        env:
+          MISE_YES: 1
+        run: |
+          mkdir -p /tmp/project && cd /tmp/project
+          cat > mise.toml <<'END'
+          [tools]
+          swiftlint = "0.65.1"
+          swiftformat = "0.64.8"
+          node = "22"
+          END
+          mise trust > /dev/null 2>&1 || true
+          SECONDS=0
+          code=0
+          mise install > /tmp/tool.log 2>&1 || code=$?
+          echo "QA app project file: code $code, ${SECONDS}s"
+          if [ "$code" != 0 ]; then grep -iE 'error|403|rate|proxy' /tmp/tool.log | head -5 | cut -c1-300 || true; fi
+          SECONDS=0
+          mise install xcbeautify --verbose > /tmp/beautify.log 2>&1 || true
+          echo "QA app xcbeautify: ${SECONDS}s, how: $(grep -oiE 'swift build|git clone|\.zip|\.tar\.[a-z]+|\.pkg' /tmp/beautify.log | sort | uniq -c | tr -s ' \n' ' ')"
+          echo "QA app source: $(mise ls xcbeautify --json 2> /dev/null | jq -r '.[0].install_path // "none"' | sed "s|$HOME|~|")"
+          exit "$code"
+      - name: Run the tools the way a build script does
+        env:
+          MISE_YES: 1
+        run: |
+          cd /tmp/project
+          export PATH="$HOME/.local/share/mise/shims:$PATH"
+          echo "QA app runs: swiftlint $(swiftlint version), swiftformat $(swiftformat --version), node $(node --version)"
+          echo "QA app node comes from: $(command -v node | sed "s|$HOME|~|")"
+          [ "$(node --version | cut -d. -f1)" = v22 ]
