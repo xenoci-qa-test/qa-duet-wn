@@ -7,41 +7,43 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: |
-          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          echo "image: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)" > /tmp/results
+          cat > /tmp/note.sh <<'EOF'
+          now=$(date +%s)
+          if [ -n "$1" ]; then
+            echo "$1: $(( now - $(cat /tmp/t) ))s, git data $(du -sm "$2/.git" | cut -f1) MB, all files $(du -sm "$2" | cut -f1) MB, commits $(git -C "$2" rev-list --count HEAD)" >> /tmp/results
+          fi
           date +%s > /tmp/t
+          EOF
+          bash /tmp/note.sh ""
       - uses: actions/checkout@v4
         with:
           path: own
-      - run: |
-          echo "QA probe own repository: $(( $(date +%s) - $(cat /tmp/t) ))s, $(du -sm own | cut -f1) MB"
-          date +%s > /tmp/t
+      - run: bash /tmp/note.sh "own repository" own
       - uses: actions/checkout@v4
         with:
           repository: firebase/firebase-ios-sdk
           path: firebase-latest
-      - run: |
-          echo "QA probe Firebase, latest commit only: $(( $(date +%s) - $(cat /tmp/t) ))s, git data $(du -sm firebase-latest/.git | cut -f1) MB"
-          date +%s > /tmp/t
+      - run: bash /tmp/note.sh "Firebase, latest commit only" firebase-latest
       - uses: actions/checkout@v4
         with:
           repository: firebase/firebase-ios-sdk
           path: firebase-full
           fetch-depth: 0
-      - run: |
-          echo "QA probe Firebase, full history: $(( $(date +%s) - $(cat /tmp/t) ))s, git data $(du -sm firebase-full/.git | cut -f1) MB, commits $(git -C firebase-full rev-list --count HEAD)"
-          date +%s > /tmp/t
+      - run: bash /tmp/note.sh "Firebase, full history" firebase-full
       - uses: actions/checkout@v4
         with:
           repository: flutter/flutter
           path: flutter-latest
-      - run: |
-          echo "QA probe Flutter, latest commit only: $(( $(date +%s) - $(cat /tmp/t) ))s, git data $(du -sm flutter-latest/.git | cut -f1) MB"
-          date +%s > /tmp/t
+      - run: bash /tmp/note.sh "Flutter, latest commit only" flutter-latest
       - uses: actions/checkout@v4
         with:
           repository: flutter/flutter
-          path: flutter-no-files
+          path: flutter-light
           fetch-depth: 0
           filter: blob:none
-      - run: |
-          echo "QA probe Flutter, full history without old file contents: $(( $(date +%s) - $(cat /tmp/t) ))s, git data $(du -sm flutter-no-files/.git | cut -f1) MB, commits $(git -C flutter-no-files rev-list --count HEAD)"
+      - run: bash /tmp/note.sh "Flutter, full history without old file contents" flutter-light
+      - if: always()
+        run: |
+          sed 's/^/QA probe /' /tmp/results
+          cat /tmp/results >> "$GITHUB_STEP_SUMMARY"
