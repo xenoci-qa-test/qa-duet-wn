@@ -6,16 +6,13 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps:
-      - run: |
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          base=https://storage.googleapis.com/flutter_infra_release/releases
-          curl -fsSL "$base/releases_macos.json" -o /tmp/releases.json
-          archive=$(jq -r '.current_release.stable as $h | [.releases[] | select(.hash == $h and .dart_sdk_arch == "arm64")][0].archive' /tmp/releases.json)
-          echo "QA probe file: $archive"
           cat > /tmp/meter.py <<'EOF'
           import sys, time
-          name, target = sys.argv[1], sys.argv[2]
-          out = open(target, "wb")
+          name = sys.argv[1]
           start = time.time()
           total = 0
           seconds = {}
@@ -23,27 +20,24 @@ jobs:
               data = sys.stdin.buffer.read1(1 << 20)
               if not data:
                   break
-              out.write(data)
               total += len(data)
               key = int(time.time() - start)
               seconds[key] = seconds.get(key, 0) + len(data)
-          took = time.time() - start
+          took = max(time.time() - start, 0.1)
           per = [seconds.get(i, 0) / 1e6 for i in range(int(took) + 1)]
           stalled = sum(1 for v in per if v < 2)
           print(f"QA probe {name}: {total / 1e6:.0f} MB in {took:.1f}s, {total / 1e6 / took:.0f} MB/s, seconds under 2 MB/s: {stalled}")
-          print("QA probe each second: " + " ".join(f"{v:.0f}" for v in per[:45]))
+          print("QA probe each second: " + " ".join(f"{v:.0f}" for v in per[:60]))
           EOF
-          mb=1048576
-          part() { curl -fsSL --max-time 150 -r "$(( $1 * mb ))-$(( ($1 + $2) * mb - 1 ))" "$base/$archive"; }
-          part 0 512 | python3 -I /tmp/meter.py "one connection, not written to disk" /dev/null
-          part 512 512 | python3 -I /tmp/meter.py "one connection, written to disk" /tmp/part.bin
-          rm -f /tmp/part.bin
-          s=$(python3 -c 'import time; print(time.time())')
-          pids=()
-          for i in 0 1 2 3 4 5 6 7; do
-            part $(( 1024 + i * 64 )) 64 > /dev/null &
-            pids+=($!)
-          done
-          for p in "${pids[@]}"; do wait "$p"; done
-          python3 -c "import time; t = time.time() - $s; print(f'QA probe eight connections: 537 MB in {t:.1f}s, {537 / t:.0f} MB/s')"
-          part 0 512 | python3 -I /tmp/meter.py "first part again" /dev/null
+          size=$(( 320 * 1048576 - 1 ))
+          get() {
+            name="$1"
+            url="$2"
+            if [ -z "$url" ]; then echo "QA probe $name: no address found"; return 0; fi
+            { curl -fsSL --max-time 90 -r "0-$size" "$url" || echo "QA probe $name: curl stopped with code $?" >&2; } | python3 -I /tmp/meter.py "$name"
+          }
+          github=$(gh api repos/llvm/llvm-project/releases/latest --jq '[.assets[] | select(.size > 400000000 and (.name | endswith(".tar.xz")))][0].browser_download_url // empty' || true)
+          get "swift.org" https://download.swift.org/swift-6.0.3-release/xcode/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-osx.pkg
+          get "GitHub release" "$github"
+          get "Google Android tools" https://dl.google.com/android/repository/android-ndk-r27c-darwin.zip
+          get "swift.org again" https://download.swift.org/swift-6.0.3-release/xcode/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-osx.pkg
