@@ -7,21 +7,27 @@ jobs:
     timeout-minutes: 8
     steps:
       - run: |
-          mkdir -p /tmp/zone/Sources/Zone /tmp/zone/Tests/ZoneTests
-          cd /tmp/zone
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Zone", platforms: [.iOS(.v16)], products: [.library(name: "Zone", targets: ["Zone"])], targets: [.target(name: "Zone"), .testTarget(name: "ZoneTests", dependencies: ["Zone"])])\n' > Package.swift
-          echo 'public let ready = true' > Sources/Zone/Zone.swift
-          cat > Tests/ZoneTests/ZoneTests.swift <<'SWIFT'
+          mkdir -p /tmp/region/Sources/Region /tmp/region/Tests/RegionTests
+          cd /tmp/region
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Region", platforms: [.iOS(.v16)], products: [.library(name: "Region", targets: ["Region"])], targets: [.target(name: "Region"), .testTarget(name: "RegionTests", dependencies: ["Region"])])\n' > Package.swift
+          echo 'public let ready = true' > Sources/Region/Region.swift
+          cat > Tests/RegionTests/RegionTests.swift <<'SWIFT'
           import XCTest
-          final class ZoneTests: XCTestCase {
-            func testZone() {
-              let hour = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: 0))
-              print("QA app simulator zone \(TimeZone.current.identifier), locale \(Locale.current.identifier), hour at epoch \(hour)")
+          final class RegionTests: XCTestCase {
+            func testRegion() {
+              let money = NumberFormatter()
+              money.numberStyle = .currency
+              let day = DateFormatter()
+              day.dateStyle = .short
+              day.timeStyle = .short
+              let price = money.string(from: 1234.5) ?? "none"
+              let date = day.string(from: Date(timeIntervalSince1970: 1_800_000_000))
+              print("QA region \(Locale.current.identifier), price \(price), date \(date), first weekday \(Calendar.current.firstWeekday)")
             }
           }
           SWIFT
-          echo "QA app Mac setting: $(readlink /etc/localtime), TZ=${TZ:-not set}"
-          run() { xcodebuild test -scheme Zone -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -derivedDataPath /tmp/dd > /tmp/out.log 2>&1 || { tail -30 /tmp/out.log; exit 1; }; grep -o "QA app simulator zone.*" /tmp/out.log | sort -u; }
+          run() { xcodebuild test -scheme Region -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -derivedDataPath /tmp/dd "$@" > /tmp/out.log 2>&1 || { tail -30 /tmp/out.log; exit 1; }; grep -o "QA region.*" /tmp/out.log | sort -u; }
+          echo "QA app Mac region: $(defaults read -g AppleLocale 2>/dev/null || echo not set), languages: $(defaults read -g AppleLanguages 2>/dev/null | tr -d '\n ' || echo not set)"
           echo "QA app as it is: $(run)" | tee -a "$GITHUB_STEP_SUMMARY"
           export TEST_RUNNER_TZ=UTC
-          echo "QA app with TEST_RUNNER_TZ=UTC: $(run)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app with US region: $(run -testLanguage en -testRegion US)" | tee -a "$GITHUB_STEP_SUMMARY"
