@@ -1,0 +1,16 @@
+.github/workflows/x266.yml
+  h_e90f0321dd544b 6,8,14,16-39,41,44-46,48-53
+hook.sh
+  h_e90f0321dd544b 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e18d79e035c4574cc6ead823b768d0daf0707d6",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}
