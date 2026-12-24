@@ -1,18 +1,37 @@
 name: qa-probe
 on:
   workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
 jobs:
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - run: |
-          fmt='%{http_code} %{size_download} bytes in %{time_total}s, %{speed_download} B/s'
-          get() {
-            echo "QA probe $1: $(curl -sSL -m 60 -o /tmp/file.bin -w "$fmt" "$2")" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          for n in first second; do
-            get "$n nodejs.org" "https://nodejs.org/dist/v22.12.0/node-v22.12.0-darwin-arm64.tar.gz"
-            get "$n cloudflare" "https://speed.cloudflare.com/__down?bytes=50000000"
-            get "$n github release" "https://github.com/cli/cli/releases/download/v2.63.0/gh_2.63.0_macOS_arm64.zip"
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts"
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" "$api?name=qa-probe-output&per_page=20" > /tmp/list.json
+          id=$(jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id' /tmp/list.json)
+          size=$(jq --argjson id "$id" '.artifacts[] | select(.id == $id) | .size_in_bytes' /tmp/list.json)
+          link() { curl -sS -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer $GH_TOKEN" "$api/$id/zip"; }
+          echo "QA probe artifact $id, $size bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          url=$(link)
+          s=$(date +%s)
+          part=$(( (size + 7) / 8 ))
+          for i in 0 1 2 3 4 5 6 7; do
+            from=$(( i * part ))
+            to=$(( from + part - 1 ))
+            [ "$to" -ge "$size" ] && to=$(( size - 1 ))
+            curl -sS -m 200 -r "$from-$to" -o "/tmp/part$i" "$url" &
           done
+          wait
+          cat /tmp/part0 /tmp/part1 /tmp/part2 /tmp/part3 /tmp/part4 /tmp/part5 /tmp/part6 /tmp/part7 > /tmp/eight.zip
+          echo "QA probe eight connections: $(( $(date +%s) - s ))s, $(stat -f %z /tmp/eight.zip) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          url=$(link)
+          s=$(date +%s)
+          curl -sS -m 200 -o /tmp/one.zip "$url"
+          echo "QA probe one connection: $(( $(date +%s) - s ))s, $(stat -f %z /tmp/one.zip) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          cmp /tmp/eight.zip /tmp/one.zip && echo "QA probe files match" | tee -a "$GITHUB_STEP_SUMMARY"
