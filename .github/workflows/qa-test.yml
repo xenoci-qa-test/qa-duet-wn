@@ -7,10 +7,14 @@ jobs:
     timeout-minutes: 5
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        n: [1, 2, 3, 4, 5, 6]
     steps:
       - run: |
-          echo "QA app ${{ matrix.n }} started $(date -u +%H:%M:%S) on $(sysctl -n machdep.cpu.brand_string), load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-parallel"
+          mkdir -p "$dir"
+          echo "QA app ${{ matrix.n }} started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-${{ matrix.n }}"
           sleep 20
           echo "QA app ${{ matrix.n }} finished $(date -u +%H:%M:%S)"
