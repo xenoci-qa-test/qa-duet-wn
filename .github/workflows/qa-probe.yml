@@ -4,18 +4,17 @@ on:
 jobs:
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     strategy:
       fail-fast: false
       matrix:
-        leg: [one, two, three, four]
+        leg: [one, two]
     steps:
       - run: |
-          echo "QA probe ${{ matrix.leg }} $(sysctl -n machdep.cpu.brand_string), load $(sysctl -n vm.loadavg), up $(uptime | sed 's/.*up //; s/,.*//')" | tee -a "$GITHUB_STEP_SUMMARY"
-          for n in first second; do
-            s=$(date +%s)
-            xcrun simctl bootstatus "iPhone 17" -b > /tmp/boot.txt
-            echo "QA probe ${{ matrix.leg }} $n boot $(( $(date +%s) - s ))s, load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
-            xcrun simctl shutdown "iPhone 17"
+          for n in 1 2 3 4; do
+            echo "QA probe ${{ matrix.leg }} check $n at $(date -u +%T): load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
+            top -l 2 -n 6 -o cpu -stats command,cpu > /tmp/top.txt
+            grep 'CPU usage' /tmp/top.txt | tail -1 | sed 's/^/QA probe total: /' | tee -a "$GITHUB_STEP_SUMMARY"
+            tail -6 /tmp/top.txt | sed 's/^/QA probe busy: /' | tee -a "$GITHUB_STEP_SUMMARY"
+            sleep 15
           done
-          echo "QA probe ${{ matrix.leg }} last command $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
