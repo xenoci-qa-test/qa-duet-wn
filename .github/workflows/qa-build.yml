@@ -4,59 +4,61 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
-    steps:
+    timeout-minutes: 12
+    env:
+      OPTIONS: ""
+    steps: &steps
       - run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/desk/App
-          cd /tmp/desk
-          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Text("Hello").frame(width: 320, height: 200) } }\n}\n' > App/Main.swift
+          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          mkdir -p /tmp/macro/App
+          cd /tmp/macro
+          cat > App/Main.swift <<'EOF'
+          import SwiftUI
+          import CasePaths
+          @CasePathable enum Screen { case home, detail(Int) }
+          @main struct Main: App {
+            let screen = Screen.detail(3)
+            var body: some Scene { WindowGroup { Text(screen.is(\.detail) ? "Detail" : "Home") } }
+          }
+          EOF
           cat > project.yml <<'EOF'
-          name: Desk
+          name: Macro
           options:
             bundleIdPrefix: com.example
           settings:
             GENERATE_INFOPLIST_FILE: YES
-            CODE_SIGN_IDENTITY: "-"
-            CODE_SIGN_STYLE: Manual
-            MARKETING_VERSION: "1.0"
-            CURRENT_PROJECT_VERSION: "1"
+          packages:
+            CasePaths:
+              url: https://github.com/pointfreeco/swift-case-paths
+              from: "1.5.0"
+            SwiftLintPlugins:
+              url: https://github.com/SimplyDanny/SwiftLintPlugins
+              from: "0.57.0"
           targets:
-            Desk:
+            Macro:
               type: application
-              platform: macOS
-              deploymentTarget: "14.0"
+              platform: iOS
+              deploymentTarget: "17.0"
               sources: [App]
+              dependencies:
+                - package: CasePaths
+              buildToolPlugins:
+                - plugin: SwiftLintBuildToolPlugin
+                  package: SwiftLintPlugins
           EOF
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          step() {
-            name="$1"; shift
-            SECONDS=0
-            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; tail -12 /tmp/step.log | cut -c1-300; exit 1; }
-            echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          step "universal release build" xcodebuild build -project Desk.xcodeproj -scheme Desk -configuration Release -destination 'generic/platform=macOS' -derivedDataPath /tmp/derived ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64'
-          app=/tmp/derived/Build/Products/Release/Desk.app
-          echo "QA app chips in the app: $(lipo -archs "$app/Contents/MacOS/Desk")"
-          step "signature check" codesign --verify --deep --strict --verbose=2 "$app"
-          mkdir -p /tmp/stage
-          cp -R "$app" /tmp/stage/
-          ln -s /Applications /tmp/stage/Applications
-          good=0
-          for i in 1 2 3 4 5; do
-            SECONDS=0
-            if hdiutil create -volname "Desk $i" -srcfolder /tmp/stage -ov -format UDZO "/tmp/Desk-$i.dmg" > /tmp/dmg.log 2>&1; then
-              good=$(( good + 1 ))
-              echo "QA app DMG $i: ok, ${SECONDS}s, $(du -k "/tmp/Desk-$i.dmg" | cut -f1) KB"
-            else
-              echo "QA app DMG $i: failed after ${SECONDS}s, $(tail -1 /tmp/dmg.log | cut -c1-200)"
-            fi
-          done
-          echo "QA app DMG files made: $good of 5" | tee -a "$GITHUB_STEP_SUMMARY"
-          step "DMG check" hdiutil verify /tmp/Desk-1.dmg
-          step "PKG file" pkgbuild --component "$app" --install-location /Applications /tmp/Desk.pkg
-          mount=$(hdiutil attach -nobrowse -readonly /tmp/Desk-1.dmg | grep -oE '/Volumes/.*' | head -1)
-          echo "QA app opened the DMG: $(ls "$mount" | paste -sd' ' -)"
-          hdiutil detach "$mount" > /dev/null
-          echo "QA app notarytool: $(xcrun --find notarytool > /dev/null 2>&1 && echo available || echo missing)"
-          [ "$good" = 5 ]
+          SECONDS=0
+          xcodebuild -resolvePackageDependencies -project Macro.xcodeproj -scheme Macro -derivedDataPath /tmp/derived > /tmp/resolve.log 2>&1 || { tail -15 /tmp/resolve.log; exit 1; }
+          echo "QA $GITHUB_JOB packages: ${SECONDS}s"
+          SECONDS=0
+          code=0
+          xcodebuild build -project Macro.xcodeproj -scheme Macro -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/derived CODE_SIGNING_ALLOWED=NO $OPTIONS > /tmp/build.log 2>&1 || code=$?
+          echo "QA $GITHUB_JOB build: ${SECONDS}s, code $code, options '${OPTIONS:-none}'" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E 'error:|warning: .*(macro|plugin)' /tmp/build.log | sort -u | cut -c1-300 | head -8 || true
+          exit $code
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 12
+    env:
+      OPTIONS: "-skipMacroValidation -skipPackagePluginValidation"
+    steps: *steps
