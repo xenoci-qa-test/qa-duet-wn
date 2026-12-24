@@ -4,26 +4,35 @@ on:
 jobs:
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4]
+    timeout-minutes: 6
     steps:
       - run: |
-          echo "QA probe image=$ImageVersion chip=$(sysctl -n machdep.cpu.brand_string | tr ' ' '_')"
-          one() { printf 'QA tool %s=%s\n' "$1" "$(shift; "$@" 2>&1 | head -1 | tr -s ' ' | cut -c1-60)"; }
-          for tool in yarn pnpm corepack node npm pod fastlane swiftlint swiftformat xcbeautify xcodes tuist mint carthage java cargo aws cmake ninja jq gh git ruby bundle python3 go gradle; do
-            if command -v "$tool" > /dev/null; then
-              case "$tool" in
-                fastlane) one fastlane sh -c "fastlane --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -1" ;;
-                java) one java java -version ;;
-                carthage|tuist|swiftlint|xcodes|mint) one "$tool" "$tool" version ;;
-                *) one "$tool" "$tool" --version ;;
-              esac
-            else
-              echo "QA tool $tool=missing"
-            fi
-          done
-          ls -d /Applications/Xcode*.app | sed 's/^/QA xcode /'
-          xcrun simctl list runtimes | grep -E "^(iOS|watchOS|tvOS|visionOS)" | cut -d'(' -f1 | sed 's/^/QA runtime /'
+          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          df -h "$GITHUB_WORKSPACE" | sed 's/^/QA probe work folder: /'
+          df -h "$HOME/Library/Developer/Xcode/DerivedData" | tail -1 | sed 's/^/QA probe DerivedData: /'
+          cat > /tmp/disk.py <<'PY'
+          import os, sys, time
+          path, size_gb, label = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          block = os.urandom(1 << 24)
+          count = size_gb * 64
+          start = time.time()
+          with open(path, "wb") as f:
+              for _ in range(count):
+                  f.write(block)
+              f.flush()
+              os.fsync(f.fileno())
+          spent = time.time() - start
+          mb = count * len(block) / 1e6
+          print("QA probe %s write: %d MB in %.1fs, %d MB/s" % (label, mb, spent, mb / spent))
+          import fcntl
+          start = time.time()
+          with open(path, "rb", buffering=0) as f:
+              fcntl.fcntl(f.fileno(), 48, 1)
+              while f.read(1 << 24):
+                  pass
+          spent = time.time() - start
+          print("QA probe %s read without memory cache: %.1fs, %d MB/s" % (label, spent, mb / spent))
+          os.remove(path)
+          PY
+          python3 /tmp/disk.py "$GITHUB_WORKSPACE/qa-10gb.bin" 10 "work folder" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 /tmp/disk.py "$HOME/Library/Developer/Xcode/DerivedData/qa-2gb.bin" 2 "DerivedData" | tee -a "$GITHUB_STEP_SUMMARY"
