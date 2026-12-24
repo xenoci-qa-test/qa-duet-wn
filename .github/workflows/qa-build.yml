@@ -4,71 +4,85 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        try: [1, 2, 3]
+    timeout-minutes: 15
     steps:
       - name: Look at the image
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(xcodebuild -version | tr '\n' ' ')"
-          if xcrun metal --version > /tmp/before.log 2>&1; then echo "QA app Metal tools at the start: yes"; else echo "QA app Metal tools at the start: no"; fi
-          head -2 /tmp/before.log | cut -c1-200
-      - name: Download the Metal tools only if they are missing
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(python3 --version), $(command -v python3)"
+          python3 -m venv /tmp/py
+      - name: Install MLX and PyTorch
         run: |
-          SECONDS=0
-          code=0
-          if xcrun metal --version > /dev/null 2>&1; then
-            echo "QA app download not needed"
-          else
-            xcodebuild -downloadComponent MetalToolchain > /tmp/download.log 2>&1 || code=$?
-            echo "QA app download and install: code $code, ${SECONDS}s"
-            tr '\r' '\n' < /tmp/download.log | grep -v '^$' | tail -3 | cut -c1-300
-          fi
-          exit "$code"
-      - name: Compile a Metal file for the Mac and the iPhone
-        run: |
-          mkdir -p /tmp/ml && cd /tmp/ml
-          cat > work.metal <<'END'
-          #include <metal_stdlib>
-          using namespace metal;
-          kernel void work(device float *data [[buffer(0)]], uint i [[thread_position_in_grid]]) {
-              data[i] = data[i] * 2.0f + 1.0f;
-          }
-          END
-          for sdk in macosx iphoneos iphonesimulator; do
+          for name in mlx torch; do
             SECONDS=0
             code=0
-            xcrun -sdk "$sdk" metal work.metal -o "$sdk.metallib" > /tmp/metal.log 2>&1 || code=$?
-            echo "QA app Metal file for $sdk: code $code, ${SECONDS}s, $(stat -f %z "$sdk.metallib" 2> /dev/null || echo 0) bytes"
-            if [ "$code" != 0 ]; then head -5 /tmp/metal.log | cut -c1-300; fi
+            /tmp/py/bin/python -m pip install --quiet --disable-pip-version-check numpy "$name" > /tmp/pip.log 2>&1 || code=$?
+            echo "QA app install $name: code $code, ${SECONDS}s, $(du -sm /tmp/py | cut -f1) MB in total"
+            if [ "$code" != 0 ]; then tail -3 /tmp/pip.log | cut -c1-300; fi
           done
-          [ -s macosx.metallib ] && [ -s iphoneos.metallib ] && [ -s iphonesimulator.metallib ]
-      - name: Run the compiled file on the GPU
+      - name: Use MLX on the GPU and the CPU
+        id: mlx
+        continue-on-error: true
         run: |
-          cd /tmp/ml
-          cat > main.swift <<'END'
-          import Foundation
-          import Metal
+          cat > /tmp/try_mlx.py <<'END'
+          import time
+          import mlx.core as mx
 
-          let gpu = MTLCreateSystemDefaultDevice()!
-          let library = try gpu.makeLibrary(URL: URL(fileURLWithPath: "/tmp/ml/macosx.metallib"))
-          let state = try gpu.makeComputePipelineState(function: library.makeFunction(name: "work")!)
-          let buffer = gpu.makeBuffer(length: 16, options: .storageModeShared)!
-          let data = buffer.contents().bindMemory(to: Float.self, capacity: 4)
-          for i in 0..<4 { data[i] = Float(i) }
-          let commands = gpu.makeCommandQueue()!.makeCommandBuffer()!
-          let encoder = commands.makeComputeCommandEncoder()!
-          encoder.setComputePipelineState(state)
-          encoder.setBuffer(buffer, offset: 0, index: 0)
-          encoder.dispatchThreads(MTLSize(width: 4, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 4, height: 1, depth: 1))
-          encoder.endEncoding()
-          commands.commit()
-          commands.waitUntilCompleted()
-          let answer = (0..<4).map { data[$0] }
-          print("QA app GPU answer: \(answer), expected [1.0, 3.0, 5.0, 7.0]")
-          exit(answer == [1, 3, 5, 7] ? 0 : 1)
+          print("QA app MLX", mx.__version__, "default device:", mx.default_device())
+          for name, device in (("GPU", mx.gpu), ("CPU", mx.cpu)):
+              with mx.stream(device):
+                  a = mx.random.normal((3000, 3000), key=mx.random.key(1))
+                  mx.eval(a @ a)
+                  start = time.time()
+                  total = 0.0
+                  for _ in range(5):
+                      total = mx.mean(mx.abs(a @ a))
+                      mx.eval(total)
+                  print(f"QA app MLX {name}: {(time.time() - start) * 1000:.0f} ms, answer {total.item():.3f}")
+
+          import mlx.nn as nn
+          import mlx.optimizers as optim
+
+          x = mx.random.normal((512, 8), key=mx.random.key(2))
+          y = mx.sum(x, axis=1, keepdims=True)
+          model = nn.Sequential(nn.Linear(8, 64), nn.ReLU(), nn.Linear(64, 1))
+          step = nn.value_and_grad(model, lambda m, a, b: mx.mean((m(a) - b) ** 2))
+          optimizer = optim.Adam(learning_rate=0.01)
+          first = None
+          start = time.time()
+          for _ in range(300):
+              loss, grads = step(model, x, y)
+              optimizer.update(model, grads)
+              mx.eval(loss, model.parameters(), optimizer.state)
+              first = first if first is not None else loss.item()
+          print(f"QA app MLX training: loss {first:.2f} to {loss.item():.4f}, {(time.time() - start) * 1000:.0f} ms")
+          assert loss.item() < first / 10
           END
-          swiftc main.swift -o run
-          ./run
+          /tmp/py/bin/python -u /tmp/try_mlx.py
+      - name: Use PyTorch on the GPU and the CPU
+        id: torch
+        continue-on-error: true
+        run: |
+          cat > /tmp/try_torch.py <<'END'
+          import time
+          import torch
+
+          print("QA app PyTorch", torch.__version__, "GPU ready:", torch.backends.mps.is_available())
+          print(f"QA app PyTorch GPU memory limit: {torch.mps.recommended_max_memory() / 1048576:.0f} MB")
+          torch.manual_seed(1)
+          source = torch.randn(3000, 3000)
+          for name in ("mps", "cpu"):
+              a = source.to(name)
+              (a @ a).abs().mean().item()
+              start = time.time()
+              for _ in range(5):
+                  answer = (a @ a).abs().mean().item()
+              print(f"QA app PyTorch {name}: {(time.time() - start) * 1000:.0f} ms, answer {answer:.3f}")
+          big = torch.ones(1024, 1024, 1024, dtype=torch.float32, device="mps")
+          print(f"QA app PyTorch 4 GB on the GPU: {big[0, 0, :4].tolist()}")
+          END
+          /tmp/py/bin/python -u /tmp/try_torch.py
+      - name: Say how it went
+        if: always()
+        run: |
+          echo "QA app MLX ${{ steps.mlx.outcome }}, PyTorch ${{ steps.torch.outcome }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "${{ steps.mlx.outcome }}" = success ] && [ "${{ steps.torch.outcome }}" = success ]
