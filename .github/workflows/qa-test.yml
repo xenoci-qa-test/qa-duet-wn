@@ -8,41 +8,26 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          start=$(date +%s)
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS"))] | sort_by(.key | split("-") | .[1:] | map(tonumber)) | reverse | [.[].value[] | select(.name | startswith("iPhone"))][0].udid')
-          (
-            s=$(date +%s)
-            xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1
-            echo "QA app simulator boot: $(( $(date +%s) - s ))s" > /tmp/boot.time
-          ) &
+          xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1 &
           boot=$!
           mkdir -p /tmp/ui/App /tmp/ui/UITests
           cd /tmp/ui
           cat > App/Main.swift <<'EOF'
           import SwiftUI
           @main struct Main: App {
-            @State private var count = 0
             var body: some Scene {
-              WindowGroup {
-                VStack(spacing: 20) {
-                  Text("Count \(count)").font(.largeTitle).accessibilityIdentifier("count")
-                  Button("Add") { count += 1 }.buttonStyle(.borderedProminent)
-                }
-              }
+              WindowGroup { Text("Ready").accessibilityIdentifier("ready") }
             }
           }
           EOF
-          cat > UITests/CountTests.swift <<'EOF'
+          cat > UITests/ReadyTests.swift <<'EOF'
           import XCTest
-          final class CountTests: XCTestCase {
-            @MainActor func testCount() {
+          final class ReadyTests: XCTestCase {
+            @MainActor func testReady() {
               let app = XCUIApplication()
-              let begin = Date()
               app.launch()
-              XCTAssertTrue(app.staticTexts["count"].waitForExistence(timeout: 60))
-              print("QA app launch to first screen: \(String(format: "%.1f", Date().timeIntervalSince(begin)))s")
-              for _ in 1...3 { app.buttons["Add"].tap() }
-              XCTAssertEqual(app.staticTexts["count"].label, "Count 3")
+              XCTAssertTrue(app.staticTexts["ready"].waitForExistence(timeout: 60))
             }
           }
           EOF
@@ -76,18 +61,18 @@ jobs:
                 targets: [ShotsUITests]
           EOF
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          step() {
-            name="$1"; shift
-            s=$(date +%s)
-            xcodebuild "$@" -project Shots.xcodeproj -scheme Shots -destination "platform=iOS Simulator,id=$id" -derivedDataPath /tmp/derived > /tmp/step.log 2>&1 || { grep -E 'error|failed' /tmp/step.log | tail -15; exit 1; }
-            echo "QA app $name: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-            grep -E 'QA app launch|testCount.*passed' /tmp/step.log | sort -u | head -3 || true
-          }
-          step "build while the simulator boots" build-for-testing
-          s=$(date +%s)
+          common=(-project Shots.xcodeproj -scheme Shots -destination "platform=iOS Simulator,id=$id" -derivedDataPath /tmp/derived)
+          xcodebuild build-for-testing "${common[@]}" > /tmp/build.log 2>&1 || { tail -15 /tmp/build.log; exit 1; }
           wait "$boot" || { tail -10 /tmp/boot.log; exit 1; }
-          cat /tmp/boot.time
-          echo "QA app extra wait for the boot: $(( $(date +%s) - s ))s"
-          step "first test" test-without-building
-          step "second test" test-without-building
-          echo "QA app everything: $(( $(date +%s) - start ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          timed() {
+            name="$1"; shift
+            SECONDS=0
+            code=0
+            NSUnbufferedIO=YES xcodebuild test-without-building "${common[@]}" "$@" 2>&1 | while IFS= read -r line; do printf '%s\t%s\n' "$SECONDS" "$line"; done > /tmp/timed.log || code=$?
+            echo "QA app $name: ${SECONDS}s, exit code $code, load $(sysctl -n vm.loadavg)" | tee -a "$GITHUB_STEP_SUMMARY"
+            awk -F'\t' 'NR>1 && $1-last>=5 {printf "QA app pause %ss at %ss, before: %s | after: %s\n", $1-last, last, substr(text,1,110), substr($2,1,110)} {last=$1; if ($2 != "") text=$2}' /tmp/timed.log
+            grep -E 'testReady.*passed' /tmp/timed.log | sed 's/^/QA app at second /' || true
+          }
+          timed "default test"
+          top -l 2 -n 8 -o cpu -stats command,cpu | tail -8 | sed 's/^/QA app busy: /'
+          timed "parallel testing off" -parallel-testing-enabled NO
