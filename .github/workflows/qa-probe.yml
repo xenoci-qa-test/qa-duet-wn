@@ -2,36 +2,25 @@ name: qa-probe
 on:
   workflow_dispatch:
 permissions:
-  actions: read
-  contents: read
+  actions: write
 jobs:
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 6
     env:
       GH_TOKEN: ${{ github.token }}
+      RUN_ID: "51565647583"
     steps:
       - run: |
-          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts"
-          curl -sS -H "Authorization: Bearer $GH_TOKEN" "$api?name=qa-probe-output&per_page=20" > /tmp/list.json
-          id=$(jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id' /tmp/list.json)
-          size=$(jq --argjson id "$id" '.artifacts[] | select(.id == $id) | .size_in_bytes' /tmp/list.json)
-          link() { curl -sS -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer $GH_TOKEN" "$api/$id/zip"; }
-          echo "QA probe artifact $id, $size bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-          url=$(link)
-          s=$(date +%s)
-          part=$(( (size + 7) / 8 ))
-          for i in 0 1 2 3 4 5 6 7; do
-            from=$(( i * part ))
-            to=$(( from + part - 1 ))
-            [ "$to" -ge "$size" ] && to=$(( size - 1 ))
-            curl -sS -m 200 -r "$from-$to" -o "/tmp/part$i" "$url" &
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          call() { curl -sS -H "Authorization: Bearer $GH_TOKEN" "$@"; }
+          echo "QA probe asks for rerun at $(date -u +%H:%M:%S), answer $(call -o /tmp/answer.json -w '%{http_code}' -X POST "$api/rerun-failed-jobs")" | tee -a "$GITHUB_STEP_SUMMARY"
+          cat /tmp/answer.json
+          for i in $(seq 1 15); do
+            sleep 10
+            call "$api" > /tmp/run.json
+            state=$(jq -r '"attempt \(.run_attempt), \(.status), \(.conclusion)"' /tmp/run.json)
+            echo "QA probe after $(( i * 10 ))s: $state"
+            if [ "$(jq -r '.run_attempt' /tmp/run.json)" -ge 2 ] && [ "$(jq -r '.status' /tmp/run.json)" = "completed" ]; then break; fi
           done
-          wait
-          cat /tmp/part0 /tmp/part1 /tmp/part2 /tmp/part3 /tmp/part4 /tmp/part5 /tmp/part6 /tmp/part7 > /tmp/eight.zip
-          echo "QA probe eight connections: $(( $(date +%s) - s ))s, $(stat -f %z /tmp/eight.zip) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-          url=$(link)
-          s=$(date +%s)
-          curl -sS -m 200 -o /tmp/one.zip "$url"
-          echo "QA probe one connection: $(( $(date +%s) - s ))s, $(stat -f %z /tmp/one.zip) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-          cmp /tmp/eight.zip /tmp/one.zip && echo "QA probe files match" | tee -a "$GITHUB_STEP_SUMMARY"
+          call "$api/jobs?filter=all" | jq -r '.jobs[] | "QA probe job \(.name), attempt \(.run_attempt), \(.conclusion), \(.started_at) to \(.completed_at), runner \(.runner_name)"' | tee -a "$GITHUB_STEP_SUMMARY"
