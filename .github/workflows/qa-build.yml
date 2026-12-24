@@ -8,23 +8,25 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          scratch="$HOME/.xenoci-disk/home/swiftpm-scratch"
-          touch /tmp/job-start
-          count() {
-            all=$(find -L "$1" -name '*.o' 2>/dev/null | wc -l | tr -d ' ')
-            new=$(find -L "$1" -name '*.o' -newer /tmp/job-start 2>/dev/null | wc -l | tr -d ' ')
-            echo "$new of $all object files made in this job"
-          }
+          derived="$HOME/Library/Developer/Xcode/DerivedData"
           mkdir -p /tmp/move-one/Small/Sources/Small
           cd /tmp/move-one/Small
           printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Small", products: [.library(name: "Small", targets: ["Small"])], dependencies: [.package(url: "https://github.com/apple/swift-collections.git", exact: "1.1.4")], targets: [.target(name: "Small", dependencies: [.product(name: "Collections", package: "swift-collections")])])\n' > Package.swift
           printf 'import Collections\npublic let queue = Deque([1, 2, 3])\n' > Sources/Small/Small.swift
-          s=$(date +%s)
-          swift build > /tmp/build.log 2>&1 || { tail -25 /tmp/build.log; exit 1; }
-          echo "QA app swift build, same folder as before: $(( $(date +%s) - s ))s, $(count .build)" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA app xcodebuild folders from earlier runs: $(ls "$HOME/Library/Developer/Xcode/DerivedData" | grep -c '^Small-' || true)"
-          s=$(date +%s)
-          xcodebuild build -scheme Small -destination 'platform=macOS' > /tmp/xcode.log 2>&1 || { tail -15 /tmp/xcode.log; xcodebuild -list; exit 1; }
-          echo "QA app xcodebuild with the default folder: $(( $(date +%s) - s ))s, $(count "$HOME/Library/Developer/Xcode/DerivedData")" | tee -a "$GITHUB_STEP_SUMMARY"
-          rm -rf "$scratch/a77209babe035619" "$scratch/23ccd5c1f7f918be"
-          echo "QA app copies left: $(ls "$scratch" 2>/dev/null | wc -l | tr -d ' ')"
+          echo "QA app xcodebuild folders from the last run: $(ls "$derived" | grep -c '^Small-' || true)"
+          build() {
+            touch /tmp/mark
+            sleep 1
+            s=$(date +%s)
+            xcodebuild build -scheme Small -destination 'platform=macOS' > /tmp/xcode.log 2>&1 || { tail -15 /tmp/xcode.log; exit 1; }
+            t=$(( $(date +%s) - s ))
+            all=$(find -L "$derived" -name '*.o' | wc -l | tr -d ' ')
+            new=$(find -L "$derived" -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ')
+            echo "QA app $1: ${t}s, $new of $all object files made" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          build "xcodebuild with the last run's results"
+          printf 'import Collections\npublic let queue = Deque([1, 2, 3, 4])\n' > Sources/Small/Small.swift
+          build "xcodebuild after changing one line"
+          build "xcodebuild with no change"
+          rm -rf "$derived"/Small-* "$HOME/.xenoci-disk/home/swiftpm-scratch"/*
+          echo "QA app saved disk after cleanup: $(du -sm "$HOME/.xenoci-disk/home" | cut -f1) MB"
