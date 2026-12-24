@@ -6,71 +6,139 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 12
     steps:
-      - name: Write a small shop package with one hidden thread mistake
+      - name: Make an app that writes down what reaches it
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(swift --version 2> /dev/null | head -1 | cut -c1-80)"
-          mkdir -p "$GITHUB_WORKSPACE/Shop/Sources/Shop" "$GITHUB_WORKSPACE/Shop/Tests/ShopTests"
-          cd "$GITHUB_WORKSPACE/Shop"
-          cat > Package.swift <<'END'
-          // swift-tools-version: 5.9
-          import PackageDescription
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no)"
+          mkdir -p /tmp/bell/Bell.app && cd /tmp/bell
+          cat > App.swift <<'END'
+          import CoreLocation
+          import SwiftUI
+          import UserNotifications
 
-          let package = Package(
-              name: "Shop",
-              targets: [
-                  .target(name: "Shop"),
-                  .testTarget(name: "ShopTests", dependencies: ["Shop"]),
-              ]
-          )
-          END
-          cat > Sources/Shop/Cart.swift <<'END'
-          import Foundation
-
-          public final class Cart: @unchecked Sendable {
-              private let lock = NSLock()
-              private var safeCount = 0
-              private var riskyCount = 0
-              public init() {}
-
-              public func addSafely() {
-                  lock.lock()
-                  safeCount += 1
-                  lock.unlock()
-              }
-
-              public func addWithoutLock() {
-                  riskyCount += 1
-              }
-
-              public var total: Int { safeCount + riskyCount }
+          func note(_ text: String) {
+              let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+              try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+              let file = folder.appendingPathComponent("log.txt")
+              let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+              try? (old + text + "\n").write(to: file, atomically: true, encoding: .utf8)
           }
-          END
-          cat > Tests/ShopTests/CartTests.swift <<'END'
-          import Foundation
-          import XCTest
-          @testable import Shop
 
-          final class CartTests: XCTestCase {
-              func testAddSafely() {
-                  let cart = Cart()
-                  DispatchQueue.concurrentPerform(iterations: 1000) { _ in cart.addSafely() }
-                  XCTAssertEqual(cart.total, 1000)
+          final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, CLLocationManagerDelegate {
+              let places = CLLocationManager()
+
+              func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+                  note("started")
+                  let center = UNUserNotificationCenter.current()
+                  center.delegate = self
+                  center.requestAuthorization(options: [.alert, .sound, .provisional]) { ok, error in
+                      DispatchQueue.main.async { note("notifications allowed: \(ok) \(error?.localizedDescription ?? "")") }
+                  }
+                  places.delegate = self
+                  places.startUpdatingLocation()
+                  return true
               }
 
-              func testAddWithoutLock() {
-                  let cart = Cart()
-                  DispatchQueue.concurrentPerform(iterations: 1000) { _ in cart.addWithoutLock() }
-                  XCTAssertGreaterThan(cart.total, 0)
+              func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+                  note("push: \(notification.request.content.title)")
+                  done([.banner, .list])
+              }
+
+              func locationManager(_ manager: CLLocationManager, didUpdateLocations found: [CLLocation]) {
+                  if let place = found.last { note(String(format: "place: %.2f, %.2f", place.coordinate.latitude, place.coordinate.longitude)) }
+              }
+
+              func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+                  note("place error: \(error.localizedDescription)")
               }
           }
+
+          @main
+          struct BellApp: App {
+              @UIApplicationDelegateAdaptor(Delegate.self) var delegate
+              @State private var turn = 0.0
+              var body: some Scene {
+                  WindowGroup {
+                      Text("Bell").font(.largeTitle).rotationEffect(.degrees(turn))
+                          .onAppear { withAnimation(.linear(duration: 2).repeatForever(autoreverses: false)) { turn = 360 } }
+                          .onOpenURL { note("link: \($0.absoluteString)") }
+                  }
+              }
+          }
           END
-      - name: Run the tests without the checker
+          xcrun -sdk iphonesimulator swiftc -swift-version 5 -parse-as-library -target arm64-apple-ios17.0-simulator App.swift -o Bell.app/Bell
+          cat > Bell.app/Info.plist <<'END'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>Bell</string>
+          <key>CFBundleIdentifier</key><string>com.example.qa.bell</string>
+          <key>CFBundleName</key><string>Bell</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleShortVersionString</key><string>1.0</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>MinimumOSVersion</key><string>17.0</string>
+          <key>UILaunchScreen</key><dict/>
+          <key>NSLocationWhenInUseUsageDescription</key><string>Shows where the bell is</string>
+          <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>qabell</string></array></dict></array>
+          </dict></plist>
+          END
+          plutil -lint Bell.app/Info.plist
+      - name: Send a push, a place and a link to the app
         run: |
-          cd "$GITHUB_WORKSPACE/Shop"
-          SECONDS=0
-          swift test > /tmp/plain.log 2>&1 || { tail -5 /tmp/plain.log | cut -c1-300; exit 1; }
-          echo "QA app without the checker: pass, ${SECONDS}s"
-      - name: Run the tests with the thread checker
+          cd /tmp/bell
+          app=com.example.qa.bell
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          echo "DEVICE=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl install "$id" Bell.app
+          xcrun simctl privacy "$id" grant location "$app"
+          xcrun simctl location "$id" set 37.57,126.98
+          xcrun simctl launch "$id" "$app" > /dev/null
+          log="$(xcrun simctl get_app_container "$id" "$app" data)/Documents/log.txt"
+          : > /tmp/missing.txt
+          expect() {
+            for n in $(seq 1 40); do
+              if grep -q "$2" "$log" 2> /dev/null; then echo "QA app $1: arrived after about $((n / 2))s"; return 0; fi
+              sleep 0.5
+            done
+            echo "QA app $1: did not arrive in 20s"
+            echo "$1" >> /tmp/missing.txt
+          }
+          expect "start" "^started"
+          expect "notification permission" "^notifications allowed: true"
+          expect "place" "^place: 37.57, 126.98"
+          echo '{"aps":{"alert":{"title":"Dinner is ready","body":"Come down"}}}' > push.json
+          xcrun simctl push "$id" "$app" push.json
+          expect "push" "^push: Dinner is ready"
+          xcrun simctl openurl "$id" "qabell://menu/7"
+          expect "link" "^link: qabell://menu/7"
+          echo "QA app everything the app wrote down:"
+          sort "$log" | uniq -c | head -12
+          xcrun simctl io "$id" screenshot /tmp/bell/end.png > /dev/null 2>&1
+      - name: Record a five second video
         run: |
-          cd "$GITHUB_WORKSPACE/Shop"
-          swift test --sanitize=thread
+          set -m
+          cd /tmp/bell
+          xcrun simctl terminate "$DEVICE" com.example.qa.bell || true
+          xcrun simctl launch "$DEVICE" com.example.qa.bell > /dev/null
+          xcrun simctl io "$DEVICE" recordVideo --codec=h264 --force bell.mp4 > video.log 2>&1 &
+          recorder=$!
+          sleep 6
+          kill -INT "$recorder"
+          code=0
+          wait "$recorder" || code=$?
+          echo "QA app video: code $code, $(($(stat -f %z bell.mp4 2> /dev/null || echo 0) / 1024)) KB"
+          avmediainfo bell.mp4 2> /dev/null | grep -iE 'duration|dimensions|frame rate' | head -4 || true
+          [ -s bell.mp4 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bell
+          path: |
+            /tmp/bell/bell.mp4
+            /tmp/bell/end.png
+          retention-days: 3
+      - name: Say what did not arrive
+        run: |
+          echo "QA app missing: $(tr '\n' ' ' < /tmp/missing.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ ! -s /tmp/missing.txt ]
