@@ -4,38 +4,15 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     steps:
       - run: |
-          disk="$HOME/.xenoci-disk"
-          cat > /tmp/read.py <<'PY'
-          import os, sys, time
-          from concurrent.futures import ThreadPoolExecutor
-          root, workers, label = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-          start = time.time()
-          paths = []
-          for folder, _, names in os.walk(root):
-              for name in names:
-                  path = os.path.join(folder, name)
-                  if not os.path.islink(path) and os.path.isfile(path):
-                      paths.append(path)
-          print("QA app %s: listed %d files in %.1fs" % (label, len(paths), time.time() - start))
-          def read(path):
-              size = 0
-              try:
-                  with open(path, "rb") as f:
-                      while True:
-                          data = f.read(1 << 20)
-                          if not data:
-                              return size
-                          size += len(data)
-              except OSError:
-                  return size
-          start = time.time()
-          with ThreadPoolExecutor(workers) as pool:
-              total = sum(pool.map(read, paths))
-          spent = max(time.time() - start, 0.001)
-          print("QA app %s: %d MB in %.1fs, %d MB/s" % (label, total / 1e6, spent, total / 1e6 / spent))
-          PY
-          python3 /tmp/read.py "$disk" 16 "saved disk, first read, 16 at once" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 /tmp/read.py "$disk" 16 "saved disk, second read, 16 at once" | tee -a "$GITHUB_STEP_SUMMARY"
+          cas="$HOME/Library/Developer/Xcode/DerivedData/qa-cas"
+          rm -rf "$cas"
+          git clone --quiet --depth 1 https://github.com/ReactiveX/RxSwift.git /tmp/rx
+          cd /tmp/rx
+          s=$(date +%s)
+          xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES > /tmp/build.log 2>&1 || { grep "error:" /tmp/build.log | sort -u | head; exit 1; }
+          echo "QA app filled the cache in $(( $(date +%s) - s ))s, $(du -sm "$cas" | cut -f1) MB in $(find "$cas" -type f | wc -l | tr -d ' ') files" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app what else is on the disk:"
+          du -m -d 3 "$HOME/Library/Developer/Xcode/DerivedData/" 2>/dev/null | sort -rn | head -12 || true
