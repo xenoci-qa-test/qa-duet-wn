@@ -4,44 +4,20 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    container: node:22
     steps:
-      - run: |
-          mkdir -p /tmp/qa/Sources/Cart /tmp/qa/Tests/CartTests
-          cd /tmp/qa
-          cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(name: "Cart", platforms: [.iOS(.v16)], products: [.library(name: "Cart", targets: ["Cart"])], targets: [.target(name: "Cart"), .testTarget(name: "CartTests", dependencies: ["Cart"])])
-          EOF
-          echo 'public func item(_ list: [String], at index: Int) -> String { list[index] }' > Sources/Cart/Cart.swift
-          cat > Tests/CartTests/CartTests.swift <<'EOF'
-          import XCTest
-          @testable import Cart
-          final class CartTests: XCTestCase {
-            func testFirstItem() { XCTAssertEqual(item(["apple"], at: 0), "apple") }
-            func testMissingItemCrashes() { XCTAssertEqual(item(["apple"], at: 3), "pear") }
-          }
-          EOF
-          echo "QA app simulator test crashes on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
-          xcodebuild test -scheme Cart -destination "platform=iOS Simulator,name=iPhone 17"
+      - run: node --version
   tool:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v999
+      - run: echo "QA tool should not get here"
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
     steps:
       - run: |
-          mkdir -p /tmp/qa/Tests/HangTests
-          cd /tmp/qa
-          cat > Package.swift <<'EOF'
-          // swift-tools-version:5.9
-          import PackageDescription
-          let package = Package(name: "Hang", targets: [.testTarget(name: "HangTests")])
-          EOF
-          cat > Tests/HangTests/HangTests.swift <<'EOF'
-          import XCTest
-          final class HangTests: XCTestCase {
-            func testNeverFinishes() { Thread.sleep(forTimeInterval: 600) }
-          }
-          EOF
-          echo "QA tool test hangs on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
-          swift test
+          echo "QA probe runs a Linux command on purpose"
+          apt-get install -y jq
