@@ -8,11 +8,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        leg: [one, two, three, four]
+        leg: [leave, shutdown]
     steps:
       - run: |
-          echo "QA probe ${{ matrix.leg }} runtimes: $(xcrun simctl list runtimes | grep -o 'iOS [0-9.]* ' | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          id=$(xcrun simctl create qa-phone com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0)
           s=$(date +%s)
-          xcrun simctl bootstatus "$id" -b
-          echo "QA probe ${{ matrix.leg }} iOS 27.0 booted in $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          xcrun simctl bootstatus "iPhone 17" -b > /tmp/boot.txt
+          echo "QA probe ${{ matrix.leg }} iPhone 17 booted in $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.leg }}" = shutdown ]; then
+            s=$(date +%s)
+            xcrun simctl shutdown all
+            echo "QA probe shutdown took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "QA probe ${{ matrix.leg }} last command $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
