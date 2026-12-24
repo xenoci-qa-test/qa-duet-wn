@@ -1,36 +1,22 @@
 name: qa-probe
 on:
   workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
 jobs:
-  app:
+  probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 6
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - run: |
-          mkdir -p /tmp/out
-          head -c 300000000 /dev/urandom > /tmp/out/app.bin
-          shasum /tmp/out/app.bin | cut -c1-40 | sed 's/^/QA app sha /' | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA app upload start $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: qa-probe-output
-          path: /tmp/out/app.bin
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
-      - run: |
-          echo "QA app upload end $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
-  tool:
-    needs: app
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 6
-    steps:
-      - run: |
-          echo "QA tool download start $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/download-artifact@v4
-        with:
-          name: qa-probe-output
-          path: /tmp/in
-      - run: |
-          echo "QA tool download end $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
-          shasum /tmp/in/app.bin | cut -c1-40 | sed 's/^/QA tool sha /' | tee -a "$GITHUB_STEP_SUMMARY"
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts"
+          id=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" "$api?name=qa-probe-output&per_page=20" | jq '[.artifacts[] | select(.expired == false)][0].id')
+          echo "QA probe artifact $id" | tee -a "$GITHUB_STEP_SUMMARY"
+          fmt='%{http_code} %{size_download} bytes in %{time_total}s, %{speed_download} B/s'
+          for n in first second; do
+            echo "QA probe $n proxy: $(curl -sSL -m 240 -o /tmp/a.zip -w "$fmt" -H "Authorization: Bearer $GH_TOKEN" "$api/$id/zip")" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "QA probe $n direct: $(curl -sSL -m 240 --noproxy '*' -o /tmp/b.zip -w "$fmt" -H "Authorization: Bearer $GH_TOKEN" "$api/$id/zip")" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
