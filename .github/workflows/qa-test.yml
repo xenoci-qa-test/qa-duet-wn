@@ -5,16 +5,28 @@ jobs:
   app:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        n: [1, 2, 3, 4]
     steps:
       - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-serial"
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-chain"
           mkdir -p "$dir"
-          echo "QA app ${{ matrix.n }} started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-${{ matrix.n }}"
-          sleep 15
-          echo "QA app ${{ matrix.n }} finished $(date -u +%H:%M:%S)"
+          echo "QA app started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-app"
+  tool:
+    needs: app
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-chain"
+          mkdir -p "$dir"
+          echo "QA tool started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID-tool"
+  probe:
+    needs: tool
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-chain"
+          mkdir -p "$dir"
+          echo "QA probe started $(date -u +%H:%M:%S), sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
