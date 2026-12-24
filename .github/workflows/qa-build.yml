@@ -6,41 +6,48 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 30
     steps:
-      - name: Prepare Rust
-        run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app at start: rustup $(command -v rustup || echo none), cargo $(command -v cargo || echo none), xcodegen $(command -v xcodegen || echo none)"
-          SECONDS=0
-          export RUSTUP_HOME=/tmp/rustup CARGO_HOME=/tmp/cargo
-          curl -fsSL --max-time 60 -o /tmp/rustup.sh https://sh.rustup.rs
-          sh /tmp/rustup.sh -y --no-modify-path --profile minimal -t aarch64-apple-ios-sim -t aarch64-apple-ios > /tmp/rust.log 2>&1 || { tail -10 /tmp/rust.log; exit 1; }
-          { echo "RUSTUP_HOME=$RUSTUP_HOME"; echo "CARGO_HOME=$CARGO_HOME"; } >> "$GITHUB_ENV"
-          echo /tmp/cargo/bin >> "$GITHUB_PATH"
-          echo "QA app Rust $(/tmp/cargo/bin/rustc --version | cut -d' ' -f2) install: ${SECONDS}s"
       - name: Make the project
         run: |
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          echo "QA app Rust $(rustc --version | cut -d' ' -f2), targets: $(rustup target list --installed | paste -sd' ' -)"
+          echo "QA app network settings in the shell: $(env | grep -iE '^(http|https|all|no)_proxy=' | cut -d= -f1 | paste -sd' ' -)"
+          for site in https://static.rust-lang.org/dist/channel-rust-stable.toml.sha256 https://github.com https://registry.npmjs.org/left-pad; do
+            with=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site" 2>/dev/null || true)
+            without=$(env -i HOME="$HOME" PATH=/usr/bin:/bin curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$site" 2> /tmp/direct.log || true)
+            echo "QA app ${site#https://}: normal $with, empty environment $without $(head -1 /tmp/direct.log | cut -c1-160)"
+          done
           cd /tmp
-          SECONDS=0
           npx --yes create-tauri-app@latest hello --template vanilla --manager npm --identifier com.example.qa.tauri --yes > /tmp/create.log 2>&1 || { tail -15 /tmp/create.log; exit 1; }
           cd hello
           npm install --no-audit --no-fund > /tmp/npm.log 2>&1 || { tail -10 /tmp/npm.log; exit 1; }
-          npx tauri ios init --ci > /tmp/init.log 2>&1 || { tail -20 /tmp/init.log | cut -c1-300; exit 1; }
-          echo "QA app project ready: ${SECONDS}s"
       - name: Build for the simulator
         run: |
           cd /tmp/hello
-          for round in first second; do
+          build() {
             SECONDS=0
             code=0
             npx tauri ios build --debug --target aarch64-sim --ci > /tmp/build.log 2>&1 || code=$?
-            echo "QA app $round build: code $code, ${SECONDS}s, crates $(grep -c '^ *Compiling' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$code" = 0 ] || { grep -iE 'error' /tmp/build.log | sort -u | head -10 | cut -c1-400; tail -8 /tmp/build.log | cut -c1-300; exit 1; }
-          done
-          echo "QA app Rust results folder: $(du -sm src-tauri/target | cut -f1) MB"
+            echo "QA app $1: code $code, ${SECONDS}s, crates $(grep -c '^ *Compiling' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$code" = 0 ] || grep -iE 'download|Error.*failed|error:|error\[' /tmp/build.log | sort -u | head -8 | cut -c1-900
+            return "$code"
+          }
+          SECONDS=0
+          npx tauri ios init --ci > /tmp/init.log 2>&1 || { tail -20 /tmp/init.log | cut -c1-300; exit 1; }
+          echo "QA app Tauri init: ${SECONDS}s, targets now: $(rustup target list --installed | paste -sd' ' -)"
+          SECONDS=0
+          rustup target add aarch64-apple-ios-sim aarch64-apple-ios > /tmp/target.log 2>&1 || { tail -5 /tmp/target.log | cut -c1-600; exit 1; }
+          echo "QA app targets added in the shell: ${SECONDS}s"
+          if ! build "build after adding the targets"; then
+            SECONDS=0
+            cargo fetch --manifest-path src-tauri/Cargo.toml > /tmp/fetch.log 2>&1 || { tail -5 /tmp/fetch.log | cut -c1-400; exit 1; }
+            echo "QA app crates fetched in the shell: ${SECONDS}s"
+            build "build after fetching the crates"
+          fi
+          build "second build, nothing changed"
       - name: Open the app
         run: |
           cd /tmp/hello
-          app=$(find src-tauri/gen/apple -name '*.app' -type d -not -path '*/Index*' | head -1)
+          app=$(find src-tauri/gen/apple -name '*.app' -type d | head -1)
           [ -n "$app" ] || { echo "QA app no .app found"; find src-tauri/gen/apple/build -maxdepth 3 | head -20; exit 1; }
           bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
           name=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
@@ -56,3 +63,4 @@ jobs:
             echo "QA app on iOS 27.2: stopped" | tee -a "$GITHUB_STEP_SUMMARY"
             xcrun simctl spawn "$id" log show --last 30s --style compact --predicate "process == \"$name\" AND messageType >= 16" 2>/dev/null | tail -5 | cut -c1-400
           fi
+          rm -rf "$HOME/Library/Developer/Xcode/DerivedData"/hello-* || true
