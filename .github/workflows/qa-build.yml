@@ -15,6 +15,7 @@ jobs:
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
           derived="$HOME/Library/Developer/Xcode/DerivedData"
           echo "QA app carried over: CocoaPods cache $(du -smL "$HOME/Library/Caches/CocoaPods" 2>/dev/null | cut -f1) MB, Hello build folders $(ls "$derived" 2>/dev/null | grep -c '^Hello-' || true)"
+          ls "$HOME/Library/Caches" | sort > /tmp/caches-before
           step() {
             name="$1"; shift
             SECONDS=0
@@ -27,11 +28,17 @@ jobs:
           step "npm install" npm install --no-audit --no-fund
           cd ios
           step "pod install" pod install
-          grep -cE '^Installing ' /tmp/step.log | sed 's/^/QA app pods installed: /' || true
-          grep -iE 'download' /tmp/step.log | cut -c1-200 | head -8 | sed 's/^/QA app pod log: /' || true
+          echo "QA app cache misses: $(grep -c 'Cache miss' /tmp/step.log || true)"
+          ls "$HOME/Library/Caches" | sort > /tmp/caches-after
+          comm -13 /tmp/caches-before /tmp/caches-after | while read -r name; do
+            echo "QA app new cache folder: $name, $(du -smL "$HOME/Library/Caches/$name" | cut -f1) MB, real place $(cd "$HOME/Library/Caches/$name" 2>/dev/null && pwd -P)"
+          done
           touch /tmp/mark
           sleep 1
-          step "simulator build" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
-          echo "QA app object files: $(find -L "$derived" -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ') new of $(find -L "$derived" -name '*.o' | wc -l | tr -d ' ')"
-          step "release build, no signing" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
-          echo "QA app release app: $(du -sm "$derived"/Hello-*/Build/Products/Release-iphoneos/Hello.app | cut -f1) MB"
+          step "simulator build with carried results" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+          echo "QA app object files: $(find -L "$derived"/Hello-* -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ') new of $(find -L "$derived"/Hello-* -name '*.o' | wc -l | tr -d ' ')"
+          touch /tmp/mark
+          sleep 1
+          step "release build with carried results" xcodebuild build -workspace Hello.xcworkspace -scheme Hello -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+          echo "QA app object files after release: $(find -L "$derived"/Hello-* -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ') new"
+          rm -rf "$derived"/Hello-* "$HOME/Library/Caches/CocoaPods"/*
