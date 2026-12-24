@@ -10,28 +10,28 @@ jobs:
           git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
           cd /tmp/af/Example
           s=$(date +%s)
-          xcodebuild build -quiet -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO
+          xcodebuild build -quiet -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd -enableThreadSanitizer NO CODE_SIGNING_ALLOWED=NO
           echo "QA app unsigned device build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
           ls -d /tmp/dd/Build/Products/*/*.app
   tool:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
-      - run: |
-          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
-          cd /tmp/af
-          s=$(date +%s)
-          xcodebuild build -quiet -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -derivedDataPath /tmp/dd
-          echo "QA tool suggested simulator build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - id: hidden
+        continue-on-error: true
+        run: |
+          echo "QA tool this step fails on purpose"
+          exit 3
+      - run: echo "QA tool hidden step was ${{ steps.hidden.outcome }}, job goes on" | tee -a "$GITHUB_STEP_SUMMARY"
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - run: |
+          repo=https://github.com/wordpress-mobile/WordPress-iOS.git
           s=$(date +%s)
-          id=$(xcrun simctl create "QA iPhone 15" "iPhone 15")
-          echo "QA probe created iPhone 15: $id, $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          xcrun simctl list devices | grep -B 20 "QA iPhone 15" | grep -E "^--|QA iPhone 15"
+          git clone --quiet --depth 1 "$repo" /tmp/shallow
+          echo "QA probe shallow clone: $(( $(date +%s) - s ))s, $(du -sm /tmp/shallow/.git | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
           s=$(date +%s)
-          xcrun simctl bootstatus "$id" -b
-          echo "QA probe booted iPhone 15: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone --quiet --filter=blob:none "$repo" /tmp/history
+          echo "QA probe clone with history, files on demand: $(( $(date +%s) - s ))s, $(du -sm /tmp/history/.git | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
