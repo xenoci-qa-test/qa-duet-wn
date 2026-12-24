@@ -6,12 +6,10 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     env:
-      IOS: iOS-27-2
+      DEVICES: iPhone 18 Pro,iPhone 17
     steps: &steps
       - run: |
           echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          id=$(xcrun simctl list devices available -j | jq -r --arg ios "$IOS" '[.devices | to_entries[] | select(.key | endswith($ios)) | .value[] | select(.name == "iPhone 17")][0].udid // empty')
-          if [ -z "$id" ]; then echo "QA $GITHUB_JOB no iPhone 17 for $IOS"; xcrun simctl list runtimes; exit 1; fi
           mkdir -p /tmp/ui/App /tmp/ui/UITests
           cd /tmp/ui
           cat > App/Main.swift <<'EOF'
@@ -62,23 +60,26 @@ jobs:
                 targets: [ShotsUITests]
           EOF
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          common=(-project Shots.xcodeproj -scheme Shots -destination "platform=iOS Simulator,id=$id" -derivedDataPath /tmp/derived)
-          xcodebuild build-for-testing "${common[@]}" > /tmp/build.log 2>&1 || { tail -15 /tmp/build.log; exit 1; }
+          xcodebuild build-for-testing -project Shots.xcodeproj -scheme Shots -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/derived > /tmp/build.log 2>&1 || { tail -15 /tmp/build.log; exit 1; }
           load() { sysctl -n vm.loadavg | awk '{print $2}'; }
-          begin=$(date +%s)
-          SECONDS=0
-          xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1 || { tail -10 /tmp/boot.log; exit 1; }
-          echo "QA $GITHUB_JOB $IOS boot: ${SECONDS}s, load $(load), simulator processes $(ps -axo command | grep -c '[C]oreSimulator' || true)"
-          for turn in first second; do
+          IFS=',' read -r -a names <<< "$DEVICES"
+          for name in "${names[@]}"; do
+            id=$(xcrun simctl list devices available -j | jq -r --arg name "$name" '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == $name)][0].udid // empty')
+            if [ -z "$id" ]; then echo "QA $GITHUB_JOB no $name for iOS 27.2"; exit 1; fi
             SECONDS=0
-            before=$(load)
-            xcodebuild test-without-building "${common[@]}" > /tmp/run.log 2>&1 || { grep -E 'error|failed' /tmp/run.log | tail -10; exit 1; }
-            echo "QA $GITHUB_JOB $IOS $turn test: ${SECONDS}s, load $before to $(load), $(grep -oE 'passed \([0-9.]+ seconds' /tmp/run.log | head -1))" | tee -a "$GITHUB_STEP_SUMMARY"
+            xcrun simctl bootstatus "$id" -b > /tmp/boot.log 2>&1 || { tail -10 /tmp/boot.log; exit 1; }
+            echo "QA $GITHUB_JOB $name boot: ${SECONDS}s, load $(load)"
+            for turn in first second; do
+              SECONDS=0
+              before=$(load)
+              xcodebuild test-without-building -project Shots.xcodeproj -scheme Shots -destination "platform=iOS Simulator,id=$id" -derivedDataPath /tmp/derived > /tmp/run.log 2>&1 || { grep -E 'error|failed' /tmp/run.log | tail -10; exit 1; }
+              echo "QA $GITHUB_JOB $name $turn test: ${SECONDS}s, load $before to $(load), $(grep -oE 'passed \([0-9.]+ seconds' /tmp/run.log | head -1))" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+            xcrun simctl shutdown "$id"
           done
-          echo "QA $GITHUB_JOB $IOS boot and both tests: $(( $(date +%s) - begin ))s" | tee -a "$GITHUB_STEP_SUMMARY"
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 15
     env:
-      IOS: iOS-26-5
+      DEVICES: iPhone 17,iPhone 18 Pro
     steps: *steps
