@@ -4,103 +4,73 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
-    env:
-      MAESTRO_CLI_NO_ANALYTICS: '1'
-      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
-      MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
+    timeout-minutes: 12
     steps:
-      - name: Look at the image
+      - name: Write a small shop package with one hidden thread mistake
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), maestro $(command -v maestro > /dev/null && echo yes || echo no), java $(java -version 2>&1 | head -1 | cut -c1-120)"
-      - name: Get Maestro while the simulator starts
-        run: |
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
-          echo "DEVICE=$id" >> "$GITHUB_ENV"
-          SECONDS=0
-          xcrun simctl bootstatus "$id" -b > /dev/null &
-          boot=$!
-          mkdir -p /tmp/maestro && cd /tmp/maestro
-          curl -fsSL --retry 2 -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
-          unzip -q maestro.zip
-          bin=$(find /tmp/maestro -path '*/bin/maestro' -type f | head -1)
-          [ -n "$bin" ] || { echo "QA app no maestro program in the zip"; ls -R | head -20; exit 1; }
-          chmod +x "$bin"
-          dirname "$bin" >> "$GITHUB_PATH"
-          echo "QA app Maestro $("$bin" --version 2> /dev/null | tail -1), $(du -sm maestro.zip | cut -f1) MB, ready in ${SECONDS}s"
-          wait "$boot"
-          echo "QA app simulator also ready: ${SECONDS}s"
-      - name: Make a small app
-        run: |
-          mkdir -p /tmp/hello/Hello.app && cd /tmp/hello
-          cat > App.swift <<'END'
-          import SwiftUI
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(swift --version 2> /dev/null | head -1 | cut -c1-80)"
+          mkdir -p "$GITHUB_WORKSPACE/Shop/Sources/Shop" "$GITHUB_WORKSPACE/Shop/Tests/ShopTests"
+          cd "$GITHUB_WORKSPACE/Shop"
+          cat > Package.swift <<'END'
+          // swift-tools-version: 5.9
+          import PackageDescription
 
-          @main
-          struct HelloApp: App {
-              @State private var count = 0
-              var body: some Scene {
-                  WindowGroup {
-                      VStack(spacing: 24) {
-                          Text("Count \(count)")
-                          Button("Add one") { count += 1 }
-                      }
-                  }
+          let package = Package(
+              name: "Shop",
+              targets: [
+                  .target(name: "Shop"),
+                  .testTarget(name: "ShopTests", dependencies: ["Shop"]),
+              ]
+          )
+          END
+          cat > Sources/Shop/Cart.swift <<'END'
+          import Foundation
+
+          public final class Cart: @unchecked Sendable {
+              private let lock = NSLock()
+              private var safeCount = 0
+              private var riskyCount = 0
+              public init() {}
+
+              public func addSafely() {
+                  lock.lock()
+                  safeCount += 1
+                  lock.unlock()
+              }
+
+              public func addWithoutLock() {
+                  riskyCount += 1
+              }
+
+              public var total: Int { safeCount + riskyCount }
+          }
+          END
+          cat > Tests/ShopTests/CartTests.swift <<'END'
+          import Foundation
+          import XCTest
+          @testable import Shop
+
+          final class CartTests: XCTestCase {
+              func testAddSafely() {
+                  let cart = Cart()
+                  DispatchQueue.concurrentPerform(iterations: 1000) { _ in cart.addSafely() }
+                  XCTAssertEqual(cart.total, 1000)
+              }
+
+              func testAddWithoutLock() {
+                  let cart = Cart()
+                  DispatchQueue.concurrentPerform(iterations: 1000) { _ in cart.addWithoutLock() }
+                  XCTAssertGreaterThan(cart.total, 0)
               }
           }
           END
-          xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator App.swift -o Hello.app/Hello
-          plist=Hello.app/Info.plist
-          plutil -create xml1 "$plist"
-          plutil -insert CFBundleExecutable -string Hello "$plist"
-          plutil -insert CFBundleIdentifier -string com.example.qa.maestro "$plist"
-          plutil -insert CFBundleName -string Hello "$plist"
-          plutil -insert CFBundlePackageType -string APPL "$plist"
-          plutil -insert CFBundleShortVersionString -string 1.0 "$plist"
-          plutil -insert CFBundleVersion -string 1 "$plist"
-          plutil -insert MinimumOSVersion -string 17.0 "$plist"
-          plutil -insert UILaunchScreen -dictionary "$plist"
-          plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":false}' "$plist"
-          mkdir -p flows
-          cat > flows/good.yaml <<'END'
-          appId: com.example.qa.maestro
-          name: Count goes up
-          ---
-          - launchApp
-          - assertVisible: "Count 0"
-          - tapOn: "Add one"
-          - assertVisible: "Count 1"
-          END
-          cat > flows/bad.yaml <<'END'
-          appId: com.example.qa.maestro
-          name: Count jumps to five
-          ---
-          - launchApp
-          - tapOn: "Add one"
-          - assertVisible: "Count 5"
-          END
-          xcrun simctl install "$DEVICE" Hello.app
-      - name: Run one good and one bad screen test
-        timeout-minutes: 7
+      - name: Run the tests without the checker
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/test-results"
-          cd /tmp/hello
+          cd "$GITHUB_WORKSPACE/Shop"
           SECONDS=0
-          code=0
-          maestro --device "$DEVICE" test --format junit --output "$GITHUB_WORKSPACE/test-results/maestro.xml" flows || code=$?
-          echo "code $code, ${SECONDS}s" > /tmp/result.txt
-          exit "$code"
-      - name: Collect the pictures and the result
-        if: always()
+          swift test > /tmp/plain.log 2>&1 || { tail -5 /tmp/plain.log | cut -c1-300; exit 1; }
+          echo "QA app without the checker: pass, ${SECONDS}s"
+      - name: Run the tests with the thread checker
         run: |
-          mkdir -p /tmp/screen-test
-          cp /tmp/result.txt "$GITHUB_WORKSPACE/test-results/maestro.xml" /tmp/screen-test/ 2> /dev/null || true
-          find "$HOME/.maestro/tests" -name '*.png' -exec cp {} /tmp/screen-test/ \; 2> /dev/null || true
-          echo "QA app $(cat /tmp/result.txt 2> /dev/null), files kept: $(ls /tmp/screen-test | wc -l | tr -d ' '), $(du -sk /tmp/screen-test | cut -f1) KB"
-      - name: Upload them
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: screen-test
-          path: /tmp/screen-test
-          retention-days: 3
+          cd "$GITHUB_WORKSPACE/Shop"
+          swift test --sanitize=thread
