@@ -1,0 +1,42 @@
+name: qa-sticky
+on:
+  workflow_dispatch:
+jobs:
+  app:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set -o pipefail
+          d=~/Library/Developer/Xcode/DerivedData
+          mkdir -p "$d"
+          echo "QA app marks before: $(cat "$d/qa-marks.txt" 2>/dev/null | wc -l | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git src
+          cd src
+          s=$(date +%s)
+          xcodebuild build -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "generic/platform=iOS Simulator" -derivedDataPath "$d/qa-alamofire" CODE_SIGNING_ALLOWED=NO | tail -5
+          echo "QA app build took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT" >> "$d/qa-marks.txt"
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          set -o pipefail
+          d=~/Library/Developer/Xcode/DerivedData
+          mkdir -p "$d"
+          echo "QA tool start $(date -u +%T) marks before: $(cat "$d/qa-marks.txt" 2>/dev/null | wc -l | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone --quiet --depth 1 https://github.com/apple/swift-argument-parser.git src
+          cd src
+          s=$(date +%s)
+          swift build --scratch-path "$d/qa-argparser" 2>&1 | tail -5
+          echo "QA tool build took $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT" >> "$d/qa-marks.txt"
+  probe:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "QA probe start $(date -u +%T), this job fails on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'let count: Int = "three"' > bad.swift
+          swiftc bad.swift -o bad
