@@ -8,16 +8,15 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          cache="$HOME/Library/Caches/org.swift.swiftpm"
+          for d in "$cache" "$HOME/Library/Developer/Xcode/DerivedData" "$HOME/.cocoapods" "$HOME/Library/Caches/CocoaPods" "$HOME/.gradle" "$HOME/.npm" "$HOME/Library/Caches/Homebrew"; do
+            if [ -e "$d" ]; then echo "QA app folder ${d#$HOME/}: real place $(cd "$d" && pwd -P), $(du -smL "$d" 2>/dev/null | cut -f1) MB"; else echo "QA app folder ${d#$HOME/}: not there"; fi
+          done
           mkdir -p /tmp/fire/Sources/Fire
           cd /tmp/fire
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Fire", platforms: [.iOS(.v15), .macOS(.v12)], dependencies: [.package(url: "https://github.com/firebase/firebase-ios-sdk.git", from: "11.0.0")], targets: [.target(name: "Fire", dependencies: [.product(name: "FirebaseAnalytics", package: "firebase-ios-sdk"), .product(name: "FirebaseFirestore", package: "firebase-ios-sdk")])])\n' > Package.swift
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Fire", platforms: [.iOS(.v15), .macOS(.v12)], dependencies: [.package(url: "https://github.com/firebase/firebase-ios-sdk.git", exact: "11.15.0")], targets: [.target(name: "Fire", dependencies: [.product(name: "FirebaseAnalytics", package: "firebase-ios-sdk"), .product(name: "FirebaseFirestore", package: "firebase-ios-sdk")])])\n' > Package.swift
           echo 'public let ready = true' > Sources/Fire/Fire.swift
-          resolve() {
-            s=$(date +%s)
-            swift package --cache-path "$1" --scratch-path "$2" resolve > /tmp/resolve.log 2>&1 || { tail -25 /tmp/resolve.log; exit 1; }
-            echo "QA app $3: $(( $(date +%s) - s ))s, cache $(du -sm "$1" | cut -f1) MB, checkouts $(du -sm "$2" | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-          }
-          resolve /tmp/spm-cache /tmp/scratch-one "first resolve, empty cache"
-          grep -E "^(Fetched|Downloaded|Downloading|warning)" /tmp/resolve.log | cut -c1-160 | head -30
-          jq -r '.pins[] | "QA app pin \(.identity) \(.state.version // .state.revision)"' Package.resolved
-          resolve /tmp/spm-cache /tmp/scratch-two "second resolve, filled cache"
+          s=$(date +%s)
+          swift package resolve > /tmp/resolve.log 2>&1 || { tail -25 /tmp/resolve.log; exit 1; }
+          echo "QA app resolve with default settings: $(( $(date +%s) - s ))s, from cache $(grep -c 'from cache' /tmp/resolve.log || true) of $(grep -c '^Fetched' /tmp/resolve.log || true) repos" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app default cache now: $(du -smL "$cache" 2>/dev/null | cut -f1) MB at $(cd "$cache" && pwd -P)"
