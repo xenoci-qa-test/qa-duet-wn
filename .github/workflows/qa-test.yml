@@ -12,7 +12,7 @@ jobs:
           cat > Package.swift <<'EOF'
           // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "Cart", targets: [.target(name: "Cart"), .testTarget(name: "CartTests", dependencies: ["Cart"])])
+          let package = Package(name: "Cart", platforms: [.iOS(.v16)], products: [.library(name: "Cart", targets: ["Cart"])], targets: [.target(name: "Cart"), .testTarget(name: "CartTests", dependencies: ["Cart"])])
           EOF
           echo 'public func item(_ list: [String], at index: Int) -> String { list[index] }' > Sources/Cart/Cart.swift
           cat > Tests/CartTests/CartTests.swift <<'EOF'
@@ -23,26 +23,25 @@ jobs:
             func testMissingItemCrashes() { XCTAssertEqual(item(["apple"], at: 3), "pear") }
           }
           EOF
-          echo "QA app test crashes on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
-          swift test
+          echo "QA app simulator test crashes on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
+          xcodebuild test -scheme Cart -destination "platform=iOS Simulator,name=iPhone 17"
   tool:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     steps:
       - run: |
-          mkdir -p /tmp/qa/Sources/Price /tmp/qa/Tests/PriceTests
+          mkdir -p /tmp/qa/Tests/HangTests
           cd /tmp/qa
           cat > Package.swift <<'EOF'
-          // swift-tools-version:6.0
+          // swift-tools-version:5.9
           import PackageDescription
-          let package = Package(name: "Price", targets: [.target(name: "Price"), .testTarget(name: "PriceTests", dependencies: ["Price"])])
+          let package = Package(name: "Hang", targets: [.testTarget(name: "HangTests")])
           EOF
-          echo 'public func total(_ a: Int, _ b: Int) -> Int { a - b }' > Sources/Price/Price.swift
-          cat > Tests/PriceTests/PriceTests.swift <<'EOF'
-          import Testing
-          @testable import Price
-          @Test func totalAddsBothPrices() { #expect(total(2, 3) == 5) }
-          @Test func totalWithZero() { #expect(total(2, 0) == 2) }
+          cat > Tests/HangTests/HangTests.swift <<'EOF'
+          import XCTest
+          final class HangTests: XCTestCase {
+            func testNeverFinishes() { Thread.sleep(forTimeInterval: 600) }
+          }
           EOF
-          echo "QA tool test fails on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA tool test hangs on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
           swift test
