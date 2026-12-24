@@ -4,22 +4,21 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.2"
       - run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), gradle $(command -v gradle > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
-          cd /tmp/af/Example
-          s=$(date +%s)
-          xcodebuild archive -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -archivePath /tmp/qa.xcarchive -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf-with-dsym > /tmp/out.log 2>&1 || { grep -E "error:" /tmp/out.log | sort -u | head; tail -5 /tmp/out.log; exit 1; }
-          echo "QA app archive: $(( $(date +%s) - s ))s, $(du -sm /tmp/qa.xcarchive | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-          find /tmp/qa.xcarchive -maxdepth 4 \( -name "*.app" -o -name "*.dSYM" \) -print | sed 's/^/QA app contains /'
-          app=$(find /tmp/qa.xcarchive/Products -name "*.app" -maxdepth 3 | head -1)
-          echo "QA app built with Xcode $(/usr/libexec/PlistBuddy -c 'Print DTXcode' "$app/Info.plist"), SDK $(/usr/libexec/PlistBuddy -c 'Print DTSDKName' "$app/Info.plist")"
-          echo "QA app architectures: $(lipo -archs "$app/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")")"
-          codesign -dv "$app" 2>&1 | head -3 || true
-          s=$(date +%s)
-          mkdir -p /tmp/Payload
-          cp -R "$app" /tmp/Payload/
-          (cd /tmp && zip -qry qa-unsigned.ipa Payload)
-          echo "QA app unsigned ipa: $(( $(stat -f %z /tmp/qa-unsigned.ipa) / 1024 )) KB in $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app asked for 26.2, got: $(xcodebuild -version | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app selected path: $(xcode-select -p), DEVELOPER_DIR=${DEVELOPER_DIR:-not set}, MD_APPLE_SDK_ROOT=${MD_APPLE_SDK_ROOT:-not set}"
+          echo "QA app folder really is: $(readlink -f /Applications/Xcode_26.2.app || true)"
+          echo "QA app iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+      - run: |
+          missing=""
+          for tool in yarn pnpm corepack node npm pod fastlane swiftlint swiftformat xcbeautify xcpretty xcodes tuist mint carthage java cargo aws cmake ninja jq gh git ruby bundle python3 go gradle wget gpg 7z; do
+            command -v "$tool" > /dev/null || missing="$missing $tool"
+          done
+          echo "QA app tools missing on this Mac:$missing" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -ld /Applications/Xcode_26*.app | sed -E 's/^.*(\/Applications)/QA app link \1/'
+          xcrun simctl list runtimes | grep "^iOS" | sed 's/^/QA app runtime /'
