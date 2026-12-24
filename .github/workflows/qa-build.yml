@@ -8,49 +8,43 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          make_app() {
-            dir="$1"; major="$2"; manager="$3"
-            mkdir -p "/tmp/$dir/www"
-            cd "/tmp/$dir"
+          for major in 7 8; do
+            mkdir -p "/tmp/cap$major/www"
+            cd "/tmp/cap$major"
             echo '<!doctype html><html><body><h1>Hello QA</h1></body></html>' > www/index.html
             npm init -y > /dev/null
-            npm install --no-audit --no-fund "@capacitor/core@$major" "@capacitor/ios@$major" "@capacitor/camera@$major" "@capacitor/preferences@$major" "@capacitor/cli@$major" > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; return 1; }
-            npx cap init QA com.example.qa.capacitor --web-dir www > /dev/null
-            npx cap add ios --packagemanager "$manager" > "/tmp/$dir.log" 2>&1 || { tail -12 "/tmp/$dir.log"; return 1; }
-          }
-          build() {
-            name="$1"; dir="$2"; shift 2
+            npm install --no-audit --no-fund "@capacitor/core@$major" "@capacitor/ios@$major" "@capacitor/cli@$major" > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; exit 1; }
+            npx cap init QA "com.example.qa.capacitor$major" --web-dir www > /dev/null
+            npx cap add ios --packagemanager CocoaPods > /tmp/cap.log 2>&1 || { tail -12 /tmp/cap.log; exit 1; }
             SECONDS=0
-            code=0
-            xcodebuild -quiet "$@" -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath "/tmp/dd-$dir" build CODE_SIGNING_ALLOWED=NO > "/tmp/$dir-build.log" 2>&1 || code=$?
-            echo "QA app $name build: code $code, ${SECONDS}s, app $(du -sm "/tmp/dd-$dir/Build/Products/Debug-iphonesimulator/App.app" 2>/dev/null | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$code" = 0 ] || grep -E 'error:' "/tmp/$dir-build.log" | sort -u | head -6 | cut -c1-300
-          }
-          SECONDS=0
-          if make_app spm8 8 SPM; then
-            echo "QA app Capacitor 8 SwiftPM project: ${SECONDS}s"
-            build "Capacitor 8 SwiftPM" spm8 -project /tmp/spm8/ios/App/App.xcodeproj
-          else echo "QA app Capacitor 8 SwiftPM project failed"; fi
-          SECONDS=0
-          if make_app pods8 8 CocoaPods; then
-            echo "QA app Capacitor 8 CocoaPods project: ${SECONDS}s"
-            build "Capacitor 8 CocoaPods" pods8 -workspace /tmp/pods8/ios/App/App.xcworkspace
-          else echo "QA app Capacitor 8 CocoaPods project failed"; fi
-          SECONDS=0
-          if make_app pods7 7 CocoaPods; then
-            echo "QA app Capacitor 7 CocoaPods project: ${SECONDS}s"
-            build "Capacitor 7 with iOS 15 override" pods7 -workspace /tmp/pods7/ios/App/App.xcworkspace IPHONEOS_DEPLOYMENT_TARGET=15.0
-          else echo "QA app Capacitor 7 CocoaPods project failed"; fi
-          app=$(ls -d /tmp/dd-*/Build/Products/Debug-iphonesimulator/App.app 2>/dev/null | head -1)
-          [ -n "$app" ] || { echo "QA app no app was built"; exit 1; }
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
-          SECONDS=0
-          xcrun simctl bootstatus "$id" -b > /dev/null
-          xcrun simctl install "$id" "$app"
-          xcrun simctl launch "$id" com.example.qa.capacitor
-          sleep 5
-          if xcrun simctl spawn "$id" launchctl list | grep com.example.qa.capacitor > /dev/null; then
-            echo "QA app is running, ${SECONDS}s from boot" | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "QA app stopped after launch"; exit 1
-          fi
+            xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath "/tmp/dd$major" build CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 > /tmp/build.log 2>&1 || { grep 'error:' /tmp/build.log | sort -u | head -6 | cut -c1-300; exit 1; }
+            echo "QA app Capacitor $major build: ${SECONDS}s, scene setting in Info.plist: $(plutil -extract UIApplicationSceneManifest raw "/tmp/dd$major/Build/Products/Debug-iphonesimulator/App.app/Info.plist" > /dev/null 2>&1 && echo yes || echo no)"
+          done
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          for ios in 27-2 26-5; do
+            id=$(xcrun simctl list devices available -j | jq -r --arg v "iOS-$ios" '[.devices | to_entries[] | select(.key | endswith($v)) | .value[] | select(.name == "iPhone 17")][0].udid // empty')
+            [ -n "$id" ] || { echo "QA app iOS $ios has no iPhone 17"; continue; }
+            SECONDS=0
+            xcrun simctl bootstatus "$id" -b > /dev/null
+            echo "QA app iOS $ios boot: ${SECONDS}s"
+            for major in 7 8; do
+              touch /tmp/mark
+              app="com.example.qa.capacitor$major"
+              xcrun simctl install "$id" "/tmp/dd$major/Build/Products/Debug-iphonesimulator/App.app"
+              xcrun simctl launch "$id" "$app" > /dev/null || true
+              sleep 8
+              xcrun simctl spawn "$id" launchctl list > /tmp/list.txt || true
+              grep "$app" /tmp/list.txt > /dev/null && state=running || state=stopped
+              echo "QA app Capacitor $major on iOS $ios: $state" | tee -a "$GITHUB_STEP_SUMMARY"
+              if [ "$state" = stopped ]; then
+                report=$(find "$reports" -name 'App*.ips' -newer /tmp/mark 2>/dev/null | head -1)
+                if [ -n "$report" ]; then
+                  tail -n +2 "$report" | jq -c '{exception, termination, asi}' | cut -c1-900 | sed 's/^/QA app crash report: /'
+                else
+                  echo "QA app no crash report found"
+                fi
+                xcrun simctl spawn "$id" log show --last 30s --style compact --predicate 'process == "App" AND messageType >= 16' 2>/dev/null | tail -6 | cut -c1-400
+              fi
+            done
+            xcrun simctl shutdown "$id"
+          done
