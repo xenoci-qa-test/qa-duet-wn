@@ -4,85 +4,107 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
-      - name: Look at the image
+      - name: Look at the image and write the test programs
         run: |
-          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(python3 --version), $(command -v python3)"
-          python3 -m venv /tmp/py
-      - name: Install MLX and PyTorch
-        run: |
-          for name in mlx torch; do
-            SECONDS=0
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), macOS $(sw_vers -productVersion)"
+          mkdir -p /tmp/san && cd /tmp/san
+          cat > memory.c <<'END'
+          #include <stdio.h>
+          #include <stdlib.h>
+          int main(int argc, char **argv) {
+              int *data = malloc(16 * sizeof(int));
+              data[3] = argc;
+              if (argc > 1) { free(data); }
+              printf("value %d\n", data[3]);
+              if (argc == 1) { free(data); }
+              return 0;
+          }
+          END
+          cat > threads.c <<'END'
+          #include <pthread.h>
+          #include <stdio.h>
+          static int count = 0;
+          static int locked = 0;
+          static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+          static void *work(void *arg) {
+              for (int i = 0; i < 10000; i++) {
+                  if (locked) pthread_mutex_lock(&lock);
+                  count++;
+                  if (locked) pthread_mutex_unlock(&lock);
+              }
+              return NULL;
+          }
+          int main(int argc, char **argv) {
+              locked = argc == 1;
+              pthread_t a, b;
+              pthread_create(&a, NULL, work, NULL);
+              pthread_create(&b, NULL, work, NULL);
+              pthread_join(a, NULL);
+              pthread_join(b, NULL);
+              printf("count %d\n", count);
+              return 0;
+          }
+          END
+          cat > number.c <<'END'
+          #include <limits.h>
+          #include <stdio.h>
+          int main(int argc, char **argv) {
+              int value = argc > 1 ? INT_MAX : 5;
+              value += argc;
+              printf("number %d\n", value);
+              return 0;
+          }
+          END
+          cat > check.sh <<'END'
+          # check.sh <place> <kind> <words to find> <program>
+          place=$1; kind=$2; words=$3; shift 3
+          for run in clean bad; do
+            extra=()
+            [ "$run" = bad ] && extra=(bad)
+            start=$(date +%s)
             code=0
-            /tmp/py/bin/python -m pip install --quiet --disable-pip-version-check numpy "$name" > /tmp/pip.log 2>&1 || code=$?
-            echo "QA app install $name: code $code, ${SECONDS}s, $(du -sm /tmp/py | cut -f1) MB in total"
-            if [ "$code" != 0 ]; then tail -3 /tmp/pip.log | cut -c1-300; fi
+            perl -e 'alarm 40; exec @ARGV' "$@" ${extra[@]+"${extra[@]}"} > /tmp/san/run.log 2>&1 || code=$?
+            took=$(($(date +%s) - start))
+            found=no
+            grep -q "$words" /tmp/san/run.log && found=yes
+            answer=WRONG
+            [ "$run" = clean ] && [ "$code" = 0 ] && [ "$found" = no ] && answer=right
+            [ "$run" = bad ] && [ "$code" != 0 ] && [ "$found" = yes ] && answer=right
+            echo "QA app $place, $kind, $run program: $answer (code $code, report $found, ${took}s)"
+            if [ "$answer" = WRONG ]; then head -4 /tmp/san/run.log | cut -c1-250; echo "$place $kind $run" >> /tmp/san/wrong.txt; fi
           done
-      - name: Use MLX on the GPU and the CPU
-        id: mlx
-        continue-on-error: true
-        run: |
-          cat > /tmp/try_mlx.py <<'END'
-          import time
-          import mlx.core as mx
-
-          print("QA app MLX", mx.__version__, "default device:", mx.default_device())
-          for name, device in (("GPU", mx.gpu), ("CPU", mx.cpu)):
-              with mx.stream(device):
-                  a = mx.random.normal((3000, 3000), key=mx.random.key(1))
-                  mx.eval(a @ a)
-                  start = time.time()
-                  total = 0.0
-                  for _ in range(5):
-                      total = mx.mean(mx.abs(a @ a))
-                      mx.eval(total)
-                  print(f"QA app MLX {name}: {(time.time() - start) * 1000:.0f} ms, answer {total.item():.3f}")
-
-          import mlx.nn as nn
-          import mlx.optimizers as optim
-
-          x = mx.random.normal((512, 8), key=mx.random.key(2))
-          y = mx.sum(x, axis=1, keepdims=True)
-          model = nn.Sequential(nn.Linear(8, 64), nn.ReLU(), nn.Linear(64, 1))
-          step = nn.value_and_grad(model, lambda m, a, b: mx.mean((m(a) - b) ** 2))
-          optimizer = optim.Adam(learning_rate=0.01)
-          first = None
-          start = time.time()
-          for _ in range(300):
-              loss, grads = step(model, x, y)
-              optimizer.update(model, grads)
-              mx.eval(loss, model.parameters(), optimizer.state)
-              first = first if first is not None else loss.item()
-          print(f"QA app MLX training: loss {first:.2f} to {loss.item():.4f}, {(time.time() - start) * 1000:.0f} ms")
-          assert loss.item() < first / 10
           END
-          /tmp/py/bin/python -u /tmp/try_mlx.py
-      - name: Use PyTorch on the GPU and the CPU
-        id: torch
-        continue-on-error: true
+          : > wrong.txt
+      - name: Find memory, thread and number mistakes on the Mac with two Xcodes
         run: |
-          cat > /tmp/try_torch.py <<'END'
-          import time
-          import torch
-
-          print("QA app PyTorch", torch.__version__, "GPU ready:", torch.backends.mps.is_available())
-          print(f"QA app PyTorch GPU memory limit: {torch.mps.recommended_max_memory() / 1048576:.0f} MB")
-          torch.manual_seed(1)
-          source = torch.randn(3000, 3000)
-          for name in ("mps", "cpu"):
-              a = source.to(name)
-              (a @ a).abs().mean().item()
-              start = time.time()
-              for _ in range(5):
-                  answer = (a @ a).abs().mean().item()
-              print(f"QA app PyTorch {name}: {(time.time() - start) * 1000:.0f} ms, answer {answer:.3f}")
-          big = torch.ones(1024, 1024, 1024, dtype=torch.float32, device="mps")
-          print(f"QA app PyTorch 4 GB on the GPU: {big[0, 0, :4].tolist()}")
-          END
-          /tmp/py/bin/python -u /tmp/try_torch.py
+          cd /tmp/san
+          for app in "$(xcode-select -p)" /Applications/Xcode_26.6.app/Contents/Developer; do
+            if [ ! -d "$app" ]; then echo "QA app missing: $app"; continue; fi
+            export DEVELOPER_DIR=$app
+            name="Mac, Xcode $(xcodebuild -version | head -1 | cut -d' ' -f2)"
+            xcrun -sdk macosx clang -g -fsanitize=address memory.c -o mac-memory
+            xcrun -sdk macosx clang -g -fsanitize=thread threads.c -o mac-threads
+            xcrun -sdk macosx clang -g -fsanitize=undefined -fno-sanitize-recover=all number.c -o mac-number
+            bash check.sh "$name" address "heap-use-after-free" ./mac-memory
+            bash check.sh "$name" thread "data race" ./mac-threads
+            bash check.sh "$name" undefined "signed integer overflow" ./mac-number
+          done
+      - name: Do the same in the iPhone simulator
+        run: |
+          cd /tmp/san
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          xcrun simctl bootstatus "$id" -b > /dev/null
+          build() { xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -g "$@"; }
+          build -fsanitize=address memory.c -o sim-memory
+          build -fsanitize=thread threads.c -o sim-threads
+          build -fsanitize=undefined -fno-sanitize-recover=all number.c -o sim-number
+          bash check.sh "iPhone 27.2" address "heap-use-after-free" xcrun simctl spawn "$id" /tmp/san/sim-memory
+          bash check.sh "iPhone 27.2" thread "data race" xcrun simctl spawn "$id" /tmp/san/sim-threads
+          bash check.sh "iPhone 27.2" undefined "signed integer overflow" xcrun simctl spawn "$id" /tmp/san/sim-number
       - name: Say how it went
         if: always()
         run: |
-          echo "QA app MLX ${{ steps.mlx.outcome }}, PyTorch ${{ steps.torch.outcome }}" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "${{ steps.mlx.outcome }}" = success ] && [ "${{ steps.torch.outcome }}" = success ]
+          echo "QA app wrong answers: $(wc -l < /tmp/san/wrong.txt | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ ! -s /tmp/san/wrong.txt ]
