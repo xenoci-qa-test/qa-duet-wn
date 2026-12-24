@@ -7,33 +7,21 @@ jobs:
     timeout-minutes: 8
     steps:
       - run: |
-          mkdir -p /tmp/res/Sources/Res /tmp/res/Tests/ResTests
-          cd /tmp/res
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Res", platforms: [.iOS(.v16)], products: [.library(name: "Res", targets: ["Res"])], targets: [.target(name: "Res"), .testTarget(name: "ResTests", dependencies: ["Res"])])\n' > Package.swift
-          echo 'public func qaPrice(_ count: Int) -> Int { count * 900 }' > Sources/Res/Res.swift
-          cat > Tests/ResTests/ResTests.swift <<'SWIFT'
+          mkdir -p /tmp/zone/Sources/Zone /tmp/zone/Tests/ZoneTests
+          cd /tmp/zone
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Zone", platforms: [.iOS(.v16)], products: [.library(name: "Zone", targets: ["Zone"])], targets: [.target(name: "Zone"), .testTarget(name: "ZoneTests", dependencies: ["Zone"])])\n' > Package.swift
+          echo 'public let ready = true' > Sources/Zone/Zone.swift
+          cat > Tests/ZoneTests/ZoneTests.swift <<'SWIFT'
           import XCTest
-          @testable import Res
-          final class ResTests: XCTestCase {
-            func testOnePasses() { XCTAssertEqual(qaPrice(1), 900) }
-            func testTwoPasses() { XCTAssertEqual(qaPrice(2), 1800) }
-            func testReceiptFails() {
-              let note = XCTAttachment(string: "expected 3000 for three items")
-              note.name = "receipt"
-              note.lifetime = .keepAlways
-              add(note)
-              XCTAssertEqual(qaPrice(3), 3000, "receipt total is wrong")
+          final class ZoneTests: XCTestCase {
+            func testZone() {
+              let hour = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: 0))
+              print("QA app simulator zone \(TimeZone.current.identifier), locale \(Locale.current.identifier), hour at epoch \(hour)")
             }
           }
           SWIFT
-          xcodebuild test -scheme Res -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -derivedDataPath /tmp/dd -resultBundlePath "$RUNNER_TEMP/qa-result.xcresult"
-      - if: always()
-        run: |
-          du -sm "$RUNNER_TEMP/qa-result.xcresult"
-          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/qa-result.xcresult" | head -40
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: qa-test-result
-          path: ${{ runner.temp }}/qa-result.xcresult
-          retention-days: 1
+          echo "QA app Mac setting: $(readlink /etc/localtime), TZ=${TZ:-not set}"
+          run() { xcodebuild test -scheme Zone -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -derivedDataPath /tmp/dd > /tmp/out.log 2>&1 || { tail -30 /tmp/out.log; exit 1; }; grep -o "QA app simulator zone.*" /tmp/out.log | sort -u; }
+          echo "QA app as it is: $(run)" | tee -a "$GITHUB_STEP_SUMMARY"
+          export TEST_RUNNER_TZ=UTC
+          echo "QA app with TEST_RUNNER_TZ=UTC: $(run)" | tee -a "$GITHUB_STEP_SUMMARY"
