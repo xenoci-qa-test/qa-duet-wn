@@ -1,40 +1,36 @@
 name: qa-test
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/qa-test.yml]
   workflow_dispatch:
-concurrency:
-  group: qa-test
-  cancel-in-progress: false
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-moved"
-          mkdir -p "$dir"
-          echo "QA app $GITHUB_EVENT_NAME sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID"
-          sleep 5
-  tool:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-moved"
-          mkdir -p "$dir"
-          echo "QA tool $GITHUB_EVENT_NAME sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID"
-          sleep 5
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    steps:
-      - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-moved"
-          mkdir -p "$dir"
-          echo "QA probe $GITHUB_EVENT_NAME sees marks: $(ls "$dir" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          date -u +%H:%M:%S > "$dir/$GITHUB_RUN_ID"
-          sleep 5
+          mkdir -p /tmp/par/Sources/Par /tmp/par/Tests/ParTests
+          cd /tmp/par
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Par", platforms: [.iOS(.v16)], products: [.library(name: "Par", targets: ["Par"])], targets: [.target(name: "Par"), .testTarget(name: "ParTests", dependencies: ["Par"])])\n' > Package.swift
+          echo 'public let ready = true' > Sources/Par/Par.swift
+          for c in 1 2 3 4 5 6 7 8; do
+            {
+              echo "import XCTest"
+              echo "final class Group${c}Tests: XCTestCase {"
+              for t in 1 2 3 4 5; do echo "  func test$t() { Thread.sleep(forTimeInterval: 1) }"; done
+              echo "}"
+            } > "Tests/ParTests/Group${c}Tests.swift"
+          done
+          echo "QA app $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
+          dest="platform=iOS Simulator,name=iPhone 17,OS=27.2"
+          s=$(date +%s)
+          xcodebuild build-for-testing -scheme Par -destination "$dest" -derivedDataPath /tmp/dd > /tmp/out.log 2>&1 || { tail -30 /tmp/out.log; exit 1; }
+          echo "QA app build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          run() {
+            label="$1"
+            shift
+            s=$(date +%s)
+            xcodebuild test-without-building -scheme Par -destination "$dest" -derivedDataPath /tmp/dd "$@" > /tmp/out.log 2>&1 || { tail -40 /tmp/out.log; exit 1; }
+            echo "QA app $label: $(( $(date +%s) - s ))s, $(grep -cE "passed \(|passed on" /tmp/out.log || true) passed lines, $(sysctl -n vm.swapusage)" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          run "one simulator, first run" -parallel-testing-enabled NO
+          run "one simulator, second run" -parallel-testing-enabled NO
+          run "four simulators" -parallel-testing-enabled YES -parallel-testing-worker-count 4
