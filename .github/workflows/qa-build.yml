@@ -4,77 +4,59 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/apps/App/Assets.xcassets/AccentColor.colorset
-          cd /tmp/apps
-          echo '{"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/Contents.json
-          echo '{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0.2","green":"0.5","blue":"0.9","alpha":"1.0"}}}],"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/AccentColor.colorset/Contents.json
-          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Text("Hello").foregroundStyle(Color("AccentColor")) } }\n}\n' > App/Main.swift
+          mkdir -p /tmp/desk/App
+          cd /tmp/desk
+          printf 'import SwiftUI\n@main struct Main: App {\n  var body: some Scene { WindowGroup { Text("Hello").frame(width: 320, height: 200) } }\n}\n' > App/Main.swift
           cat > project.yml <<'EOF'
-          name: Every
+          name: Desk
           options:
             bundleIdPrefix: com.example
           settings:
             GENERATE_INFOPLIST_FILE: YES
-            CODE_SIGNING_ALLOWED: NO
+            CODE_SIGN_IDENTITY: "-"
+            CODE_SIGN_STYLE: Manual
+            MARKETING_VERSION: "1.0"
+            CURRENT_PROJECT_VERSION: "1"
           targets:
-            PhoneApp:
+            Desk:
               type: application
-              platform: iOS
-              deploymentTarget: "17.0"
+              platform: macOS
+              deploymentTarget: "14.0"
               sources: [App]
-            WatchApp:
-              type: application
-              platform: watchOS
-              deploymentTarget: "10.0"
-              sources: [App]
-              settings:
-                INFOPLIST_KEY_WKApplication: YES
-                INFOPLIST_KEY_WKWatchOnly: YES
           EOF
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          failed=0
-          build() {
+          step() {
+            name="$1"; shift
             SECONDS=0
-            if xcodebuild build -project Every.xcodeproj -target "$1" -sdk "$2" -configuration Release SYMROOT=/tmp/out ASSETCATALOG_COMPILER_APPICON_NAME= > /tmp/build.log 2>&1; then
-              echo "QA app $1 for $2: ok, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-            else
-              failed=1
-              echo "QA app $1 for $2: failed after ${SECONDS}s"
-              grep -E 'error:' /tmp/build.log | sort -u | head -3 | cut -c1-300 | sed "s/^/QA app says /"
-            fi
+            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; tail -12 /tmp/step.log | cut -c1-300; exit 1; }
+            echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
-          build PhoneApp iphoneos
-          build PhoneApp iphonesimulator
-          build WatchApp watchos
-          build WatchApp watchsimulator
-          exit $failed
-  probe:
-    runs-on: xenobox-macos-latest
-    timeout-minutes: 10
-    steps:
-      - run: |
-          echo "QA probe image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          free() { df -m "$HOME" | awk 'NR==2 {print $4}'; }
-          before=$(free)
-          SECONDS=0
-          xcodebuild -downloadPlatform watchOS > /tmp/platform.log 2>&1 &
-          pid=$!
-          while kill -0 "$pid" 2> /dev/null && [ "$SECONDS" -lt 360 ]; do
-            sleep 5
-            if [ $(( SECONDS % 60 )) -lt 5 ]; then echo "QA probe at ${SECONDS}s: $(tr '\r' '\n' < /tmp/platform.log | grep -v '^\s*$' | tail -1 | cut -c1-160)"; fi
+          step "universal release build" xcodebuild build -project Desk.xcodeproj -scheme Desk -configuration Release -destination 'generic/platform=macOS' -derivedDataPath /tmp/derived ONLY_ACTIVE_ARCH=NO ARCHS='arm64 x86_64'
+          app=/tmp/derived/Build/Products/Release/Desk.app
+          echo "QA app chips in the app: $(lipo -archs "$app/Contents/MacOS/Desk")"
+          step "signature check" codesign --verify --deep --strict --verbose=2 "$app"
+          mkdir -p /tmp/stage
+          cp -R "$app" /tmp/stage/
+          ln -s /Applications /tmp/stage/Applications
+          good=0
+          for i in 1 2 3 4 5; do
+            SECONDS=0
+            if hdiutil create -volname "Desk $i" -srcfolder /tmp/stage -ov -format UDZO "/tmp/Desk-$i.dmg" > /tmp/dmg.log 2>&1; then
+              good=$(( good + 1 ))
+              echo "QA app DMG $i: ok, ${SECONDS}s, $(du -k "/tmp/Desk-$i.dmg" | cut -f1) KB"
+            else
+              echo "QA app DMG $i: failed after ${SECONDS}s, $(tail -1 /tmp/dmg.log | cut -c1-200)"
+            fi
           done
-          if kill -0 "$pid" 2> /dev/null; then
-            kill "$pid"
-            echo "QA probe stopped the download after ${SECONDS}s"
-          else
-            code=0
-            wait "$pid" || code=$?
-            echo "QA probe download finished in ${SECONDS}s with code $code" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-          tr '\r' '\n' < /tmp/platform.log | grep -v '^\s*$' | tail -4 | cut -c1-200 | sed 's/^/QA probe says /'
-          echo "QA probe space used: $(( before - $(free) )) MB"
-          echo "QA probe simulator systems now: $(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable) | .name] | join(", ")')"
+          echo "QA app DMG files made: $good of 5" | tee -a "$GITHUB_STEP_SUMMARY"
+          step "DMG check" hdiutil verify /tmp/Desk-1.dmg
+          step "PKG file" pkgbuild --component "$app" --install-location /Applications /tmp/Desk.pkg
+          mount=$(hdiutil attach -nobrowse -readonly /tmp/Desk-1.dmg | grep -oE '/Volumes/.*' | head -1)
+          echo "QA app opened the DMG: $(ls "$mount" | paste -sd' ' -)"
+          hdiutil detach "$mount" > /dev/null
+          echo "QA app notarytool: $(xcrun --find notarytool > /dev/null 2>&1 && echo available || echo missing)"
+          [ "$good" = 5 ]
