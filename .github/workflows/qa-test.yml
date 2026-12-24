@@ -8,30 +8,54 @@ jobs:
     steps:
       - run: |
           git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
-          cd /tmp/af/Example
+          cd /tmp/af
+          echo "QA app sanitizer settings in the project:"
+          grep -rnE "SANITIZER|sanitize|enableThreadSanitizer" --include=project.pbxproj --include="*.xcscheme" --include="*.xcconfig" . | cut -c1-200 | head -20 || true
+          cd Example
           s=$(date +%s)
-          xcodebuild build -quiet -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd -enableThreadSanitizer NO CODE_SIGNING_ALLOWED=NO
+          xcodebuild build -quiet -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -derivedDataPath /tmp/dd ENABLE_THREAD_SANITIZER=NO CODE_SIGNING_ALLOWED=NO
           echo "QA app unsigned device build: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-          ls -d /tmp/dd/Build/Products/*/*.app
   tool:
     runs-on: xenobox-macos-latest
     timeout-minutes: 5
     steps:
-      - id: hidden
-        continue-on-error: true
-        run: |
-          echo "QA tool this step fails on purpose"
-          exit 3
-      - run: echo "QA tool hidden step was ${{ steps.hidden.outcome }}, job goes on" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: |
+          check() {
+            mkdir -p "$1/qa-times"
+            cd "$1/qa-times"
+            echo "QA tool disk for $2: $(df . | tail -1 | cut -d' ' -f1), $(mount | grep -c hfs) hfs mounts"
+            printf 'out: in ; @cp in out\n' > Makefile
+            stale=0
+            for i in $(seq 1 20); do
+              rm -f in out
+              echo "old $i" > in
+              make -s out
+              echo "new $i" > in
+              make -s out
+              if [ "$(cat out)" != "new $i" ]; then stale=$(( stale + 1 )); fi
+            done
+            echo "QA tool $2: make missed $stale of 20 changes" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          check "$GITHUB_WORKSPACE" "work disk"
+          check /tmp "tmp"
   probe:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
       - run: |
-          repo=https://github.com/wordpress-mobile/WordPress-iOS.git
-          s=$(date +%s)
-          git clone --quiet --depth 1 "$repo" /tmp/shallow
-          echo "QA probe shallow clone: $(( $(date +%s) - s ))s, $(du -sm /tmp/shallow/.git | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-          s=$(date +%s)
-          git clone --quiet --filter=blob:none "$repo" /tmp/history
-          echo "QA probe clone with history, files on demand: $(( $(date +%s) - s ))s, $(du -sm /tmp/history/.git | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          check() {
+            mkdir -p "$1/qa-swift/Sources/qa"
+            cd "$1/qa-swift"
+            printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "qa", targets: [.executableTarget(name: "qa")])\n' > Package.swift
+            echo 'print("start")' > Sources/qa/main.swift
+            swift build -c debug > /tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
+            stale=0
+            for i in 1 2 3 4 5; do
+              echo "print(\"value $i\")" > Sources/qa/main.swift
+              swift build -c debug > /tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
+              if [ "$(.build/debug/qa)" != "value $i" ]; then stale=$(( stale + 1 )); fi
+            done
+            echo "QA probe $2: swift build missed $stale of 5 changes" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          check "$GITHUB_WORKSPACE" "work disk"
+          check /tmp "tmp"
