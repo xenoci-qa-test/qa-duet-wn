@@ -8,23 +8,26 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          home="$HOME/.xenoci-disk/home"
-          scratch="$home/swiftpm-scratch"
-          rm -rf "$scratch/624cef0645cccbcb"
-          echo "QA app after removing the Firebase leftovers: $(du -sm "$home" | cut -f1) MB"
-          echo "QA app swift command: $(command -v swift)"
-          list() { echo "QA app scratch folders $1: $(ls "$scratch" 2>/dev/null | wc -l | tr -d ' '), total $(du -sm "$scratch" 2>/dev/null | cut -f1) MB"; }
-          list "at start"
-          for place in one two; do
-            dir="/tmp/move-$place/Small"
-            mkdir -p "$dir/Sources/Small"
-            cd "$dir"
+          scratch="$HOME/.xenoci-disk/home/swiftpm-scratch"
+          echo "QA app copies from the last run: $(ls "$scratch" 2>/dev/null | wc -l | tr -d ' ')"
+          prepare() {
+            mkdir -p "$1/Sources/Small"
+            cd "$1"
             printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Small", dependencies: [.package(url: "https://github.com/apple/swift-collections.git", exact: "1.1.4")], targets: [.target(name: "Small", dependencies: [.product(name: "Collections", package: "swift-collections")])])\n' > Package.swift
             printf 'import Collections\npublic let queue = Deque([1, 2, 3])\n' > Sources/Small/Small.swift
+          }
+          measure() {
+            name="$1"; shift
             s=$(date +%s)
-            swift build > /tmp/build.log 2>&1 || { tail -25 /tmp/build.log; exit 1; }
-            echo "QA app build in folder $place: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ -e .build ]; then echo "QA app .build in $place: real place $(cd .build && pwd -P)"; else echo "QA app .build in $place: not there"; fi
-            echo "QA app products in $place: $(swift build --show-bin-path)"
-            list "after $place"
-          done
+            "$@" > /tmp/build.log 2>&1 || { tail -25 /tmp/build.log; exit 1; }
+            echo "QA app $name: $(( $(date +%s) - s ))s, compile lines $(grep -cE 'Compiling|SwiftCompile' /tmp/build.log || true), .build at $(cd .build && pwd -P)" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          prepare /tmp/move-one/Small
+          measure "swift build, same folder as last run" swift build
+          measure "swift build again in the same job" swift build
+          prepare /tmp/move-three/Small
+          measure "xcrun swift build, new folder" xcrun swift build
+          prepare /tmp/move-four/Small
+          measure "xcodebuild, new folder" xcodebuild build -scheme Small -destination 'platform=macOS' -derivedDataPath .build
+          rm -rf "$scratch/a77209babe035619" "$scratch/23ccd5c1f7f918be"
+          echo "QA app copies left: $(ls "$scratch" 2>/dev/null | wc -l | tr -d ' ')"
