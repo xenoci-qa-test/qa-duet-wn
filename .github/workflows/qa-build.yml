@@ -4,22 +4,23 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - run: |
-          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
-          cd /tmp/af
+          cas="$HOME/Library/Developer/Xcode/DerivedData/qa-cas"
+          if [ -d "$cas" ]; then echo "QA app cache came with the disk: $(du -sm "$cas" | cut -f1) MB"; else echo "QA app no cache on the disk yet"; fi | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone --quiet --depth 1 https://github.com/ReactiveX/RxSwift.git /tmp/rx
+          cd /tmp/rx
           build() {
             label="$1"
             shift
             rm -rf /tmp/dd
             s=$(date +%s)
-            xcodebuild build -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd "$@" > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+            xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd "$@" > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
             echo "QA app $label: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
-          build "warm-up, no cache"
-          build "no cache"
-          build "cache on, empty" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=/tmp/cas COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
-          build "cache on, filled" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=/tmp/cas COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
+          build "cache on, first build of this job" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$cas" COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
           echo "QA app cache hits: $(grep -ci 'cache hit' /tmp/build.log || true), misses: $(grep -ci 'cache miss' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
-          du -sm /tmp/cas || true
+          build "no cache, second build of this job"
+          build "no cache, third build of this job"
+          echo "QA app cache size: $(du -sm "$cas" | cut -f1) MB"
