@@ -4,29 +4,30 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          derived="$HOME/Library/Developer/Xcode/DerivedData"
-          mkdir -p /tmp/move-one/Small/Sources/Small
-          cd /tmp/move-one/Small
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Small", products: [.library(name: "Small", targets: ["Small"])], dependencies: [.package(url: "https://github.com/apple/swift-collections.git", exact: "1.1.4")], targets: [.target(name: "Small", dependencies: [.product(name: "Collections", package: "swift-collections")])])\n' > Package.swift
-          printf 'import Collections\npublic let queue = Deque([1, 2, 3])\n' > Sources/Small/Small.swift
-          echo "QA app xcodebuild folders from the last run: $(ls "$derived" | grep -c '^Small-' || true)"
-          build() {
-            touch /tmp/mark
-            sleep 1
-            s=$(date +%s)
-            xcodebuild build -scheme Small -destination 'platform=macOS' > /tmp/xcode.log 2>&1 || { tail -15 /tmp/xcode.log; exit 1; }
-            t=$(( $(date +%s) - s ))
-            all=$(find -L "$derived" -name '*.o' | wc -l | tr -d ' ')
-            new=$(find -L "$derived" -name '*.o' -newer /tmp/mark | wc -l | tr -d ' ')
-            echo "QA app $1: ${t}s, $new of $all object files made" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "QA app flutter before setup: $(command -v flutter || echo 'not installed')"
+          date +%s > /tmp/setup-start
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: |
+          echo "QA app flutter setup: $(( $(date +%s) - $(cat /tmp/setup-start) ))s"
+          flutter config --no-analytics > /dev/null 2>&1 || true
+          flutter --version | head -3 | sed 's/^/QA app /'
+          step() {
+            name="$1"; shift
+            SECONDS=0
+            "$@" > /tmp/step.log 2>&1 || { echo "QA app $name failed after ${SECONDS}s"; tail -30 /tmp/step.log; exit 1; }
+            echo "QA app $name: ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
-          build "xcodebuild with the last run's results"
-          printf 'import Collections\npublic let queue = Deque([1, 2, 3, 4])\n' > Sources/Small/Small.swift
-          build "xcodebuild after changing one line"
-          build "xcodebuild with no change"
-          rm -rf "$derived"/Small-* "$HOME/.xenoci-disk/home/swiftpm-scratch"/*
-          echo "QA app saved disk after cleanup: $(du -sm "$HOME/.xenoci-disk/home" | cut -f1) MB"
+          cd /tmp
+          step "flutter create" flutter create --platforms ios,macos --org com.example hello
+          cd hello
+          step "flutter analyze" flutter analyze
+          step "flutter test" flutter test
+          step "iOS simulator build" flutter build ios --simulator --debug
+          step "iOS release build, no signing" flutter build ios --release --no-codesign
+          echo "QA app size: $(du -sm build/ios/iphoneos/Runner.app | cut -f1) MB, SDK $(du -sm "$FLUTTER_ROOT" | cut -f1) MB"
