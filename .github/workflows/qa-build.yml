@@ -4,44 +4,55 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 25
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-      DOTNET_NOLOGO: '1'
-      DOTNET_INSTALL_DIR: /tmp/dotnet
+    timeout-minutes: 30
     steps:
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-      - run: |
+      - name: Prepare Rust
+        run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          echo "QA app .NET $(dotnet --version) at $(command -v dotnet)"
-          mkdir -p /tmp/net
-          cd /tmp/net
-          build() {
-            name="$1"; shift
+          echo "QA app at start: rustup $(command -v rustup || echo none), cargo $(command -v cargo || echo none), xcodegen $(command -v xcodegen || echo none)"
+          SECONDS=0
+          export RUSTUP_HOME=/tmp/rustup CARGO_HOME=/tmp/cargo
+          curl -fsSL --max-time 60 -o /tmp/rustup.sh https://sh.rustup.rs
+          sh /tmp/rustup.sh -y --no-modify-path --profile minimal -t aarch64-apple-ios-sim -t aarch64-apple-ios > /tmp/rust.log 2>&1 || { tail -10 /tmp/rust.log; exit 1; }
+          { echo "RUSTUP_HOME=$RUSTUP_HOME"; echo "CARGO_HOME=$CARGO_HOME"; } >> "$GITHUB_ENV"
+          echo /tmp/cargo/bin >> "$GITHUB_PATH"
+          echo "QA app Rust $(/tmp/cargo/bin/rustc --version | cut -d' ' -f2) install: ${SECONDS}s"
+      - name: Make the project
+        run: |
+          cd /tmp
+          SECONDS=0
+          npx --yes create-tauri-app@latest hello --template vanilla --manager npm --identifier com.example.qa.tauri --yes > /tmp/create.log 2>&1 || { tail -15 /tmp/create.log; exit 1; }
+          cd hello
+          npm install --no-audit --no-fund > /tmp/npm.log 2>&1 || { tail -10 /tmp/npm.log; exit 1; }
+          npx tauri ios init --ci > /tmp/init.log 2>&1 || { tail -20 /tmp/init.log | cut -c1-300; exit 1; }
+          echo "QA app project ready: ${SECONDS}s"
+      - name: Build for the simulator
+        run: |
+          cd /tmp/hello
+          for round in first second; do
             SECONDS=0
             code=0
-            dotnet build -p:RuntimeIdentifier=iossimulator-arm64 "$@" > /tmp/build.log 2>&1 || code=$?
-            echo "QA app $name: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$code" = 0 ] || grep -E 'error' /tmp/build.log | sort -u | head -3 | cut -c1-450
-            return "$code"
-          }
-          good=""
-          for set in 11.0.100 11.0.101.2; do
-            SECONDS=0
-            if ! dotnet workload install ios --version "$set" > /tmp/workload.log 2>&1; then
-              echo "QA app set $set failed: $(grep -v '^$' /tmp/workload.log | tail -2 | tr '\n' ' ' | cut -c1-300)"
-              continue
-            fi
-            echo "QA app set $set: ${SECONDS}s, $(dotnet workload list | grep -E '^ios' | tr -s ' ')"
-            rm -rf Hello
-            dotnet new ios -n Hello > /tmp/new.log 2>&1 || { tail -10 /tmp/new.log; continue; }
-            cd Hello
-            if build "set $set with Xcode 27.2"; then good="$set"; cd ..; break; fi
-            cd ..
+            npx tauri ios build --debug --target aarch64-sim --ci > /tmp/build.log 2>&1 || code=$?
+            echo "QA app $round build: code $code, ${SECONDS}s, crates $(grep -c '^ *Compiling' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$code" = 0 ] || { grep -iE 'error' /tmp/build.log | sort -u | head -10 | cut -c1-400; tail -8 /tmp/build.log | cut -c1-300; exit 1; }
           done
-          echo "QA app working set: ${good:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
-          cd Hello
-          [ -n "$good" ] || build "last set without the version check" -p:ValidateXcodeVersion=false
-          build "second build, nothing changed" -p:ValidateXcodeVersion=false
+          echo "QA app Rust results folder: $(du -sm src-tauri/target | cut -f1) MB"
+      - name: Open the app
+        run: |
+          cd /tmp/hello
+          app=$(find src-tauri/gen/apple -name '*.app' -type d -not -path '*/Index*' | head -1)
+          [ -n "$app" ] || { echo "QA app no .app found"; find src-tauri/gen/apple/build -maxdepth 3 | head -20; exit 1; }
+          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          name=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl install "$id" "$app"
+          xcrun simctl launch "$id" "$bundle" > /dev/null || true
+          sleep 8
+          xcrun simctl spawn "$id" launchctl list > /tmp/list.txt || true
+          if grep "$bundle" /tmp/list.txt > /dev/null; then
+            echo "QA app on iOS 27.2: running, $(du -sm "$app" | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "QA app on iOS 27.2: stopped" | tee -a "$GITHUB_STEP_SUMMARY"
+            xcrun simctl spawn "$id" log show --last 30s --style compact --predicate "process == \"$name\" AND messageType >= 16" 2>/dev/null | tail -5 | cut -c1-400
+          fi
