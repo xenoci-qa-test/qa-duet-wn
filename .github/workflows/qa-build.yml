@@ -1,0 +1,25 @@
+name: qa-build
+on:
+  workflow_dispatch:
+jobs:
+  app:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          set -o pipefail
+          d=~/Library/Developer/Xcode/DerivedData
+          mkdir -p "$d"
+          git clone --quiet --depth 1 https://github.com/pointfreeco/swift-composable-architecture.git src
+          cd src
+          s=$(date +%s)
+          swift build --scratch-path "$d/qa-tca" 2>&1 | tail -5
+          echo "QA app build took $(( $(date +%s) - s ))s, output $(du -sh "$d/qa-tca" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          s=$(date +%s)
+          git clone --quiet https://github.com/realm/SwiftLint.git src
+          echo "QA tool full clone took $(( $(date +%s) - s ))s, commits $(git -C src rev-list --count HEAD), size $(du -sh src | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"

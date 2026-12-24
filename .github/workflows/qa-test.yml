@@ -1,0 +1,48 @@
+name: qa-test
+on:
+  workflow_dispatch:
+jobs:
+  app:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          mkdir -p /tmp/qa/Sources/Cart /tmp/qa/Tests/CartTests
+          cd /tmp/qa
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:5.9
+          import PackageDescription
+          let package = Package(name: "Cart", targets: [.target(name: "Cart"), .testTarget(name: "CartTests", dependencies: ["Cart"])])
+          EOF
+          echo 'public func item(_ list: [String], at index: Int) -> String { list[index] }' > Sources/Cart/Cart.swift
+          cat > Tests/CartTests/CartTests.swift <<'EOF'
+          import XCTest
+          @testable import Cart
+          final class CartTests: XCTestCase {
+            func testFirstItem() { XCTAssertEqual(item(["apple"], at: 0), "apple") }
+            func testMissingItemCrashes() { XCTAssertEqual(item(["apple"], at: 3), "pear") }
+          }
+          EOF
+          echo "QA app test crashes on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
+          swift test
+  tool:
+    runs-on: xenobox-macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          mkdir -p /tmp/qa/Sources/Price /tmp/qa/Tests/PriceTests
+          cd /tmp/qa
+          cat > Package.swift <<'EOF'
+          // swift-tools-version:6.0
+          import PackageDescription
+          let package = Package(name: "Price", targets: [.target(name: "Price"), .testTarget(name: "PriceTests", dependencies: ["Price"])])
+          EOF
+          echo 'public func total(_ a: Int, _ b: Int) -> Int { a - b }' > Sources/Price/Price.swift
+          cat > Tests/PriceTests/PriceTests.swift <<'EOF'
+          import Testing
+          @testable import Price
+          @Test func totalAddsBothPrices() { #expect(total(2, 3) == 5) }
+          @Test func totalWithZero() { #expect(total(2, 0) == 2) }
+          EOF
+          echo "QA tool test fails on purpose" | tee -a "$GITHUB_STEP_SUMMARY"
+          swift test
