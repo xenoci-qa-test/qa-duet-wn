@@ -4,59 +4,47 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: Package registries
+      - name: Prepare the web app
         run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/registry
-          cd /tmp/registry
-          echo "QA app npm registry: $(npm config get registry), pip index: $(pip3 config get global.index-url 2>/dev/null || echo default), gem: $(gem sources | tail -1)"
-          try() {
-            name="$1"; shift
-            SECONDS=0
-            code=0
-            "$@" > /tmp/try.log 2>&1 || code=$?
-            echo "QA app $name: code $code, ${SECONDS}s $([ "$code" = 0 ] || tail -2 /tmp/try.log | tr '\n' ' ' | cut -c1-250)"
-          }
-          try "npm package" npm pack typescript@5.6.3
-          try "npm native package" npm pack @esbuild/darwin-arm64@0.24.0
-          try "pip wheel" pip3 download --no-deps -d wheels numpy
-          try "pip source archive" pip3 download --no-deps --no-binary :all: -d source six
-          try "gem" gem fetch rake -v 13.2.1
-          try "native gem" gem fetch nokogiri -v 1.16.7 --platform arm64-darwin
-      - name: Prepare the protobuf project
-        run: |
-          if ! command -v gradle > /dev/null; then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install gradle > /tmp/brew.log 2>&1 || { tail -10 /tmp/brew.log; exit 1; }
-          fi
-          mkdir -p /tmp/proto/src/main/proto
-          cd /tmp/proto
-          echo 'rootProject.name = "proto"' > settings.gradle
-          cat > build.gradle <<'EOF'
-          plugins {
-            id 'java'
-            id 'com.google.protobuf' version '0.9.5'
-          }
-          repositories {
-            if (project.hasProperty('extra')) {
-              maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
-            }
-            mavenCentral()
-          }
-          dependencies { implementation 'com.google.protobuf:protobuf-java:3.25.5' }
-          protobuf { protoc { artifact = 'com.google.protobuf:protoc:3.25.5' } }
-          EOF
-          printf 'syntax = "proto3";\noption java_package = "qa";\nmessage Hello { string name = 1; }\n' > src/main/proto/hello.proto
-      - name: Build with an extra repository
-        run: |
-          cd /tmp/proto
+          echo "QA app tools: node $(node --version), pod $(pod --version)"
+          mkdir -p /tmp/cap/www
+          cd /tmp/cap
+          echo '<!doctype html><html><body><h1>Hello QA</h1></body></html>' > www/index.html
+          npm init -y > /dev/null
           SECONDS=0
-          code=0
-          gradle --console=plain build -Pextra=1 > /tmp/extra.log 2>&1 || code=$?
-          echo "QA app protobuf with an extra repository: code $code, ${SECONDS}s, classes $(find build/classes -name '*.class' 2>/dev/null | wc -l | tr -d ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          [ "$code" = 0 ] || grep -A8 'What went wrong' /tmp/extra.log | cut -c1-300 | sed 's/^/QA app /'
-      - name: Build with the default setup
+          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/ios@7 @capacitor/camera@7 @capacitor/preferences@7 > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; exit 1; }
+          npm install --no-audit --no-fund -D @capacitor/cli@7 > /tmp/npm.log 2>&1 || { tail -15 /tmp/npm.log; exit 1; }
+          echo "QA app npm install: ${SECONDS}s"
+          npx cap init QA com.example.qa.capacitor --web-dir www
+          cp -R /tmp/cap /tmp/cap-pods
+      - name: Capacitor with SwiftPM
         run: |
-          cd /tmp/proto
-          gradle --console=plain clean build --refresh-dependencies
+          cd /tmp/cap
+          SECONDS=0
+          npx cap add ios --packagemanager SPM
+          echo "QA app SwiftPM project created: ${SECONDS}s"
+          SECONDS=0
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd-spm build CODE_SIGNING_ALLOWED=NO
+          echo "QA app SwiftPM build: ${SECONDS}s, app $(du -sm /tmp/dd-spm/Build/Products/Debug-iphonesimulator/App.app | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Capacitor with CocoaPods
+        if: always()
+        run: |
+          cd /tmp/cap-pods
+          SECONDS=0
+          npx cap add ios --packagemanager CocoaPods
+          echo "QA app CocoaPods project created: ${SECONDS}s"
+          SECONDS=0
+          xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd-pods build CODE_SIGNING_ALLOWED=NO
+          echo "QA app CocoaPods build: ${SECONDS}s, app $(du -sm /tmp/dd-pods/Build/Products/Debug-iphonesimulator/App.app | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Open the app
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          SECONDS=0
+          xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl install "$id" /tmp/dd-spm/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$id" com.example.qa.capacitor
+          sleep 5
+          xcrun simctl spawn "$id" launchctl list | grep -q com.example.qa.capacitor && echo "QA app is running after ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
