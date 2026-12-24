@@ -11,26 +11,41 @@ jobs:
     steps:
       - run: |
           echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          if command -v dotnet > /dev/null; then
-            echo "QA app .NET is on the image: $(dotnet --version) at $(command -v dotnet)"
-          else
-            SECONDS=0
+          if ! command -v dotnet > /dev/null; then
             curl -fsSL --max-time 60 -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
             bash /tmp/dotnet-install.sh --channel 11.0 --install-dir /tmp/dotnet > /tmp/install.log 2>&1 || { tail -10 /tmp/install.log; exit 1; }
             export DOTNET_ROOT=/tmp/dotnet PATH="/tmp/dotnet:$PATH"
-            echo "QA app .NET installed: $(dotnet --version), ${SECONDS}s"
           fi
-          echo "QA app workloads at start: $(dotnet workload list 2>/dev/null | grep -E '^(ios|maui|macos)' | tr -s ' ' | paste -sd, - || true)"
+          echo "QA app .NET $(dotnet --version) at $(command -v dotnet)"
           SECONDS=0
-          if ! dotnet workload install ios > /tmp/workload.log 2>&1; then
-            echo "QA app plain install failed: $(grep -v '^$' /tmp/workload.log | tail -2 | tr '\n' ' ' | cut -c1-300)"
-            sudo -n "$(command -v dotnet)" workload install ios > /tmp/workload.log 2>&1 || { tail -10 /tmp/workload.log; exit 1; }
-          fi
-          echo "QA app iOS workload install: ${SECONDS}s, $(dotnet workload list | grep -E '^ios' | tr -s ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir -p /tmp/net
-          cd /tmp/net
-          dotnet new ios -n Hello > /tmp/new.log 2>&1 || { tail -10 /tmp/new.log; exit 1; }
-          cd Hello
+          dotnet workload install ios > /tmp/workload.log 2>&1 || { tail -10 /tmp/workload.log; exit 1; }
+          echo "QA app iOS workload install: ${SECONDS}s, $(dotnet workload list | grep -E '^ios' | tr -s ' ')"
+          mkdir -p /tmp/net/Hello
+          cd /tmp/net/Hello
+          cat > Hello.csproj <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net11.0-ios</TargetFramework>
+              <OutputType>Exe</OutputType>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>true</ImplicitUsings>
+              <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+              <ApplicationId>com.example.qa.dotnet</ApplicationId>
+              <ApplicationTitle>Hello</ApplicationTitle>
+              <ApplicationVersion>1</ApplicationVersion>
+              <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+            </PropertyGroup>
+          </Project>
+          EOF
+          cat > Main.cs <<'EOF'
+          using Foundation;
+          using UIKit;
+          UIApplication.Main(args, null, typeof(AppDelegate));
+          [Register("AppDelegate")]
+          public class AppDelegate : UIApplicationDelegate {
+              public override bool FinishedLaunching(UIApplication application, NSDictionary? launchOptions) => true;
+          }
+          EOF
           build() {
             name="$1"; shift
             SECONDS=0
@@ -40,10 +55,9 @@ jobs:
             [ "$code" = 0 ] || grep -E 'error' /tmp/build.log | sort -u | head -3 | cut -c1-450
             return "$code"
           }
+          dotnet workload search version > /tmp/versions.txt 2>/dev/null || true
+          head -12 /tmp/versions.txt | cut -c1-120 | sed 's/^/QA app published set: /'
           if ! build ".NET 11 with the default Xcode"; then
             build ".NET 11 without the version check" -p:ValidateXcodeVersion=false
           fi
           build "second build, nothing changed" -p:ValidateXcodeVersion=false
-          echo "QA app published iOS tool sets:"
-          dotnet workload search version > /tmp/versions.txt 2>/dev/null || true
-          head -12 /tmp/versions.txt | cut -c1-120 | sed 's/^/QA app   /'
