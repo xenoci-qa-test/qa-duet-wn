@@ -2,20 +2,24 @@ name: qa-build
 on:
   workflow_dispatch:
 jobs:
-  tool:
+  app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: [one, two, three, four]
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    timeout-minutes: 10
     steps:
       - run: |
-          app=/Applications/Xcode_26.2.app
-          echo "QA tool ${{ matrix.leg }} asked 26.2, xcodebuild says $(xcodebuild -version | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA tool ${{ matrix.leg }} Info.plist says $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA tool ${{ matrix.leg }} link $(readlink "$app" || echo not-a-link), real path $(cd "$app" && pwd -P)" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "QA tool ${{ matrix.leg }} simulator SDK $(xcrun --sdk iphonesimulator --show-sdk-version), start $(date -u +%T)" | tee -a "$GITHUB_STEP_SUMMARY"
-          xcrun simctl list runtimes | grep iOS | sed 's/^/QA tool runtime: /' | tee -a "$GITHUB_STEP_SUMMARY"
+          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
+          cd /tmp/af
+          build() {
+            label="$1"
+            shift
+            rm -rf /tmp/dd
+            s=$(date +%s)
+            xcodebuild build -workspace Alamofire.xcworkspace -scheme "Alamofire iOS" -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd "$@" > /tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+            echo "QA app $label: $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          build "warm-up, no cache"
+          build "no cache"
+          build "cache on, empty" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=/tmp/cas COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
+          build "cache on, filled" COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=/tmp/cas COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
+          echo "QA app cache hits: $(grep -ci 'cache hit' /tmp/build.log || true), misses: $(grep -ci 'cache miss' /tmp/build.log || true)" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -sm /tmp/cas || true
