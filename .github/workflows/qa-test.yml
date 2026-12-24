@@ -4,28 +4,36 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        workers: [2, 4, 6]
+    timeout-minutes: 8
     steps:
       - run: |
-          mkdir -p /tmp/par/Sources/Par /tmp/par/Tests/ParTests
-          cd /tmp/par
-          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Par", platforms: [.iOS(.v16)], products: [.library(name: "Par", targets: ["Par"])], targets: [.target(name: "Par"), .testTarget(name: "ParTests", dependencies: ["Par"])])\n' > Package.swift
-          echo 'public let ready = true' > Sources/Par/Par.swift
-          for c in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            {
-              echo "import XCTest"
-              echo "final class Group${c}Tests: XCTestCase {"
-              for t in 1 2 3 4 5; do echo "  func test$t() { Thread.sleep(forTimeInterval: 1) }"; done
-              echo "}"
-            } > "Tests/ParTests/Group${c}Tests.swift"
-          done
-          machine="$(sysctl -n machdep.cpu.brand_string), $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
-          dest="platform=iOS Simulator,name=iPhone 17,OS=27.2"
-          xcodebuild build-for-testing -scheme Par -destination "$dest" -derivedDataPath /tmp/dd > /tmp/out.log 2>&1 || { tail -30 /tmp/out.log; exit 1; }
-          s=$(date +%s)
-          xcodebuild test-without-building -scheme Par -destination "$dest" -derivedDataPath /tmp/dd -parallel-testing-enabled YES -parallel-testing-worker-count ${{ matrix.workers }} > /tmp/out.log 2>&1 || { tail -40 /tmp/out.log; exit 1; }
-          echo "QA app ${{ matrix.workers }} simulators on $machine: $(( $(date +%s) - s ))s for 60 one-second tests, $(grep -cE "passed \(|passed on" /tmp/out.log || true) passed lines, $(sysctl -n vm.swapusage)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p /tmp/res/Sources/Res /tmp/res/Tests/ResTests
+          cd /tmp/res
+          printf '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Res", platforms: [.iOS(.v16)], products: [.library(name: "Res", targets: ["Res"])], targets: [.target(name: "Res"), .testTarget(name: "ResTests", dependencies: ["Res"])])\n' > Package.swift
+          echo 'public func qaPrice(_ count: Int) -> Int { count * 900 }' > Sources/Res/Res.swift
+          cat > Tests/ResTests/ResTests.swift <<'SWIFT'
+          import XCTest
+          @testable import Res
+          final class ResTests: XCTestCase {
+            func testOnePasses() { XCTAssertEqual(qaPrice(1), 900) }
+            func testTwoPasses() { XCTAssertEqual(qaPrice(2), 1800) }
+            func testReceiptFails() {
+              let note = XCTAttachment(string: "expected 3000 for three items")
+              note.name = "receipt"
+              note.lifetime = .keepAlways
+              add(note)
+              XCTAssertEqual(qaPrice(3), 3000, "receipt total is wrong")
+            }
+          }
+          SWIFT
+          xcodebuild test -scheme Res -destination "platform=iOS Simulator,name=iPhone 17,OS=27.2" -derivedDataPath /tmp/dd -resultBundlePath "$RUNNER_TEMP/qa-result.xcresult"
+      - if: always()
+        run: |
+          du -sm "$RUNNER_TEMP/qa-result.xcresult"
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/qa-result.xcresult" | head -40
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-test-result
+          path: ${{ runner.temp }}/qa-result.xcresult
+          retention-days: 1
