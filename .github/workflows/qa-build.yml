@@ -6,13 +6,14 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 12
     env:
-      OPTIONS: ""
+      USE: macro
     steps: &steps
       - run: |
           echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
-          mkdir -p /tmp/macro/App
-          cd /tmp/macro
-          cat > App/Main.swift <<'EOF'
+          mkdir -p /tmp/guard/App
+          cd /tmp/guard
+          if [ "$USE" = macro ]; then
+            cat > App/Main.swift <<'EOF'
           import SwiftUI
           import CasePaths
           @CasePathable enum Screen { case home, detail(Int) }
@@ -21,8 +22,16 @@ jobs:
             var body: some Scene { WindowGroup { Text(screen.is(\.detail) ? "Detail" : "Home") } }
           }
           EOF
+          else
+            cat > App/Main.swift <<'EOF'
+          import SwiftUI
+          @main struct Main: App {
+            var body: some Scene { WindowGroup { Text("Home") } }
+          }
+          EOF
+          fi
           cat > project.yml <<'EOF'
-          name: Macro
+          name: Guard
           options:
             bundleIdPrefix: com.example
           settings:
@@ -35,30 +44,41 @@ jobs:
               url: https://github.com/SimplyDanny/SwiftLintPlugins
               from: "0.57.0"
           targets:
-            Macro:
+            WithMacro:
               type: application
               platform: iOS
               deploymentTarget: "17.0"
               sources: [App]
               dependencies:
                 - package: CasePaths
+            WithPlugin:
+              type: application
+              platform: iOS
+              deploymentTarget: "17.0"
+              sources: [App]
               buildToolPlugins:
                 - plugin: SwiftLintBuildToolPlugin
                   package: SwiftLintPlugins
+          schemes:
+            WithMacro:
+              build:
+                targets:
+                  WithMacro: all
+            WithPlugin:
+              build:
+                targets:
+                  WithPlugin: all
           EOF
           xcodegen generate > /tmp/gen.log 2>&1 || { tail -10 /tmp/gen.log; exit 1; }
-          SECONDS=0
-          xcodebuild -resolvePackageDependencies -project Macro.xcodeproj -scheme Macro -derivedDataPath /tmp/derived > /tmp/resolve.log 2>&1 || { tail -15 /tmp/resolve.log; exit 1; }
-          echo "QA $GITHUB_JOB packages: ${SECONDS}s"
-          SECONDS=0
-          code=0
-          xcodebuild build -project Macro.xcodeproj -scheme Macro -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/derived CODE_SIGNING_ALLOWED=NO $OPTIONS > /tmp/build.log 2>&1 || code=$?
-          echo "QA $GITHUB_JOB build: ${SECONDS}s, code $code, options '${OPTIONS:-none}'" | tee -a "$GITHUB_STEP_SUMMARY"
-          grep -E 'error:|warning: .*(macro|plugin)' /tmp/build.log | sort -u | cut -c1-300 | head -8 || true
-          exit $code
+          scheme=$([ "$USE" = macro ] && echo WithMacro || echo WithPlugin)
+          xcodebuild -resolvePackageDependencies -project Guard.xcodeproj -scheme "$scheme" -derivedDataPath /tmp/derived > /tmp/resolve.log 2>&1 || { tail -15 /tmp/resolve.log; exit 1; }
+      - run: |
+          cd /tmp/guard
+          scheme=$([ "$USE" = macro ] && echo WithMacro || echo WithPlugin)
+          xcodebuild build -quiet -project Guard.xcodeproj -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/derived CODE_SIGNING_ALLOWED=NO
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 12
     env:
-      OPTIONS: "-skipMacroValidation -skipPackagePluginValidation"
+      USE: plugin
     steps: *steps
