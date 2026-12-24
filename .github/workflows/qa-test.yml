@@ -1,26 +1,22 @@
 name: qa-test
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/qa-test.yml]
   workflow_dispatch:
-concurrency:
-  group: qa-test
-  cancel-in-progress: false
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 6
+    timeout-minutes: 5
     steps:
       - run: |
-          dir="$HOME/Library/Developer/Xcode/DerivedData/qa-big"
-          mkdir -p "$dir"
-          echo "QA app $GITHUB_EVENT_NAME started $(date -u +%H:%M:%S), sees: $(ls "$dir" | tr '\n' ' '), $(du -sm "$dir" | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            dd if=/dev/urandom of="$dir/$GITHUB_RUN_ID.bin" bs=1m count=1500 2>&1 | tail -1
-          else
-            rm -rf "$dir"
-            echo "QA app removed the big file"
-          fi
+          dd="$HOME/Library/Developer/Xcode/DerivedData"
+          echo "QA app before: $(du -sm "$dd/" | cut -f1) MB in DerivedData"
+          df -m "$dd" | tail -1
+          ls -la "$dd/"
+          for name in qa-big qa-runs qa-chain qa-serial qa-parallel; do
+            if [ -d "$dd/$name" ]; then
+              echo "QA app removes $name, $(du -sm "$dd/$name" | cut -f1) MB"
+              rm -rf "$dd/$name"
+            fi
+          done
           sync
-          echo "QA app $GITHUB_EVENT_NAME finished $(date -u +%H:%M:%S)"
+          echo "QA app after: $(du -sm "$dd/" | cut -f1) MB in DerivedData" | tee -a "$GITHUB_STEP_SUMMARY"
+          df -m "$dd" | tail -1
