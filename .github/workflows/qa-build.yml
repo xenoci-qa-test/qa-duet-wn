@@ -4,33 +4,22 @@ on:
 jobs:
   app:
     runs-on: xenobox-macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - run: |
-          dd="$HOME/Library/Developer/Xcode/DerivedData"
-          cas="$dd/qa-cas"
-          echo "QA app on $(sysctl -n machdep.cpu.brand_string), cache $(du -sm "$cas" | cut -f1) MB"
-          git clone --quiet --depth 1 https://github.com/ReactiveX/RxSwift.git /tmp/rx
-          cd /tmp/rx
-          now() { python3 -c 'import time; print(time.time())'; }
-          took() { python3 -c "print('QA app %s: %.1fs' % ('$1', $(now) - $2))" | tee -a "$GITHUB_STEP_SUMMARY"; }
-          build() {
-            rm -rf /tmp/dd
-            xcodebuild build -project Rx.xcodeproj -scheme RxCocoa -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dd IPHONEOS_DEPLOYMENT_TARGET=15.0 "$@" > /tmp/build.log 2>&1 || { grep "error:" /tmp/build.log | sort -u | head; exit 1; }
-          }
-          on="COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES"
-          s=$(now)
-          find "$cas" -type f -print0 | xargs -0 -n 8 -P 16 cat > /dev/null
-          took "read the cache first, 16 at once" "$s"
-          s=$(now)
-          build $on COMPILATION_CACHE_CAS_PATH="$cas"
-          took "first build after reading the cache" "$s"
-          echo "QA app cache hits: $(grep -ci 'cache hit' /tmp/build.log || true), misses: $(grep -ci 'cache miss' /tmp/build.log || true)"
-          s=$(now)
-          build $on COMPILATION_CACHE_CAS_PATH="$cas"
-          took "second build with the cache" "$s"
-          s=$(now)
-          build
-          took "third build, no cache" "$s"
-          rm -rf "$cas" "$dd/qa-tca"
-          echo "QA app left on the disk: $(du -sm "$dd/" | cut -f1) MB"
+          echo "QA app image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), gradle $(command -v gradle > /dev/null && echo yes || echo no), chip $(sysctl -n machdep.cpu.brand_string)"
+          git clone --quiet --depth 1 https://github.com/Alamofire/Alamofire.git /tmp/af
+          cd /tmp/af/Example
+          s=$(date +%s)
+          xcodebuild archive -project "iOS Example.xcodeproj" -scheme "iOS Example" -destination "generic/platform=iOS" -archivePath /tmp/qa.xcarchive -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf-with-dsym > /tmp/out.log 2>&1 || { grep -E "error:" /tmp/out.log | sort -u | head; tail -5 /tmp/out.log; exit 1; }
+          echo "QA app archive: $(( $(date +%s) - s ))s, $(du -sm /tmp/qa.xcarchive | cut -f1) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          find /tmp/qa.xcarchive -maxdepth 4 \( -name "*.app" -o -name "*.dSYM" \) -print | sed 's/^/QA app contains /'
+          app=$(find /tmp/qa.xcarchive/Products -name "*.app" -maxdepth 3 | head -1)
+          echo "QA app built with Xcode $(/usr/libexec/PlistBuddy -c 'Print DTXcode' "$app/Info.plist"), SDK $(/usr/libexec/PlistBuddy -c 'Print DTSDKName' "$app/Info.plist")"
+          echo "QA app architectures: $(lipo -archs "$app/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")")"
+          codesign -dv "$app" 2>&1 | head -3 || true
+          s=$(date +%s)
+          mkdir -p /tmp/Payload
+          cp -R "$app" /tmp/Payload/
+          (cd /tmp && zip -qry qa-unsigned.ipa Payload)
+          echo "QA app unsigned ipa: $(( $(stat -f %z /tmp/qa-unsigned.ipa) / 1024 )) KB in $(( $(date +%s) - s ))s" | tee -a "$GITHUB_STEP_SUMMARY"
