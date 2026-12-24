@@ -6,30 +6,9 @@ jobs:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
     steps: &steps
-      - name: See which Xcodes macOS offers
+      - name: Make the project
         run: |
-          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), $(sysctl -n machdep.cpu.brand_string)"
-          cat > /tmp/known.swift <<'END'
-          import AppKit
-          let found = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.apple.dt.Xcode").map(\.lastPathComponent)
-          print(found.isEmpty ? "none" : found.joined(separator: " "))
-          END
-          swiftc -o /tmp/known /tmp/known.swift
-          /tmp/known > /tmp/before.txt
-          echo "QA $GITHUB_JOB known at the start: $(cat /tmp/before.txt)"
-          if grep -q 'Xcode_27\.2' /tmp/before.txt; then echo "known=yes" >> "$GITHUB_ENV"; else echo "known=no" >> "$GITHUB_ENV"; fi
-      - name: Compare the stored records of 27.2 and 26.6
-        run: |
-          register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-          "$register" -dump > /tmp/dump.txt 2> /dev/null || true
-          record() { V="$1" perl -0777 -ne 'for my $r (split /^-{20,}\n/m) { if ($r =~ /^path: +\/Applications\/Xcode_\Q$ENV{V}\E\.app /m) { print $r; last } }' /tmp/dump.txt; }
-          record 27.2 > /tmp/a.txt
-          record 26.6 > /tmp/b.txt
-          echo "QA $GITHUB_JOB stored lines: 27.2 $(wc -l < /tmp/a.txt), 26.6 $(wc -l < /tmp/b.txt)"
-          diff /tmp/a.txt /tmp/b.txt | grep -iE 'flag|version|compat|launch|platform|trust|reg date|state' | cut -c1-220 | head -30 || true
-      - name: Register 27.2 and build with Bazel, only where it is missing
-        if: env.known == 'no'
-        run: |
+          echo "QA $GITHUB_JOB image check: yarn $(command -v yarn > /dev/null && echo yes || echo no), Mac up for $(( $(date +%s) - $(sysctl -n kern.boottime | sed -E 's/^\{ sec = ([0-9]+).*/\1/') ))s"
           mkdir -p /tmp/hello && cd /tmp/hello
           cat > MODULE.bazel <<'END'
           module(name = "hello")
@@ -70,19 +49,33 @@ jobs:
           plutil -create xml1 Info.plist
           plutil -insert CFBundleShortVersionString -string 1.0 Info.plist
           plutil -insert CFBundleVersion -string 1 Info.plist
-          build() {
+      - name: Ask Bazel first, with nothing else before it
+        run: |
+          cd /tmp/hello
+          ask() {
             SECONDS=0
             code=0
-            bazelisk build //:hello --ios_multi_cpus=sim_arm64 --repository_cache=/tmp/repos --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
+            bazelisk build //:hello --nobuild --ios_multi_cpus=sim_arm64 --repository_cache=/tmp/repos --color=no --curses=no > /tmp/build.log 2>&1 || code=$?
             echo "QA $GITHUB_JOB $1: code $code, ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$code" = 0 ] || { grep -A 6 -m 1 'Error in fail' /tmp/build.log || grep -m 3 'ERROR' /tmp/build.log || true; } | cut -c1-300
+            if [ "$code" != 0 ]; then
+              { grep -B 3 -A 12 -m 1 'Error in fail' /tmp/build.log || grep -m 5 'ERROR' /tmp/build.log || true; } | cut -c1-300
+              return 1
+            fi
           }
-          build "27.2 before registering"
-          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Xcode_27.2.app
-          echo "QA $GITHUB_JOB known after registering: $(/tmp/known)"
+          if ask "first try"; then exit 0; fi
           bazelisk clean --expunge > /dev/null 2>&1 || true
-          build "27.2 after registering"
+          ask "same again, nothing changed" || true
+          cat > /tmp/known.swift <<'END'
+          import AppKit
+          print(NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.apple.dt.Xcode").map(\.lastPathComponent).joined(separator: " "))
+          END
+          echo "QA $GITHUB_JOB Xcodes macOS offers now: $(swift /tmp/known.swift)"
           bazelisk clean --expunge > /dev/null 2>&1 || true
+          ask "after asking macOS for the list" || true
+      - name: Clean up
+        if: always()
+        run: |
+          cd /tmp/hello && bazelisk clean --expunge > /dev/null 2>&1 || true
   probe:
     runs-on: xenobox-macos-latest
     timeout-minutes: 10
