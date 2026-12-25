@@ -1,0 +1,24 @@
+.github/workflows/tf-docs.yml
+  h_e90f0321dd544b 1-58
+archive.sh
+  h_e90f0321dd544b 1-6
+fastlane/Fastfile
+  h_e90f0321dd544b 1-7
+import-new.sh
+  h_e90f0321dd544b 1-10
+import-old.sh
+  h_e90f0321dd544b 1-9
+keychain.sh
+  h_e90f0321dd544b 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03fe0e8e64f4dbdbdf723628baf1cc63548a44e7",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}
