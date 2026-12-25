@@ -1,0 +1,14 @@
+.github/workflows/teardown-probe.yml
+  h_e90f0321dd544b 11-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfd04d8216951f060775bd88f1f7b3652185d0e1",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}

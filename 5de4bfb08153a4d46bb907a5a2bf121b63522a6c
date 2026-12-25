@@ -1,0 +1,22 @@
+.github/workflows/ios.yml
+  h_e90f0321dd544b 54,62,70
+apps/admin/.xcode-version
+  h_e90f0321dd544b 1
+apps/admin/ci.sh
+  h_e90f0321dd544b 5-9
+apps/shop/Tests/T.swift
+  h_e90f0321dd544b 2
+apps/shop/ci.sh
+  h_e90f0321dd544b 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5de4bfb08153a4d46bb907a5a2bf121b63522a6c",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+.github/workflows/preflight.yml
+  h_e90f0321dd544b 1-60
+Package.swift
+  h_e90f0321dd544b 1-3
+Sources/Probe/Probe.swift
+  h_e90f0321dd544b 1
+Tests/ProbeTests/ProbeTests.swift
+  h_e90f0321dd544b 1-3
+xcode_preflight.sh
+  h_e90f0321dd544b 1-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20162a621e71730547dbac5d2e67118f6f8358f1",
+  "prompts": {},
+  "humans": {
+    "h_e90f0321dd544b": {
+      "author": "001005HS <99410048+001005HS@users.noreply.github.com>"
+    }
+  }
+}
